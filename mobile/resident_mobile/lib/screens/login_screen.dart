@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../fw_screen.dart';
+
+
 import '../constants.dart';
 import '../state/resident_app_state.dart';
 
@@ -61,7 +64,7 @@ class _LoginScreenState extends State<LoginScreen> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 32, 24, 40),
+              padding: EdgeInsets.fromLTRB(24.w, 32.h, 24.w, 40.h),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -72,27 +75,27 @@ class _LoginScreenState extends State<LoginScreen> {
                         height: 44,
                         decoration: BoxDecoration(
                           color: Fw69Colors.neutralOnDark,
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(12.r),
                         ),
                         child: const Icon(Icons.local_fire_department, color: Fw69Colors.primary),
                       ),
-                      const SizedBox(width: 12),
-                      const Column(
+                      SizedBox(width: 12.w),
+                      Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('FireWatch 69', style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 18, fontWeight: FontWeight.w800)),
-                          Text('Barangay 69 · Tondo, Manila', style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 11)),
+                          Text('FireWatch 69', style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 18.sp, fontWeight: FontWeight.w800)),
+                          Text('Barangay 69 · Tondo, Manila', style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 11.sp)),
                         ],
                       ),
                     ],
                   ),
-                  const SizedBox(height: 32),
-                  const Text(
+                  SizedBox(height: 32.h),
+                  Text(
                     'Fire Incident Reporting',
-                    style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 30, fontWeight: FontWeight.w800, height: 1.1),
+                    style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 30.sp, fontWeight: FontWeight.w800, height: 1.1),
                   ),
-                  const SizedBox(height: 12),
-                  const Text(
+                  SizedBox(height: 12.h),
+                  Text(
                     'Report a fire in seconds and follow permitted status updates until it is resolved.',
                     style: TextStyle(color: Fw69Colors.neutralOnDark, height: 1.4),
                   ),
@@ -101,15 +104,15 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             Expanded(
               child: Container(
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   color: Fw69Colors.neutralSurface,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(28.r)),
                 ),
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+                  padding: EdgeInsets.fromLTRB(24.w, 28.h, 24.w, 24.h),
                   children: [
-                    const Text('Email or username', style: TextStyle(fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 8),
+                    Text('Email or username', style: TextStyle(fontWeight: FontWeight.w600)),
+                    SizedBox(height: 8.h),
                     TextField(
                       controller: _email,
                       keyboardType: TextInputType.emailAddress,
@@ -118,19 +121,19 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                     if (_emailLooksValid) ...[
-                      const SizedBox(height: 8),
-                      const Text(
+                      SizedBox(height: 8.h),
+                      Text(
                         'Verified resident account (mock)',
-                        style: TextStyle(color: Fw69Colors.neutralTextMuted, fontSize: 12, fontWeight: FontWeight.w600),
+                        style: TextStyle(color: Fw69Colors.neutralTextMuted, fontSize: 12.sp, fontWeight: FontWeight.w600),
                       ),
                     ],
-                    const SizedBox(height: 16),
+                    SizedBox(height: 16.h),
                     Row(
                       children: [
-                        const Expanded(child: Text('Password', style: TextStyle(fontWeight: FontWeight.w600))),
+                        Expanded(child: Text('Password', style: TextStyle(fontWeight: FontWeight.w600))),
                         TextButton(
                           onPressed: () => setState(() => _resetOpen = true),
-                          child: const Text('Forgot password?'),
+                          child: Text('Forgot password?'),
                         ),
                       ],
                     ),
@@ -145,51 +148,51 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    const Text('Demo: any password with 8+ characters', style: TextStyle(fontSize: 12, color: Fw69Colors.neutralTextMuted)),
+                    SizedBox(height: 6.h),
+                    Text('Demo: any password with 8+ characters', style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted)),
                     if (_error != null) ...[
-                      const SizedBox(height: 12),
-                      Text(_error!, style: const TextStyle(color: Fw69Colors.alertCriticalText)),
+                      SizedBox(height: 12.h),
+                      Text(_error!, style: TextStyle(color: Fw69Colors.alertCriticalText)),
                     ],
-                    const SizedBox(height: 16),
+                    SizedBox(height: 16.h),
                     FilledButton(
                       style: FilledButton.styleFrom(
                         backgroundColor: Fw69Colors.neutralActive,
-                        minimumSize: const Size.fromHeight(52),
+                        minimumSize: Size.fromHeight(52.h),
                       ),
                       onPressed: _loading ? null : _submit,
                       child: Text(_loading ? 'Signing in…' : 'Log in'),
                     ),
-                    const SizedBox(height: 20),
-                    const Row(
+                    SizedBox(height: 20.h),
+                    Row(
                       children: [
                         Expanded(child: Divider()),
                         Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Text('or')),
                         Expanded(child: Divider()),
                       ],
                     ),
-                    const SizedBox(height: 16),
+                    SizedBox(height: 16.h),
                     OutlinedButton.icon(
                       onPressed: () => app.signInGuest(),
                       icon: const Icon(Icons.person_outline),
-                      label: const Text('Continue as Guest'),
+                      label: Text('Continue as Guest'),
                       style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(52),
+                        minimumSize: Size.fromHeight(52.h),
                         foregroundColor: Fw69Colors.neutralText,
                         side: const BorderSide(color: Fw69Colors.neutralActive, width: 2),
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    const Text(
+                    SizedBox(height: 12.h),
+                    Text(
                       'Report a fire without an account. Guests only need a name and mobile number.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: Fw69Colors.neutralTextMuted),
                     ),
-                    const SizedBox(height: 24),
-                    const Text(
+                    SizedBox(height: 24.h),
+                    Text(
                       'FireWatch 69 · Layer B mock',
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 11, color: Fw69Colors.neutralTextMuted),
+                      style: TextStyle(fontSize: 11.sp, color: Fw69Colors.neutralTextMuted),
                     ),
                   ],
                 ),
@@ -199,18 +202,18 @@ class _LoginScreenState extends State<LoginScreen> {
               Material(
                 color: Fw69Colors.neutralSurface,
                 child: Padding(
-                  padding: const EdgeInsets.all(24),
+                  padding: EdgeInsets.all(24.w),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Text('Reset your password', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 8),
+                      Text('Reset your password', style: TextStyle(fontSize: 18.sp, fontWeight: FontWeight.bold)),
+                      SizedBox(height: 8.h),
                       Text('We will send a mock reset notice to ${_email.text.isEmpty ? 'your email' : _email.text}. If you see a fire now, you can still report as a guest.'),
-                      const SizedBox(height: 16),
+                      SizedBox(height: 16.h),
                       FilledButton(
                         style: FilledButton.styleFrom(backgroundColor: Fw69Colors.neutralActive),
                         onPressed: () => setState(() => _resetOpen = false),
-                        child: const Text('Send reset link'),
+                        child: Text('Send reset link'),
                       ),
                     ],
                   ),

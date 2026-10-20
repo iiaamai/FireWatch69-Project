@@ -35,7 +35,7 @@ export function ManageUsers() {
     <div>
       <PageHeader
         title="Manage Users"
-        description="Control who can access ERRS and what they can do. Administrator access required."
+        description="Control who can access FireWatch 69 and what they can do. System admin or barangay official access required."
         actions={<Button leftIcon={<PlusIcon className="h-4 w-4" />} onClick={() => openForm(null)}>Create user</Button>}
       />
 

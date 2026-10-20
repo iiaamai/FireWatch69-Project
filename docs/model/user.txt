@@ -9,7 +9,7 @@ Suggested fields:
 - email: string, optional depending on account type
 - phoneNumber: string, optional
 - passwordHash: string; never store plaintext passwords
-- role: enum: system_admin, barangay_official, coordinator, responder, registered_resident
+- role: enum: system_admin, barangay_official, responder, registered_resident
 - accountStatus: enum: active, pending, suspended, disabled
 - departmentOrTeam: optional reference to Team or department identifier
 - profilePhotoUrl: optional string

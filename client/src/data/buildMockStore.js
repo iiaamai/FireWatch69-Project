@@ -11,12 +11,11 @@ import { seedHistoricalIncidents, historyLocationOptions } from './seed/historic
 import { lngLatToMapPosition } from './seed/geo.js';
 import { centerStatusFromOccupancy } from '../utils/status.js';
 
-const ROLE_LABELS = {
-  system_admin: 'Administrator',
-  barangay_official: 'Fire/Response Official',
-  coordinator: 'Incident Manager',
+export const ROLE_LABELS = {
+  system_admin: 'System admin',
+  barangay_official: 'Barangay official',
   responder: 'Responder',
-  registered_resident: 'Resident',
+  registered_resident: 'Registered resident',
 };
 
 const REPORT_SOURCE_LABELS = {

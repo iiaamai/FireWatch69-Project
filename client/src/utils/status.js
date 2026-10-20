@@ -25,7 +25,11 @@ const alertMedium = 'bg-alert-medium-bg text-alert-medium-text border-alert-medi
 const alertLow = 'bg-alert-low-bg text-alert-low-text border-alert-low-border';
 const toneNeutral = 'bg-neutral-surface text-neutral-text border-neutral-border';
 const tonePrimary = 'bg-primary-tint-2 text-primary-shade-2 border-primary-tint-1';
-const tonePrimaryStrong = 'bg-primary-tint-1 text-primary-shade-2 border-primary';
+const teamAvailable = 'bg-team-available-bg text-team-available-text border-team-available-border';
+const teamDispatched = 'bg-team-dispatched-bg text-team-dispatched-text border-team-dispatched-border';
+const teamEnRoute = 'bg-team-en-route-bg text-team-en-route-text border-team-en-route-border';
+const teamOnScene = 'bg-team-on-scene-bg text-team-on-scene-text border-team-on-scene-border';
+const teamUnavailable = 'bg-team-unavailable-bg text-team-unavailable-text border-team-unavailable-border';
 
 export const severityMeta = {
   critical: { label: 'Critical', icon: FlameIcon, className: alertCritical, dot: 'bg-primary', hex: '#991b1b' },
@@ -48,19 +52,19 @@ export const INCIDENT_STAGES = [
 export const incidentStatusMeta = {
   reported: { label: 'Reported', icon: CircleDotIcon, className: alertLow, dot: 'bg-neutral-text-muted', hex: '#374151' },
   verified: { label: 'Verified', icon: ShieldCheckIcon, className: toneNeutral, dot: 'bg-neutral-active', hex: '#111827' },
-  dispatched: { label: 'Dispatched', icon: SendIcon, className: tonePrimary, dot: 'bg-primary', hex: '#dc2626' },
-  responding: { label: 'Responding', icon: SirenIcon, className: tonePrimaryStrong, dot: 'bg-primary', hex: '#dc2626' },
-  on_scene: { label: 'On Scene', icon: MapPinIcon, className: tonePrimaryStrong, dot: 'bg-primary-shade-1', hex: '#b01e1e' },
+  dispatched: { label: 'Dispatched', icon: SendIcon, className: teamDispatched, dot: 'bg-team-dispatched-text', hex: '#075985' },
+  responding: { label: 'Responding', icon: SirenIcon, className: teamEnRoute, dot: 'bg-team-en-route-text', hex: '#3730a3' },
+  on_scene: { label: 'On Scene', icon: MapPinIcon, className: teamOnScene, dot: 'bg-team-on-scene-text', hex: '#5b21b6' },
   contained: { label: 'Contained', icon: ShieldIcon, className: tonePrimary, dot: 'bg-primary-tone-1', hex: '#CE4538' },
   resolved: { label: 'Resolved', icon: CheckCircle2Icon, className: toneNeutral, dot: 'bg-neutral-active', hex: '#111827' },
 };
 
 export const teamStatusMeta = {
-  available: { label: 'Available', icon: CircleCheckIcon, className: toneNeutral, dot: 'bg-neutral-active', hex: '#111827' },
-  dispatched: { label: 'Dispatched', icon: SendIcon, className: tonePrimary, dot: 'bg-primary', hex: '#dc2626' },
-  en_route: { label: 'En Route', icon: NavigationIcon, className: tonePrimaryStrong, dot: 'bg-primary', hex: '#dc2626' },
-  on_scene: { label: 'On Scene', icon: MapPinIcon, className: tonePrimaryStrong, dot: 'bg-primary-shade-1', hex: '#b01e1e' },
-  unavailable: { label: 'Unavailable', icon: BanIcon, className: alertLow, dot: 'bg-neutral-text-muted', hex: '#374151' },
+  available: { label: 'Available', icon: CircleCheckIcon, className: teamAvailable, dot: 'bg-team-available-text', hex: '#065f46' },
+  dispatched: { label: 'Dispatched', icon: SendIcon, className: teamDispatched, dot: 'bg-team-dispatched-text', hex: '#075985' },
+  en_route: { label: 'En Route', icon: NavigationIcon, className: teamEnRoute, dot: 'bg-team-en-route-text', hex: '#3730a3' },
+  on_scene: { label: 'On Scene', icon: MapPinIcon, className: teamOnScene, dot: 'bg-team-on-scene-text', hex: '#5b21b6' },
+  unavailable: { label: 'Unavailable', icon: BanIcon, className: teamUnavailable, dot: 'bg-team-unavailable-text', hex: '#4b5563' },
 };
 
 export const centerStatusMeta = {
@@ -77,7 +81,7 @@ export const mediaStatusMeta = {
 };
 
 export const accountStatusMeta = {
-  active: { label: 'Active', icon: CircleCheckIcon, className: toneNeutral, dot: 'bg-neutral-active', hex: '#111827' },
+  active: { label: 'Active', icon: CircleCheckIcon, className: teamAvailable, dot: 'bg-team-available-text', hex: '#065f46' },
   pending: { label: 'Pending', icon: ClockIcon, className: alertMedium, dot: 'bg-alert-medium-text', hex: '#95400e' },
   suspended: { label: 'Suspended', icon: BanIcon, className: alertLow, dot: 'bg-neutral-text-muted', hex: '#374151' },
 };

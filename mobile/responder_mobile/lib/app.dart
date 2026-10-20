@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
 import 'constants.dart';
-import 'screens/login_screen.dart';
-import 'services/mock_auth_service.dart';
+import 'fw_screen.dart';
+import 'screens/app_shell.dart';
+import 'state/responder_app_state.dart';
 
 class ResponderApp extends StatefulWidget {
   const ResponderApp({super.key});
@@ -12,14 +13,48 @@ class ResponderApp extends StatefulWidget {
 }
 
 class _ResponderAppState extends State<ResponderApp> {
-  final MockAuthService _auth = MockAuthService();
+  final ResponderAppState _state = ResponderAppState();
+
+  @override
+  void dispose() {
+    _state.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'FireWatch 69 Responder',
-      theme: Fw69Theme.light(),
-      home: LoginScreen(auth: _auth),
+    return ListenableBuilder(
+      listenable: _state,
+      builder: (context, _) {
+        return ScreenUtilInit(
+          designSize: Fw69Design.size,
+          minTextAdapt: true,
+          splitScreenMode: true,
+          builder: (context, child) {
+            return MaterialApp(
+              debugShowCheckedModeBanner: false,
+              title: 'FireWatch 69 Responder',
+              theme: Fw69Theme.light(),
+              home: ResponderScope(
+                state: _state,
+                child: child ?? const AppShell(),
+              ),
+            );
+          },
+          child: const AppShell(),
+        );
+      },
     );
+  }
+}
+
+class ResponderScope extends InheritedNotifier<ResponderAppState> {
+  const ResponderScope({super.key, required ResponderAppState state, required super.child})
+      : super(notifier: state);
+
+  static ResponderAppState of(BuildContext context) {
+    final scope = context.dependOnInheritedWidgetOfExactType<ResponderScope>();
+    assert(scope != null, 'ResponderScope not found');
+    return scope!.notifier!;
   }
 }

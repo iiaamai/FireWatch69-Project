@@ -1,0 +1,32 @@
+FIREWATCH 69 — RESPONDER MOBILE SCREENS (LAYER B)
+================================================
+
+Login
+  Email/username + password (8+). Remember me is local UI only.
+
+Incidents
+  Active assignment card, En route / On scene / Done chips, list or
+  placeholder map, assignment feed. Navigate opens the placeholder
+  navigation screen (no live GPS).
+
+Incident details
+  Summary, hazards, media placeholder, updates, reinforcement request
+  (confirm dialog), timeline. Status: start/resume navigation, mark on
+  scene, contained, resolved (confirm dialogs).
+
+Navigation
+  Placeholder map + ETA copy from seed. Mark on scene is manual.
+
+Map
+  Placeholder + legend. Cards for visible incidents. Closed incidents
+  optional via chip.
+
+Alerts
+  Filter all / unread / urgent. Tap opens incident. Mark all read.
+
+Team
+  Engine 1 Alpha copy, status counts, leader + members (Marco Santos you,
+  Jomar Villanueva + demo FO1s). Tap assignment opens incident.
+
+Profile
+  Marco Santos identity, mock permissions note, history codes, sign out.

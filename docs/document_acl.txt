@@ -6,11 +6,10 @@ Define access boundaries for incident records, media, responder locations, and a
 
 Suggested role definitions (confirm with stakeholders):
 - system_admin: technical configuration and account/role administration
-- barangay_official: incident/blotter oversight, records, reports, and permitted management tasks
-- coordinator: authorized incident assessment, dispatch, and escalation
+- barangay_official: incident/blotter oversight, records, reports, dispatch/escalation, and permitted management tasks
 - responder: assigned incident details, team coordination, response status, and authorized GPS features
 - registered_resident: submit reports and view own report status plus public alerts
-- guest_resident: submit a limited report through a validated guest session and view public information
+- guest_resident: submit a limited report through a validated guest session and view public information (not a User.role)
 
 Access principles:
 - Deny by default; grant only necessary permissions.

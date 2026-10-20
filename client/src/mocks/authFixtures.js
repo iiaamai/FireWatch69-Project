@@ -3,7 +3,7 @@ export const MOCK_OFFICIAL_USER = {
   id: '671f00010000000000000001',
   fullName: 'Kgd. Leonora Ramos',
   email: 'l.ramos@brgy69.gov.ph',
-  role: 'coordinator',
+  role: 'barangay_official',
   accountStatus: 'active',
   phoneNumber: '09176901111',
   departmentOrTeam: 'Barangay 69 BDRRMC',

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'constants.dart';
+import 'fw_screen.dart';
 import 'screens/app_shell.dart';
 import 'state/resident_app_state.dart';
 
@@ -27,10 +28,19 @@ class _ResidentAppState extends State<ResidentApp> {
       child: ListenableBuilder(
         listenable: _state,
         builder: (context, _) {
-          return MaterialApp(
-            title: 'FireWatch 69 Resident',
-            theme: Fw69Theme.light(),
-            home: const AppShell(),
+          return ScreenUtilInit(
+            designSize: Fw69Design.size,
+            minTextAdapt: true,
+            splitScreenMode: true,
+            builder: (context, child) {
+              return MaterialApp(
+                debugShowCheckedModeBanner: false,
+                title: 'FireWatch 69 Resident',
+                theme: Fw69Theme.light(),
+                home: child ?? const AppShell(),
+              );
+            },
+            child: const AppShell(),
           );
         },
       ),

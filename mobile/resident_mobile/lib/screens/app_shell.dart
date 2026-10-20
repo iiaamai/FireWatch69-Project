@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../fw_screen.dart';
+
+
 import '../constants.dart';
 import '../models/models.dart';
 import '../state/resident_app_state.dart';
@@ -34,7 +37,7 @@ class AppShell extends StatelessWidget {
               Material(
                 color: Fw69Colors.neutralActive,
                 child: ListTile(
-                  title: Text(app.bannerText!, style: const TextStyle(color: Fw69Colors.neutralOnDark)),
+                  title: Text(app.bannerText!, style: TextStyle(color: Fw69Colors.neutralOnDark)),
                   trailing: IconButton(
                     icon: const Icon(Icons.close, color: Fw69Colors.neutralOnDark),
                     onPressed: app.dismissBanner,
@@ -112,22 +115,22 @@ class _HomeAppBar extends StatelessWidget implements PreferredSizeWidget {
     if (app.isGuest) {
       return AppBar(
         automaticallyImplyLeading: false,
-        toolbarHeight: 72,
-        title: const Column(
+        toolbarHeight: fw69AppBarHeight,
+        title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               'Browsing as guest',
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: Fw69Colors.neutralTextMuted),
+              style: TextStyle(fontSize: 11.sp, fontWeight: FontWeight.w500, color: Fw69Colors.neutralTextMuted),
             ),
-            Text('Brgy. 69, Tondo', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            Text('Brgy. 69, Tondo', style: TextStyle(fontSize: 18.sp, fontWeight: FontWeight.bold)),
           ],
         ),
         actions: [
           TextButton.icon(
             onPressed: app.signOut,
-            icon: const Icon(Icons.login, size: 16),
-            label: const Text('Log in'),
+            icon: Icon(Icons.login, size: 16.sp),
+            label: Text('Log in'),
           ),
         ],
       );
@@ -139,29 +142,29 @@ class _HomeAppBar extends StatelessWidget implements PreferredSizeWidget {
 
     return AppBar(
       automaticallyImplyLeading: false,
-      toolbarHeight: 72,
+      toolbarHeight: fw69AppBarHeight,
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
               Icon(Icons.place_outlined, size: 12, color: Fw69Colors.neutralTextMuted),
-              SizedBox(width: 4),
+              SizedBox(width: 4.w),
               Text(
                 'Brgy. 69, Tondo, Manila',
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: Fw69Colors.neutralTextMuted),
+                style: TextStyle(fontSize: 11.sp, fontWeight: FontWeight.w500, color: Fw69Colors.neutralTextMuted),
               ),
             ],
           ),
           Text(
             '$greet, ${app.profile.firstName}',
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            style: TextStyle(fontSize: 18.sp, fontWeight: FontWeight.bold),
           ),
         ],
       ),
       actions: [
         Padding(
-          padding: const EdgeInsets.only(right: 8),
+          padding: EdgeInsets.only(right: 8.w),
           child: IconButton.outlined(
             onPressed: () => app.goTab(const AppRoute.alerts()),
             icon: Badge(
@@ -236,7 +239,7 @@ class _BottomNav extends StatelessWidget {
                       Text(
                         item.$3,
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 11.sp,
                           fontWeight: FontWeight.w600,
                           color: current == item.$1 ? Fw69Colors.neutralActive : Fw69Colors.neutralTextMuted,
                         ),

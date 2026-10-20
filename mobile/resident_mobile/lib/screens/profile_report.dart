@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../fw_screen.dart';
+
+
 import '../constants.dart';
 import '../data/seed_data.dart';
 import '../models/models.dart';
@@ -26,22 +29,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final active = app.myReports.where((i) => i.status.isActive).length;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+      padding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, 24.h),
       children: [
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.all(16.w),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(p.fullName, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 4),
-                Text('Verified resident · since ${p.verifiedSince}', style: const TextStyle(color: Fw69Colors.neutralTextMuted)),
-                const SizedBox(height: 12),
+                Text(p.fullName, style: TextStyle(fontSize: 18.sp, fontWeight: FontWeight.bold)),
+                SizedBox(height: 4.h),
+                Text('Verified resident · since ${p.verifiedSince}', style: TextStyle(color: Fw69Colors.neutralTextMuted)),
+                SizedBox(height: 12.h),
                 Text(p.phone),
                 Text(p.email),
                 Text(p.address),
-                const SizedBox(height: 12),
+                SizedBox(height: 12.h),
                 OutlinedButton.icon(
                   onPressed: () async {
                     final name = TextEditingController(text: p.fullName);
@@ -56,17 +59,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Text('Edit profile', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                            Text('Edit profile', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18.sp)),
                             TextField(controller: name, decoration: const InputDecoration(labelText: 'Full name')),
                             TextField(controller: phone, decoration: const InputDecoration(labelText: 'Mobile')),
                             TextField(controller: email, decoration: const InputDecoration(labelText: 'Email')),
                             TextField(controller: address, decoration: const InputDecoration(labelText: 'Address')),
-                            const SizedBox(height: 12),
+                            SizedBox(height: 12.h),
                             FilledButton(
                               onPressed: () => Navigator.pop(ctx, true),
-                              child: const Text('Save changes'),
+                              child: Text('Save changes'),
                             ),
-                            const SizedBox(height: 16),
+                            SizedBox(height: 16.h),
                           ],
                         ),
                       ),
@@ -85,7 +88,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     }
                   },
                   icon: const Icon(Icons.edit_outlined),
-                  label: const Text('Edit profile'),
+                  label: Text('Edit profile'),
                 ),
               ],
             ),
@@ -93,40 +96,40 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         ListTile(
           leading: const Icon(Icons.assignment_outlined),
-          title: const Text('My reports'),
+          title: Text('My reports'),
           subtitle: Text('$total reports · $active active'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => app.goTab(const AppRoute.reports()),
         ),
-        const SizedBox(height: 8),
-        const Text('Manage permissions', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+        SizedBox(height: 8.h),
+        Text('Manage permissions', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16.sp)),
         SwitchListTile(
-          title: const Text('Location (GPS)'),
-          subtitle: const Text('Used when you report a fire. Live tracking is Layer D.'),
+          title: Text('Location (GPS)'),
+          subtitle: Text('Used when you report a fire. Live tracking is Layer D.'),
           value: _location,
           onChanged: (v) => setState(() => _location = v),
         ),
         SwitchListTile(
-          title: const Text('Notifications'),
-          subtitle: const Text('In-app alerts for report status (mock).'),
+          title: Text('Notifications'),
+          subtitle: Text('In-app alerts for report status (mock).'),
           value: _notifications,
           onChanged: (v) => setState(() => _notifications = v),
         ),
         SwitchListTile(
-          title: const Text('Camera & microphone'),
+          title: Text('Camera & microphone'),
           subtitle: Text(_camera ? 'Needed later for SOS video.' : 'SOS will send a report without live video.'),
           value: _camera,
           onChanged: (v) => setState(() => _camera = v),
         ),
-        const SizedBox(height: 16),
+        SizedBox(height: 16.h),
         OutlinedButton.icon(
           onPressed: app.signOut,
           icon: const Icon(Icons.logout),
-          label: const Text('Sign out'),
+          label: Text('Sign out'),
           style: OutlinedButton.styleFrom(
             foregroundColor: Fw69Colors.alertCriticalText,
             side: const BorderSide(color: Fw69Colors.alertCriticalBorder),
-            minimumSize: const Size.fromHeight(48),
+            minimumSize: Size.fromHeight(48.h),
           ),
         ),
       ],
@@ -173,10 +176,10 @@ class _ReportFireScreenState extends State<ReportFireScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             const CircularProgressIndicator(),
-            const SizedBox(height: 16),
-            const Text('Getting your location…', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-            const Text('Using a mock pin for responders', style: TextStyle(color: Fw69Colors.neutralTextMuted)),
-            TextButton(onPressed: app.back, child: const Text('Cancel')),
+            SizedBox(height: 16.h),
+            Text('Getting your location…', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18.sp)),
+            Text('Using a mock pin for responders', style: TextStyle(color: Fw69Colors.neutralTextMuted)),
+            TextButton(onPressed: app.back, child: Text('Cancel')),
           ],
         ),
       );
@@ -186,20 +189,20 @@ class _ReportFireScreenState extends State<ReportFireScreen> {
     }
     if (_step == 'video') {
       return Padding(
-        padding: const EdgeInsets.all(20),
+        padding: EdgeInsets.all(20.w),
         child: Column(
           children: [
             const ScreenHeader(title: 'SOS sent'),
-            const SizedBox(height: 16),
+            SizedBox(height: 16.h),
             const VideoPlaceholder(),
-            const SizedBox(height: 16),
+            SizedBox(height: 16.h),
             Text('#${app.myIncident?.incidentCode ?? ''}'),
-            const Text('Live camera is a placeholder until Layer D.'),
+            Text('Live camera is a placeholder until Layer D.'),
             const Spacer(),
             FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: Fw69Colors.neutralActive, minimumSize: const Size.fromHeight(48)),
+              style: FilledButton.styleFrom(backgroundColor: Fw69Colors.neutralActive, minimumSize: Size.fromHeight(48.h)),
               onPressed: () => setState(() => _step = 'sent'),
-              child: const Text('Continue without video'),
+              child: Text('Continue without video'),
             ),
           ],
         ),
@@ -207,23 +210,23 @@ class _ReportFireScreenState extends State<ReportFireScreen> {
     }
     final mine = app.myIncident;
     return Padding(
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(20.w),
       child: Column(
         children: [
           const Icon(Icons.check_circle, color: Fw69Colors.neutralText, size: 48),
-          const SizedBox(height: 12),
-          const Text('Fire Incident Report Sent', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 8),
-          const Text('Responders have your mock location. Live video and GPS come later.'),
-          const SizedBox(height: 16),
+          SizedBox(height: 12.h),
+          Text('Fire Incident Report Sent', style: TextStyle(fontSize: 22.sp, fontWeight: FontWeight.w800)),
+          SizedBox(height: 8.h),
+          Text('Responders have your mock location. Live video and GPS come later.'),
+          SizedBox(height: 16.h),
           if (mine != null) ...[
-            ListTile(title: const Text('Incident ID'), trailing: Text('#${mine.incidentCode}')),
-            ListTile(title: const Text('Location'), trailing: Text(mine.addressText, textAlign: TextAlign.end)),
-            ListTile(title: const Text('Status'), trailing: StatusChip(status: mine.status)),
+            ListTile(title: Text('Incident ID'), trailing: Text('#${mine.incidentCode}')),
+            ListTile(title: Text('Location'), trailing: Text(mine.addressText, textAlign: TextAlign.end)),
+            ListTile(title: Text('Status'), trailing: StatusChip(status: mine.status)),
           ],
           const Spacer(),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Fw69Colors.neutralActive, minimumSize: const Size.fromHeight(48)),
+            style: FilledButton.styleFrom(backgroundColor: Fw69Colors.neutralActive, minimumSize: Size.fromHeight(48.h)),
             onPressed: () {
               if (app.isGuest) {
                 app.goTab(const AppRoute.myReport());
@@ -232,9 +235,9 @@ class _ReportFireScreenState extends State<ReportFireScreen> {
                 app.navigate(AppRoute.detail(mine.id));
               }
             },
-            child: const Text('View incident updates'),
+            child: Text('View incident updates'),
           ),
-          TextButton(onPressed: () => app.goTab(const AppRoute.home()), child: const Text('Back to home')),
+          TextButton(onPressed: () => app.goTab(const AppRoute.home()), child: Text('Back to home')),
         ],
       ),
     );
@@ -253,28 +256,28 @@ class _ReportFireScreenState extends State<ReportFireScreen> {
         ScreenHeader(title: 'Report Fire Incident?', onBack: app.back),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.all(20),
+            padding: EdgeInsets.all(20.w),
             children: [
               const MapPlaceholder(height: 160),
-              const SizedBox(height: 12),
-              const Text(defaultAddress, style: TextStyle(fontWeight: FontWeight.w600)),
-              const Text('Pin is mock data — map coming soon.', style: TextStyle(fontSize: 12, color: Fw69Colors.neutralTextMuted)),
-              const SizedBox(height: 12),
-              const Text('Your camera would open after confirm. Video is a placeholder in Layer B.'),
+              SizedBox(height: 12.h),
+              Text(defaultAddress, style: TextStyle(fontWeight: FontWeight.w600)),
+              Text('Pin is mock data — map coming soon.', style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted)),
+              SizedBox(height: 12.h),
+              Text('Your camera would open after confirm. Video is a placeholder in Layer B.'),
               if (guest) ...[
-                const SizedBox(height: 16),
-                const Text('Your details', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                SizedBox(height: 16.h),
+                Text('Your details', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16.sp)),
                 TextField(controller: _name, decoration: const InputDecoration(labelText: 'Name or display name')),
-                if (_touched && nameError != null) Text(nameError, style: const TextStyle(color: Fw69Colors.alertCriticalText, fontSize: 12)),
+                if (_touched && nameError != null) Text(nameError, style: TextStyle(color: Fw69Colors.alertCriticalText, fontSize: 12.sp)),
                 TextField(controller: _phone, decoration: const InputDecoration(labelText: 'Mobile number', hintText: '09XX XXX XXXX')),
-                if (_touched && phoneError != null) Text(phoneError, style: const TextStyle(color: Fw69Colors.alertCriticalText, fontSize: 12)),
+                if (_touched && phoneError != null) Text(phoneError, style: TextStyle(color: Fw69Colors.alertCriticalText, fontSize: 12.sp)),
                 TextField(controller: _notes, decoration: const InputDecoration(labelText: 'Landmark or details (optional)')),
               ],
             ],
           ),
         ),
         Padding(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.all(16.w),
           child: Column(
             children: [
               FilledButton.icon(
@@ -292,10 +295,10 @@ class _ReportFireScreenState extends State<ReportFireScreen> {
                   setState(() => _step = 'video');
                 },
                 icon: const Icon(Icons.send),
-                label: const Text('Confirm + Send SOS'),
-                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                label: Text('Confirm + Send SOS'),
+                style: FilledButton.styleFrom(minimumSize: Size.fromHeight(52.h)),
               ),
-              TextButton(onPressed: app.back, child: const Text('Cancel')),
+              TextButton(onPressed: app.back, child: Text('Cancel')),
             ],
           ),
         ),

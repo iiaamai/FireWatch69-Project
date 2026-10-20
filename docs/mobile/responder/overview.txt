@@ -1,0 +1,34 @@
+FIREWATCH 69 — RESPONDER MOBILE (LAYER B)
+=========================================
+
+Flutter app: mobile/responder_mobile/. Assigned-incident workflow for
+responders (features.txt B). Adapted from Magic Pattern responder ERRS
+prototype. Dart only.
+
+Auth
+----
+MockAuthService + mockResponderLogin (8+ character password). Magic Pattern
+startSignedIn / auto sign-in is not used. Seed responder: SFO2 Marco Santos
+(m.santos@bfp-manila.gov.ph), aligned with client/src/data/seed/users.seed.js.
+
+Data
+----
+lib/data/seed_data.dart uses FireWatch incident codes (FW69-2026-*) and
+stable ids matching client seeds. ResponderAppState holds in-memory mock
+status updates and reinforcement requests. Not the live API (Layer C).
+
+Theming
+-------
+lib/constants.dart (Fw69Colors, Fw69Fonts, Fw69Theme.light()) per brand_kit.txt.
+Prototype Inter / JetBrains Mono were not adopted.
+
+Placeholders
+------------
+Map and navigation screens show "Map coming soon" plus a legend. Incident
+video is a placeholder. No GPS tick, moving route, geofence animation, or
+live camera simulation.
+
+Not in this UI
+--------------
+Hydrant pins, FCM push, Mapbox, real turn-by-turn. Reinforcement dispatch
+timers from the prototype are not simulated.

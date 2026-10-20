@@ -1,4 +1,4 @@
-@import 'tailwindcss';
+@import "tailwindcss";
 
 /* Brand tokens — docs/brand_kit.txt */
 @theme {
@@ -33,11 +33,27 @@
   --color-alert-low-border: #d1d5db;
   --color-alert-low-text: #374151;
 
+  --color-team-available-bg: #ecfdf5;
+  --color-team-available-border: #6ee7b7;
+  --color-team-available-text: #065f46;
+  --color-team-dispatched-bg: #f0f9ff;
+  --color-team-dispatched-border: #7dd3fc;
+  --color-team-dispatched-text: #075985;
+  --color-team-en-route-bg: #eef2ff;
+  --color-team-en-route-border: #a5b4fc;
+  --color-team-en-route-text: #3730a3;
+  --color-team-on-scene-bg: #f5f3ff;
+  --color-team-on-scene-border: #c4b5fd;
+  --color-team-on-scene-text: #5b21b6;
+  --color-team-unavailable-bg: #f3f4f6;
+  --color-team-unavailable-border: #d1d5db;
+  --color-team-unavailable-text: #4b5563;
+
   /* Placeholder until brand font is chosen — docs/brand_kit.txt */
-  --font-sans: Aptos, 'Segoe UI', Roboto, system-ui, sans-serif;
-  --font-heading: Aptos, 'Segoe UI', Roboto, system-ui, sans-serif;
+  --font-sans: Aptos, "Segoe UI", Roboto, system-ui, sans-serif;
+  --font-heading: Aptos, "Segoe UI", Roboto, system-ui, sans-serif;
   --font-family: var(--font-sans);
-  --font-mono: ui-monospace, Consolas, 'Roboto Mono', monospace;
+  --font-mono: ui-monospace, Consolas, "Roboto Mono", monospace;
 
   --shadow-card:
     rgba(0, 0, 0, 0.08) 0 10px 15px -3px, rgba(0, 0, 0, 0.04) 0 4px 6px -2px;
@@ -72,6 +88,22 @@
   --alert-low-bg: var(--color-alert-low-bg);
   --alert-low-border: var(--color-alert-low-border);
   --alert-low-text: var(--color-alert-low-text);
+
+  --team-available-bg: var(--color-team-available-bg);
+  --team-available-border: var(--color-team-available-border);
+  --team-available-text: var(--color-team-available-text);
+  --team-dispatched-bg: var(--color-team-dispatched-bg);
+  --team-dispatched-border: var(--color-team-dispatched-border);
+  --team-dispatched-text: var(--color-team-dispatched-text);
+  --team-en-route-bg: var(--color-team-en-route-bg);
+  --team-en-route-border: var(--color-team-en-route-border);
+  --team-en-route-text: var(--color-team-en-route-text);
+  --team-on-scene-bg: var(--color-team-on-scene-bg);
+  --team-on-scene-border: var(--color-team-on-scene-border);
+  --team-on-scene-text: var(--color-team-on-scene-text);
+  --team-unavailable-bg: var(--color-team-unavailable-bg);
+  --team-unavailable-border: var(--color-team-unavailable-border);
+  --team-unavailable-text: var(--color-team-unavailable-text);
 
   --font-family: var(--font-sans);
   --sans: var(--font-sans);

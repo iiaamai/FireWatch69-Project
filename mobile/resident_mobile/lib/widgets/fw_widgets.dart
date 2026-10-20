@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../fw_screen.dart';
+
+
 import '../constants.dart';
 import '../models/models.dart';
 
@@ -33,15 +36,15 @@ class SeverityChip extends StatelessWidget {
         ),
     };
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
       decoration: BoxDecoration(
         color: bg,
         border: Border.all(color: border),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(6.r),
       ),
       child: Text(
         severity.label,
-        style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w600),
+        style: TextStyle(color: fg, fontSize: 12.sp, fontWeight: FontWeight.w600),
       ),
     );
   }
@@ -54,18 +57,40 @@ class StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final (bg, border, fg) = switch (status) {
+      IncidentStatus.dispatched => (
+          Fw69Colors.teamDispatchedBg,
+          Fw69Colors.teamDispatchedBorder,
+          Fw69Colors.teamDispatchedText,
+        ),
+      IncidentStatus.responding => (
+          Fw69Colors.teamEnRouteBg,
+          Fw69Colors.teamEnRouteBorder,
+          Fw69Colors.teamEnRouteText,
+        ),
+      IncidentStatus.onScene => (
+          Fw69Colors.teamOnSceneBg,
+          Fw69Colors.teamOnSceneBorder,
+          Fw69Colors.teamOnSceneText,
+        ),
+      _ => (
+          Fw69Colors.neutralSurface,
+          Fw69Colors.neutralBorder,
+          Fw69Colors.neutralText,
+        ),
+    };
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
       decoration: BoxDecoration(
-        color: Fw69Colors.neutralSurface,
-        border: Border.all(color: Fw69Colors.neutralBorder),
-        borderRadius: BorderRadius.circular(6),
+        color: bg,
+        border: Border.all(color: border),
+        borderRadius: BorderRadius.circular(6.r),
       ),
       child: Text(
         status.label,
-        style: const TextStyle(
-          color: Fw69Colors.neutralText,
-          fontSize: 12,
+        style: TextStyle(
+          color: fg,
+          fontSize: 12.sp,
           fontWeight: FontWeight.w600,
         ),
       ),
@@ -99,16 +124,16 @@ class StageStrip extends StatelessWidget {
               child: Container(
                 height: 6,
                 margin: EdgeInsets.only(right: i == incidentStages.length - 1 ? 0 : 4),
-                decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(99)),
+                decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(99.r)),
               ),
             );
           }),
         ),
-        const SizedBox(height: 6),
+        SizedBox(height: 6.h),
         Text(
           '${idx + 1}/7 · ${status.label}',
           style: TextStyle(
-            fontSize: 11,
+            fontSize: 11.sp,
             color: dark ? Fw69Colors.neutralOnDark.withValues(alpha: 0.7) : Fw69Colors.neutralTextMuted,
           ),
         ),
@@ -133,16 +158,16 @@ class MapPlaceholder extends StatelessWidget {
           decoration: BoxDecoration(
             color: Fw69Colors.neutralBg,
             border: Border.all(color: Fw69Colors.neutralBorder),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(12.r),
           ),
           alignment: Alignment.center,
-          child: const Text(
+          child: Text(
             'Map coming soon',
             style: TextStyle(color: Fw69Colors.neutralTextMuted, fontWeight: FontWeight.w600),
           ),
         ),
         if (showLegend) ...[
-          const SizedBox(height: 8),
+          SizedBox(height: 8.h),
           Wrap(
             spacing: 16,
             runSpacing: 4,
@@ -169,9 +194,9 @@ class _LegendDot extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-        const SizedBox(width: 6),
-        Text(label, style: const TextStyle(fontSize: 12, color: Fw69Colors.neutralTextMuted)),
+        Container(width: 8.w, height: 8.h, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+        SizedBox(width: 6.w),
+        Text(label, style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted)),
       ],
     );
   }
@@ -189,13 +214,13 @@ class VideoPlaceholder extends StatelessWidget {
       child: Container(
         decoration: BoxDecoration(
           color: Fw69Colors.neutralBg,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(12.r),
           border: Border.all(color: Fw69Colors.neutralBorder),
         ),
         alignment: Alignment.center,
         child: Text(
           label,
-          style: const TextStyle(color: Fw69Colors.neutralTextMuted, fontWeight: FontWeight.w600),
+          style: TextStyle(color: Fw69Colors.neutralTextMuted, fontWeight: FontWeight.w600),
         ),
       ),
     );
@@ -211,12 +236,12 @@ class SosButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: Fw69Colors.primary,
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(24.r),
       child: InkWell(
         onTap: onPressed,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(24.r),
         child: Padding(
-          padding: const EdgeInsets.all(20),
+          padding: EdgeInsets.all(20.w),
           child: Row(
             children: [
               Container(
@@ -225,19 +250,19 @@ class SosButton extends StatelessWidget {
                 decoration: const BoxDecoration(color: Fw69Colors.neutralOnDark, shape: BoxShape.circle),
                 child: const Icon(Icons.videocam, color: Fw69Colors.primary),
               ),
-              const SizedBox(width: 16),
-              const Expanded(
+              SizedBox(width: 16.w),
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('For fire incidents only', style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 12)),
+                    Text('For fire incidents only', style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 12.sp)),
                     Text(
                       'Report Fire · SOS',
-                      style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 22, fontWeight: FontWeight.w800),
+                      style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 22.sp, fontWeight: FontWeight.w800),
                     ),
                     Text(
                       'Starts a mock SOS report. Live video comes later.',
-                      style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 13),
+                      style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 13.sp),
                     ),
                   ],
                 ),
@@ -269,7 +294,7 @@ class ScreenHeader extends StatelessWidget {
     return Material(
       color: Fw69Colors.neutralBg.withValues(alpha: 0.95),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 12.h),
         child: Row(
           children: [
             if (onBack != null)
@@ -281,14 +306,14 @@ class ScreenHeader extends StatelessWidget {
                   side: const BorderSide(color: Fw69Colors.neutralBorder),
                 ),
               ),
-            if (onBack != null) const SizedBox(width: 8),
+            if (onBack != null) SizedBox(width: 8.w),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  Text(title, style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.bold)),
                   if (subtitle != null)
-                    Text(subtitle!, style: const TextStyle(fontSize: 12, color: Fw69Colors.neutralTextMuted)),
+                    Text(subtitle!, style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted)),
                 ],
               ),
             ),

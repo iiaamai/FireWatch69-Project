@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../fw_screen.dart';
+
+
 import '../constants.dart';
 import '../data/seed_data.dart';
 import '../models/models.dart';
@@ -53,28 +56,28 @@ class _MapScreenState extends State<MapScreen> {
           child: Material(
             color: Fw69Colors.neutralSurface,
             elevation: 1,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(16.r),
             child: Padding(
-              padding: const EdgeInsets.all(12),
+              padding: EdgeInsets.all(12.w),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           'BRGY. 69 · TONDO, MANILA',
-                          style: TextStyle(fontSize: 11, color: Fw69Colors.neutralTextMuted),
+                          style: TextStyle(fontSize: 11.sp, color: Fw69Colors.neutralTextMuted),
                         ),
                       ),
                       FilledButton.icon(
                         onPressed: () => app.navigate(const AppRoute.report()),
-                        icon: const Icon(Icons.videocam, size: 16),
-                        label: const Text('SOS'),
+                        icon: Icon(Icons.videocam, size: 16.sp),
+                        label: Text('SOS'),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  SizedBox(height: 8.h),
                   Wrap(
                     spacing: 8,
                     children: [
@@ -101,27 +104,27 @@ class _MapScreenState extends State<MapScreen> {
           bottom: 12,
           child: Material(
             color: Fw69Colors.neutralSurface,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(16.r),
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.all(16.w),
               child: selectedIncident != null
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text('#${selectedIncident.incidentCode}', style: const TextStyle(fontSize: 12, color: Fw69Colors.neutralTextMuted)),
-                        Text(selectedIncident.addressText, style: const TextStyle(fontWeight: FontWeight.bold)),
-                        const SizedBox(height: 8),
+                        Text('#${selectedIncident.incidentCode}', style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted)),
+                        Text(selectedIncident.addressText, style: TextStyle(fontWeight: FontWeight.bold)),
+                        SizedBox(height: 8.h),
                         Row(children: [
                           SeverityChip(severity: selectedIncident.severity),
-                          const SizedBox(width: 8),
+                          SizedBox(width: 8.w),
                           StatusChip(status: selectedIncident.status),
                         ]),
-                        const SizedBox(height: 12),
+                        SizedBox(height: 12.h),
                         FilledButton(
-                          style: FilledButton.styleFrom(backgroundColor: Fw69Colors.neutralActive, minimumSize: const Size.fromHeight(44)),
+                          style: FilledButton.styleFrom(backgroundColor: Fw69Colors.neutralActive, minimumSize: Size.fromHeight(44.h)),
                           onPressed: () => app.navigate(AppRoute.detail(selectedIncident.id)),
-                          child: const Text('View details'),
+                          child: Text('View details'),
                         ),
                       ],
                     )
@@ -130,17 +133,17 @@ class _MapScreenState extends State<MapScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(selectedEvac.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                            Text(selectedEvac.addressText, style: const TextStyle(color: Fw69Colors.neutralTextMuted)),
+                            Text(selectedEvac.name, style: TextStyle(fontWeight: FontWeight.bold)),
+                            Text(selectedEvac.addressText, style: TextStyle(color: Fw69Colors.neutralTextMuted)),
                             Text('${selectedEvac.statusLabel} · ${selectedEvac.distanceKm} km · ${selectedEvac.walkMin} min walk'),
-                            const SizedBox(height: 8),
-                            const Text('Walking directions use an external maps app when Layer D is ready.'),
+                            SizedBox(height: 8.h),
+                            Text('Walking directions use an external maps app when Layer D is ready.'),
                           ],
                         )
                       : ListTile(
                           contentPadding: EdgeInsets.zero,
                           leading: const Icon(Icons.holiday_village_outlined),
-                          title: const Text('Nearest evacuation center'),
+                          title: Text('Nearest evacuation center'),
                           subtitle: Text(nearest.isEmpty ? 'None listed' : '${nearest.first.name} · ${nearest.first.distanceKm} km'),
                           onTap: nearest.isEmpty
                               ? null
@@ -162,7 +165,7 @@ class _MapScreenState extends State<MapScreen> {
                   .take(3)
                   .map(
                     (i) => Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
+                      padding: EdgeInsets.only(bottom: 6.h.h),
                       child: ActionChip(
                         label: Text(i.incidentCode),
                         onPressed: () => setState(() {
@@ -223,10 +226,10 @@ class _AlertsScreenState extends State<AlertsScreen> {
     final items = _filter == null ? active : active.where((i) => i.severity == _filter).toList();
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+      padding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, 24.h),
       children: [
-        Text('${active.length} active fires nearby (mock)', style: const TextStyle(color: Fw69Colors.neutralTextMuted)),
-        const SizedBox(height: 12),
+        Text('${active.length} active fires nearby (mock)', style: TextStyle(color: Fw69Colors.neutralTextMuted)),
+        SizedBox(height: 12.h),
         Row(
           children: [
             Expanded(
@@ -247,9 +250,9 @@ class _AlertsScreenState extends State<AlertsScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        SizedBox(height: 12.h),
         if (items.isEmpty)
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(vertical: 40),
             child: Center(child: Text('No fires match this filter.')),
           )
@@ -257,28 +260,28 @@ class _AlertsScreenState extends State<AlertsScreen> {
           ...items.map(
             (i) => Card(
               child: Padding(
-                padding: const EdgeInsets.all(12),
+                padding: EdgeInsets.all(12.w),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       children: [
-                        Expanded(child: Text(i.addressText, style: const TextStyle(fontWeight: FontWeight.w600))),
+                        Expanded(child: Text(i.addressText, style: TextStyle(fontWeight: FontWeight.w600))),
                         SeverityChip(severity: i.severity),
                       ],
                     ),
-                    Text('${i.incidentCode} · ${i.distanceKm} km', style: const TextStyle(fontSize: 12, color: Fw69Colors.neutralTextMuted)),
-                    const SizedBox(height: 8),
+                    Text('${i.incidentCode} · ${i.distanceKm} km', style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted)),
+                    SizedBox(height: 8.h),
                     StatusChip(status: i.status),
                     Row(
                       children: [
                         TextButton(
                           onPressed: () => app.goTab(AppRoute.map(focusId: i.id)),
-                          child: const Text('Open on map'),
+                          child: Text('Open on map'),
                         ),
                         TextButton(
                           onPressed: () => app.navigate(AppRoute.detail(i.id)),
-                          child: const Text('View details'),
+                          child: Text('View details'),
                         ),
                       ],
                     ),
@@ -319,10 +322,10 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
     const labels = ['All', 'Pending', 'Active', 'Recent'];
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+      padding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, 24.h),
       children: [
-        const Text('Fire incidents you have reported', style: TextStyle(color: Fw69Colors.neutralTextMuted)),
-        const SizedBox(height: 12),
+        Text('Fire incidents you have reported', style: TextStyle(color: Fw69Colors.neutralTextMuted)),
+        SizedBox(height: 12.h),
         SegmentedButton<int>(
           showSelectedIcon: false,
           expandedInsets: EdgeInsets.zero,
@@ -336,16 +339,16 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
                 value: i,
                 label: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(labels[i], maxLines: 1, style: const TextStyle(fontSize: 11)),
+                  child: Text(labels[i], maxLines: 1, style: TextStyle(fontSize: 11.sp)),
                 ),
               ),
           ],
           selected: {_tab},
           onSelectionChanged: (s) => setState(() => _tab = s.first),
         ),
-        const SizedBox(height: 16),
+        SizedBox(height: 16.h),
         if (items.isEmpty)
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(vertical: 40),
             child: Center(child: Text('Nothing here.')),
           )
@@ -377,16 +380,16 @@ class GuestMyReportScreen extends StatelessWidget {
       return IncidentDetailScreen(id: mine.id, embedded: true);
     }
     return Padding(
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(20.w),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Spacer(),
           const Icon(Icons.assignment_outlined, size: 40, color: Fw69Colors.neutralTextMuted),
-          const SizedBox(height: 12),
-          const Text('No fire reported yet', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w600)),
-          const SizedBox(height: 8),
-          const Text(
+          SizedBox(height: 12.h),
+          Text('No fire reported yet', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w600)),
+          SizedBox(height: 8.h),
+          Text(
             'When you report a fire, you can follow permitted status updates here.',
             textAlign: TextAlign.center,
             style: TextStyle(color: Fw69Colors.neutralTextMuted),
@@ -414,7 +417,7 @@ class IncidentDetailScreen extends StatelessWidget {
       return Column(
         children: [
           if (!embedded) ScreenHeader(title: 'Fire incident', onBack: app.back),
-          const Expanded(child: Center(child: Text('Incident not found'))),
+          Expanded(child: Center(child: Text('Incident not found'))),
         ],
       );
     }
@@ -434,15 +437,15 @@ class IncidentDetailScreen extends StatelessWidget {
             onBack: app.back,
           ),
         Padding(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.all(16.w),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Container(
-                padding: const EdgeInsets.all(16),
+                padding: EdgeInsets.all(16.w),
                 decoration: BoxDecoration(
                   color: incident.status.isActive ? Fw69Colors.neutralActive : Fw69Colors.neutralBg,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(16.r),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -451,13 +454,13 @@ class IncidentDetailScreen extends StatelessWidget {
                       'Current status',
                       style: TextStyle(
                         color: incident.status.isActive ? Fw69Colors.neutralOnDark.withValues(alpha: 0.7) : Fw69Colors.neutralTextMuted,
-                        fontSize: 12,
+                        fontSize: 12.sp,
                       ),
                     ),
                     Text(
                       incident.status.label,
                       style: TextStyle(
-                        fontSize: 24,
+                        fontSize: 24.sp,
                         fontWeight: FontWeight.w800,
                         color: incident.status.isActive ? Fw69Colors.neutralOnDark : Fw69Colors.neutralText,
                       ),
@@ -468,9 +471,9 @@ class IncidentDetailScreen extends StatelessWidget {
                         color: incident.status.isActive ? Fw69Colors.neutralOnDark : Fw69Colors.neutralTextMuted,
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    SizedBox(height: 8.h),
                     SeverityChip(severity: incident.severity),
-                    const SizedBox(height: 4),
+                    SizedBox(height: 4.h),
                     Text(
                       incident.addressText,
                       style: TextStyle(
@@ -480,56 +483,56 @@ class IncidentDetailScreen extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: 12.h),
               _TeamCard(incident: incident),
               if (canTrack) ...[
-                const SizedBox(height: 12),
+                SizedBox(height: 12.h),
                 FilledButton.icon(
-                  style: FilledButton.styleFrom(backgroundColor: Fw69Colors.neutralActive, minimumSize: const Size.fromHeight(48)),
+                  style: FilledButton.styleFrom(backgroundColor: Fw69Colors.neutralActive, minimumSize: Size.fromHeight(48.h)),
                   onPressed: () => app.navigate(AppRoute.tracking(incident.id)),
                   icon: const Icon(Icons.navigation_outlined),
-                  label: const Text('Track response team'),
+                  label: Text('Track response team'),
                 ),
               ],
               if (guestLocked) ...[
-                const SizedBox(height: 12),
-                const Text('Team tracking is available for fires you report.'),
+                SizedBox(height: 12.h),
+                Text('Team tracking is available for fires you report.'),
               ],
               if (incident.reinforcement != null) ...[
-                const SizedBox(height: 12),
+                SizedBox(height: 12.h),
                 Card(
                   color: Fw69Colors.alertHighBg,
                   child: ListTile(
-                    title: const Text('Additional response team requested'),
+                    title: Text('Additional response team requested'),
                     subtitle: Text(
                       '${incident.reinforcement!.team} · ${incident.reinforcement!.statusLabel} · ETA ${incident.reinforcement!.etaMin ?? 'pending'} min',
                     ),
                   ),
                 ),
               ],
-              const SizedBox(height: 16),
-              const Text('Incident progress', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-              const SizedBox(height: 8),
+              SizedBox(height: 16.h),
+              Text('Incident progress', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16.sp)),
+              SizedBox(height: 8.h),
               StageStrip(status: incident.status),
-              const SizedBox(height: 8),
+              SizedBox(height: 8.h),
               ...incident.updates.map(
                 (u) => ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(u.status.label),
                   subtitle: Text(u.message),
-                  trailing: Text(u.timeLabel, style: const TextStyle(fontSize: 12)),
+                  trailing: Text(u.timeLabel, style: TextStyle(fontSize: 12.sp)),
                 ),
               ),
-              const SizedBox(height: 12),
-              const Text('Incident video', style: TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
+              SizedBox(height: 12.h),
+              Text('Incident video', style: TextStyle(fontWeight: FontWeight.bold)),
+              SizedBox(height: 8.h),
               VideoPlaceholder(label: incident.hasVideo ? 'Video coming soon' : 'No live video for this incident'),
-              const SizedBox(height: 16),
+              SizedBox(height: 16.h),
               Text(incident.description),
-              const SizedBox(height: 12),
-              const Text(
+              SizedBox(height: 12.h),
+              Text(
                 'Some responder details are withheld. Updates are mock Layer B data — not live GPS.',
-                style: TextStyle(fontSize: 12, color: Fw69Colors.neutralTextMuted),
+                style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted),
               ),
             ],
           ),
@@ -557,13 +560,13 @@ class _TeamCard extends StatelessWidget {
     }
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.all(16.w),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Response team', style: TextStyle(fontSize: 12, color: Fw69Colors.neutralTextMuted)),
-            Text(team.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-            Text(team.station, style: const TextStyle(color: Fw69Colors.neutralTextMuted)),
+            Text('Response team', style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted)),
+            Text(team.name, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16.sp)),
+            Text(team.station, style: TextStyle(color: Fw69Colors.neutralTextMuted)),
             if (incident.status == IncidentStatus.responding && team.etaMin != null)
               Text('ETA ${team.etaMin} min · ${team.distanceKm ?? '—'} km'),
             if (incident.status == IncidentStatus.onScene)
@@ -590,27 +593,27 @@ class TrackingScreen extends StatelessWidget {
     return Column(
       children: [
         ScreenHeader(title: 'Team tracking${team != null ? ' · ${team.name}' : ''}', subtitle: '#$id', onBack: app.back),
-        const Expanded(child: Center(child: MapPlaceholder(height: 220))),
+        Expanded(child: Center(child: MapPlaceholder(height: 220))),
         Padding(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.all(16.w),
           child: Material(
             color: Fw69Colors.neutralSurface,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(16.r),
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.all(16.w),
               child: !allowed
-                  ? const Text('You can track response teams only for fires you reported.')
+                  ? Text('You can track response teams only for fires you reported.')
                   : team == null
-                      ? const Text('Live tracking starts when a team is dispatched. Map is a placeholder until Layer D.')
+                      ? Text('Live tracking starts when a team is dispatched. Map is a placeholder until Layer D.')
                       : Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             StatusChip(status: incident.status),
-                            const SizedBox(height: 8),
-                            Text(team.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                            SizedBox(height: 8.h),
+                            Text(team.name, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18.sp)),
                             if (team.etaMin != null) Text('Responder ETA ${team.etaMin} min'),
-                            const SizedBox(height: 8),
-                            const Text('GPS animation is not simulated. Map coming soon.'),
+                            SizedBox(height: 8.h),
+                            Text('GPS animation is not simulated. Map coming soon.'),
                           ],
                         ),
             ),

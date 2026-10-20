@@ -8,7 +8,7 @@ import { Select } from '../Select.jsx';
 import { Avatar } from '../Avatar.jsx';
 import { nowIso } from '../../utils/time.js';
 
-export const roles = ['Administrator', 'Fire/Response Official', 'Incident Manager', 'Responder', 'Viewer'];
+export const roles = ['System admin', 'Barangay official', 'Responder', 'Registered resident'];
 
 export function UserFormDialog({ isOpen, onClose, user, existing, onSave }) {
   return (
@@ -25,7 +25,7 @@ function UserFormFields({ user, existing, onSave, onClose }) {
   const [name, setName] = useState(user?.name ?? '');
   const [email, setEmail] = useState(user?.email ?? '');
   const [phone, setPhone] = useState(user?.phone ?? '');
-  const [role, setRole] = useState(user?.role ?? 'Viewer');
+  const [role, setRole] = useState(user?.role ?? 'Barangay official');
   const [department, setDepartment] = useState(user?.department ?? '');
   const [status, setStatus] = useState(user?.status ?? 'pending');
   const [avatar, setAvatar] = useState(user?.avatar);

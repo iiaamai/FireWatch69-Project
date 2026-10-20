@@ -6,7 +6,7 @@ alwaysApply: false
 
 # Auth and authorization
 
-- **Roles (confirm with stakeholders)**: `system_admin`, `barangay_official`, `coordinator`, `responder`, `registered_resident`, `guest_resident` — see `docs/document_acl.txt`.
+- **Roles (confirm with stakeholders)**: `system_admin`, `barangay_official`, `responder`, `registered_resident` on User. Guests use limited sessions, not `User.role` — see `docs/document_acl.txt`.
 - **Matrix**: Implement capabilities from `docs/permissions_matrix.txt`. Default **deny**; “Public” means only explicitly approved fields/endpoints.
 - **Principles**: Authenticate on every protected route; authorize action + resource (ownership, assignment scope, role). Separate authN from authZ.
 - **Sensitive data**: Incident details, contact info, media, and live responder GPS stay private unless policy allows; use short-lived signed URLs or authenticated media endpoints.

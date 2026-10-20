@@ -16,7 +16,7 @@ Future<MockResponder> mockResponderLogin(String email, String password) async {
     throw Exception('Invalid email or password');
   }
   return MockResponder(
-    fullName: 'Responder (Mock)',
+    fullName: 'Marco Santos',
     email: email.trim().toLowerCase(),
     role: 'responder',
   );

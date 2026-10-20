@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'fw_screen.dart';
+
 /// Brand colors — docs/brand_kit.txt (keep in sync with resident_mobile).
 abstract final class Fw69Colors {
   static const primary = Color(0xFFDC2626);
@@ -18,6 +20,8 @@ abstract final class Fw69Colors {
   static const neutralActive = Color(0xFF111827);
   static const neutralOnDark = Color(0xFFFFFFFF);
   static const neutralBorder = Color(0xFFD1D5DB);
+  /// In-card row separators (softer than [neutralBorder]).
+  static const neutralDivider = Color(0xFFE5E7EB);
 
   static const alertCriticalBg = Color(0xFFFEF2F2);
   static const alertCriticalBorder = Color(0xFFFCA5A5);
@@ -31,6 +35,22 @@ abstract final class Fw69Colors {
   static const alertLowBg = Color(0xFFF9FAFB);
   static const alertLowBorder = Color(0xFFD1D5DB);
   static const alertLowText = Color(0xFF374151);
+
+  static const teamAvailableBg = Color(0xFFECFDF5);
+  static const teamAvailableBorder = Color(0xFF6EE7B7);
+  static const teamAvailableText = Color(0xFF065F46);
+  static const teamDispatchedBg = Color(0xFFF0F9FF);
+  static const teamDispatchedBorder = Color(0xFF7DD3FC);
+  static const teamDispatchedText = Color(0xFF075985);
+  static const teamEnRouteBg = Color(0xFFEEF2FF);
+  static const teamEnRouteBorder = Color(0xFFA5B4FC);
+  static const teamEnRouteText = Color(0xFF3730A3);
+  static const teamOnSceneBg = Color(0xFFF5F3FF);
+  static const teamOnSceneBorder = Color(0xFFC4B5FD);
+  static const teamOnSceneText = Color(0xFF5B21B6);
+  static const teamUnavailableBg = Color(0xFFF3F4F6);
+  static const teamUnavailableBorder = Color(0xFFD1D5DB);
+  static const teamUnavailableText = Color(0xFF4B5563);
 }
 
 /// Placeholder typography until brand font is chosen (docs/brand_kit.txt).
@@ -84,16 +104,16 @@ abstract final class Fw69Theme {
         filled: true,
         fillColor: Fw69Colors.neutralSurface,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(8.r),
           borderSide: const BorderSide(color: Fw69Colors.neutralBorder),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(8.r),
           borderSide: const BorderSide(color: Fw69Colors.neutralBorder),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: Fw69Colors.primaryTint2, width: 2),
+          borderRadius: BorderRadius.circular(8.r),
+          borderSide: BorderSide(color: Fw69Colors.primaryTint2, width: 2.w),
         ),
       ),
     );

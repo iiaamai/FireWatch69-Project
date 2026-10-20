@@ -1,0 +1,365 @@
+import 'package:flutter/material.dart';
+
+import '../fw_screen.dart';
+
+
+import '../app.dart';
+import '../constants.dart';
+import '../data/seed_data.dart';
+import '../models/models.dart';
+import '../widgets/fw_widgets.dart';
+import '../widgets/member_sheet.dart';
+
+class TeamScreen extends StatelessWidget {
+  const TeamScreen({super.key});
+
+  static const _statuses = MemberStatus.values;
+
+  @override
+  Widget build(BuildContext context) {
+    final leader = seedTeamMembers.firstWhere((m) => m.isLeader);
+    final members = seedTeamMembers.where((m) => !m.isLeader).toList();
+    final profile = responderProfileSeed;
+
+    return Scaffold(
+      backgroundColor: Fw69Colors.neutralBg,
+      appBar: AppBar(
+        toolbarHeight: fw69AppBarHeight,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              profile.station,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    letterSpacing: 0.6,
+                    fontWeight: FontWeight.w600,
+                    color: Fw69Colors.neutralTextMuted,
+                  ),
+            ),
+            SizedBox(height: 2.h),
+            Text(
+              'Team',
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: Fw69Colors.neutralText,
+                    height: 1.1,
+                  ),
+            ),
+          ],
+        ),
+      ),
+      body: ListView(
+        padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, fw69NavClearance),
+        children: [
+          _HeroCard(leader: leader, profile: profile),
+          SizedBox(height: 20.h),
+          Text(
+            'TEAM STATUS',
+            style: TextStyle(
+              fontSize: 11.sp,
+              letterSpacing: 0.6,
+              fontWeight: FontWeight.w600,
+              color: Fw69Colors.neutralTextMuted,
+            ),
+          ),
+          SizedBox(height: 8.h),
+          Row(
+            children: _statuses.map((s) {
+              final count = seedTeamMembers.where((m) => m.status == s).length;
+              return Expanded(child: _StatusTile(status: s, count: count));
+            }).toList(),
+          ),
+          SizedBox(height: 20.h),
+          Row(
+            children: [
+              Icon(Icons.workspace_premium_outlined, size: 14, color: Fw69Colors.neutralTextMuted),
+              SizedBox(width: 6.w),
+              Text(
+                'TEAM LEADER',
+                style: TextStyle(
+                  fontSize: 11.sp,
+                  letterSpacing: 0.6,
+                  fontWeight: FontWeight.w600,
+                  color: Fw69Colors.neutralTextMuted,
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 8.h),
+          Card(margin: EdgeInsets.zero, child: _MemberRow(member: leader, showCall: false)),
+          SizedBox(height: 20.h),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'TEAM MEMBERS',
+                  style: TextStyle(
+                    fontSize: 11.sp,
+                    letterSpacing: 0.6,
+                    fontWeight: FontWeight.w600,
+                    color: Fw69Colors.neutralTextMuted,
+                  ),
+                ),
+              ),
+              Text(
+                '${members.length} / ${members.length}',
+                style: TextStyle(fontSize: 11.sp, fontWeight: FontWeight.w600, color: Fw69Colors.neutralTextMuted),
+              ),
+            ],
+          ),
+          SizedBox(height: 8.h),
+          Card(
+            margin: EdgeInsets.zero,
+            child: Column(
+              children: [
+                for (var i = 0; i < members.length; i++) ...[
+                  _MemberRow(member: members[i], showCall: true),
+                  if (i < members.length - 1)
+                    Divider(height: 1.h, indent: 72, color: Fw69Colors.neutralDivider),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeroCard extends StatelessWidget {
+  const _HeroCard({required this.leader, required this.profile});
+
+  final TeamMember leader;
+  final ResponderProfile profile;
+
+  @override
+  Widget build(BuildContext context) {
+    final leaderShort = leader.name.split(' ').first;
+    return Card(
+      margin: EdgeInsets.zero,
+      color: Fw69Colors.neutralText,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.r)),
+      child: Padding(
+        padding: EdgeInsets.all(16.w),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.apartment_outlined, size: 14, color: Colors.white.withValues(alpha: 0.55)),
+                SizedBox(width: 6.w),
+                Text(
+                  profile.department.toUpperCase(),
+                  style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 10.sp, letterSpacing: 0.5),
+                ),
+              ],
+            ),
+            SizedBox(height: 8.h),
+            Text(profile.team, style: TextStyle(color: Colors.white, fontSize: 20.sp, fontWeight: FontWeight.w800)),
+            SizedBox(height: 4.h),
+            Text(responderTeamShift, style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 12.sp)),
+            SizedBox(height: 14.h),
+            Row(
+              children: [
+                Expanded(child: _heroStat('LEADER', leaderShort)),
+                SizedBox(width: 8.w),
+                Expanded(child: _heroStat('MEMBERS', '${seedTeamMembers.length}', icon: Icons.groups_outlined)),
+                SizedBox(width: 8.w),
+                Expanded(child: _heroStat('AVG RESP.', responderTeamAvgResponse, icon: Icons.timer_outlined)),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static Widget _heroStat(String label, String value, {IconData? icon}) {
+    return Container(
+      padding: EdgeInsets.all(10.w),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10.r),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 12, color: Colors.white.withValues(alpha: 0.5)),
+                SizedBox(width: 4.w),
+              ],
+              Text(label, style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 9.sp, letterSpacing: 0.4)),
+            ],
+          ),
+          SizedBox(height: 4.h),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13.sp),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusTile extends StatelessWidget {
+  const _StatusTile({required this.status, required this.count});
+
+  final MemberStatus status;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = count > 0;
+    final (bg, border, fg) = switch (status) {
+      MemberStatus.available => (
+          active ? Fw69Colors.teamAvailableBg : Fw69Colors.neutralSurface,
+          active ? Fw69Colors.teamAvailableBorder : Fw69Colors.neutralBorder,
+          active ? Fw69Colors.teamAvailableText : Fw69Colors.neutralTextMuted,
+        ),
+      MemberStatus.dispatched => (
+          active ? Fw69Colors.teamDispatchedBg : Fw69Colors.neutralSurface,
+          active ? Fw69Colors.teamDispatchedBorder : Fw69Colors.neutralBorder,
+          active ? Fw69Colors.teamDispatchedText : Fw69Colors.neutralTextMuted,
+        ),
+      MemberStatus.responding => (
+          active ? Fw69Colors.teamEnRouteBg : Fw69Colors.neutralSurface,
+          active ? Fw69Colors.teamEnRouteBorder : Fw69Colors.neutralBorder,
+          active ? Fw69Colors.teamEnRouteText : Fw69Colors.neutralTextMuted,
+        ),
+      MemberStatus.onScene => (
+          active ? Fw69Colors.teamOnSceneBg : Fw69Colors.neutralSurface,
+          active ? Fw69Colors.teamOnSceneBorder : Fw69Colors.neutralBorder,
+          active ? Fw69Colors.teamOnSceneText : Fw69Colors.neutralTextMuted,
+        ),
+      MemberStatus.unavailable => (
+          active ? Fw69Colors.teamUnavailableBg : Fw69Colors.neutralSurface,
+          active ? Fw69Colors.teamUnavailableBorder : Fw69Colors.neutralBorder,
+          active ? Fw69Colors.teamUnavailableText : Fw69Colors.neutralTextMuted,
+        ),
+    };
+    final icon = switch (status) {
+      MemberStatus.available => Icons.check_circle_outline,
+      MemberStatus.dispatched => Icons.cell_tower_outlined,
+      MemberStatus.responding => Icons.local_shipping_outlined,
+      MemberStatus.onScene => Icons.location_on_outlined,
+      MemberStatus.unavailable => Icons.block,
+    };
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(10.r),
+          border: Border.all(color: border),
+        ),
+        child: Column(
+          children: [
+            Icon(icon, size: 16, color: fg),
+            SizedBox(height: 4.h),
+            Text('$count', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16.sp, color: fg)),
+            Text(
+              status.label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              style: TextStyle(fontSize: 8.sp, fontWeight: FontWeight.w600, height: 1.1, color: fg),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MemberRow extends StatelessWidget {
+  const _MemberRow({required this.member, required this.showCall});
+
+  final TeamMember member;
+  final bool showCall;
+
+  void _openSheet(BuildContext context) {
+    final state = ResponderScope.of(context);
+    VoidCallback? onAssignment;
+    if (member.assignmentCode.startsWith('FW69')) {
+      onAssignment = () {
+        Navigator.of(context).pop();
+        for (final i in state.incidents) {
+          if (i.incidentCode == member.assignmentCode) {
+            state.openIncident(i.id);
+            break;
+          }
+        }
+      };
+    }
+    showMemberSheet(context, member, onOpenAssignment: onAssignment);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final initials = member.name.split(' ').map((p) => p.isNotEmpty ? p[0] : '').take(2).join();
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CircleAvatar(radius: 22, child: Text(initials, style: TextStyle(fontSize: 13.sp, fontWeight: FontWeight.w600))),
+          SizedBox(width: 10.w),
+          Expanded(
+            child: InkWell(
+              onTap: () => _openSheet(context),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${member.rank} ${member.name}${member.isYou ? ' (You)' : ''}',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.sp),
+                  ),
+                  SizedBox(height: 2.h),
+                  Text(
+                    '${member.role} · ${member.location}',
+                    style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted),
+                  ),
+                  SizedBox(height: 6.h),
+                  Wrap(
+                    spacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      MemberStatusChip(status: member.status),
+                      if (member.assignmentCode.startsWith('FW69'))
+                        Text(
+                          member.assignmentCode,
+                          style: TextStyle(fontSize: 11.sp, color: Fw69Colors.neutralTextMuted),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.chevron_right, color: Fw69Colors.neutralBorder),
+            onPressed: () => _openSheet(context),
+          ),
+          if (showCall)
+            IconButton(
+              onPressed: () => mockTelCall(context, member.phone),
+              style: IconButton.styleFrom(
+                minimumSize: const Size(44, 44),
+                maximumSize: const Size(44, 44),
+                backgroundColor: const Color(0xFF15803D),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+              ),
+              icon: Icon(Icons.phone, color: Colors.white, size: 20.sp),
+            ),
+        ],
+      ),
+    );
+  }
+}

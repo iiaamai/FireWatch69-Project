@@ -7,7 +7,7 @@ Provide safe, clearly fictional development data for local development and demon
 Suggested seed order:
 1. Roles/permissions (if stored as data)
 2. System admin test account
-3. Barangay official/coordinator test accounts
+3. Barangay official test accounts
 4. Responder test accounts
 5. Teams and team membership
 6. Fictional evacuation centers

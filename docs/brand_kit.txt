@@ -60,6 +60,29 @@ Suggested code tokens (web CSS / Flutter constants):
 Low alert text (#374151) matches neutral-text-muted — one constant may be shared.
 
 
+TEAM AVAILABILITY / RESPONSE STATUS (SEMANTIC)
+----------------------------------------------
+Separate from incident severity. Use for team pills and overlapping
+incident lifecycle labels (dispatched, responding/en route, on scene).
+
+Status        Background  Border    Text
+available     #ecfdf5     #6ee7b7   #065f46
+dispatched    #f0f9ff     #7dd3fc   #075985
+en route      #eef2ff     #a5b4fc   #3730a3
+on scene      #f5f3ff     #c4b5fd   #5b21b6
+unavailable   #f3f4f6     #d1d5db   #4b5563
+
+Suggested code tokens (web CSS / Flutter constants):
+  team-available-bg, team-available-border, team-available-text
+  team-dispatched-bg, team-dispatched-border, team-dispatched-text
+  team-en-route-bg, team-en-route-border, team-en-route-text
+  team-on-scene-bg, team-on-scene-border, team-on-scene-text
+  team-unavailable-bg, team-unavailable-border, team-unavailable-text
+
+Flutter: Fw69Colors.teamAvailableBg (etc.). Incident StatusChip uses
+dispatched / responding (en route) / onScene from this set.
+
+
 TYPOGRAPHY (PLACEHOLDER)
 ------------------------
 Final brand font TBD. Change only in client/src/index.css and lib/constants.dart

@@ -5,7 +5,7 @@ void main() {
   testWidgets('Responder login screen smoke test', (WidgetTester tester) async {
     await tester.pumpWidget(const ResponderApp());
 
-    expect(find.text('Responder sign in'), findsOneWidget);
-    expect(find.text('Sign in'), findsOneWidget);
+    expect(find.text('Sign in'), findsWidgets);
+    expect(find.text('Fire incident response'), findsOneWidget);
   });
 }

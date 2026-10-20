@@ -5,7 +5,13 @@ import 'package:resident_mobile/app.dart';
 void main() {
   testWidgets('Resident login screen smoke test', (WidgetTester tester) async {
     await tester.pumpWidget(const ResidentApp());
+    await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(
+      find.text('Log in'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Log in'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Continue as Guest'),

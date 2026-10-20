@@ -3,7 +3,6 @@
 export const ROLES = Object.freeze({
   SYSTEM_ADMIN: 'system_admin',
   BARANGAY_OFFICIAL: 'barangay_official',
-  COORDINATOR: 'coordinator',
   RESPONDER: 'responder',
   REGISTERED_RESIDENT: 'registered_resident',
 });
