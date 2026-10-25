@@ -29,7 +29,15 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
       backgroundColor: Fw69Colors.neutralBg,
       body: CustomScrollView(
         slivers: [
-          SliverToBoxAdapter(child: _Header(active: active)),
+          SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _Header(active: active),
+                const Divider(height: 1, thickness: 1, color: Fw69Colors.neutralBorder),
+              ],
+            ),
+          ),
           SliverPadding(
             padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 24.h),
             sliver: SliverList.list(
@@ -37,34 +45,27 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
                 Row(
                   children: [
                     Expanded(
-                      child: Container(
-                        padding: EdgeInsets.all(4.w),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE5E7EB),
-                          borderRadius: BorderRadius.circular(12.r),
-                        ),
-                        child: Row(
-                          children: [
-                            _BucketTab(
-                              label: 'En Route',
-                              count: state.bucket('enroute').length,
-                              selected: _bucket == 'enroute',
-                              onTap: () => setState(() => _bucket = 'enroute'),
-                            ),
-                            _BucketTab(
-                              label: 'On Scene',
-                              count: state.bucket('onscene').length,
-                              selected: _bucket == 'onscene',
-                              onTap: () => setState(() => _bucket = 'onscene'),
-                            ),
-                            _BucketTab(
-                              label: 'Completed',
-                              count: state.bucket('completed').length,
-                              selected: _bucket == 'completed',
-                              onTap: () => setState(() => _bucket = 'completed'),
-                            ),
-                          ],
-                        ),
+                      child: Fw69SegmentedTrack(
+                        children: [
+                          Fw69SegmentedTab(
+                            label: 'En Route',
+                            count: state.bucket('enroute').length,
+                            selected: _bucket == 'enroute',
+                            onTap: () => setState(() => _bucket = 'enroute'),
+                          ),
+                          Fw69SegmentedTab(
+                            label: 'On Scene',
+                            count: state.bucket('onscene').length,
+                            selected: _bucket == 'onscene',
+                            onTap: () => setState(() => _bucket = 'onscene'),
+                          ),
+                          Fw69SegmentedTab(
+                            label: 'Completed',
+                            count: state.bucket('completed').length,
+                            selected: _bucket == 'completed',
+                            onTap: () => setState(() => _bucket = 'completed'),
+                          ),
+                        ],
                       ),
                     ),
                     SizedBox(width: 8.w),
@@ -92,31 +93,30 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
                 ),
                 SizedBox(height: 12.h),
                 if (_mapView)
-                  Card(
-                    clipBehavior: Clip.antiAlias,
-                    child: Column(
-                      children: [
-                        SizedBox(height: 180.h, child: const MapPlaceholder()),
-                        Padding(
-                          padding: EdgeInsets.all(12.w),
-                          child: Text(
-                            list.isEmpty ? 'No incidents in this tab' : 'Tap a card below · ${list.length} shown',
-                            style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted),
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                else if (list.isEmpty)
                   Container(
-                    padding: EdgeInsets.all(24.w),
                     decoration: BoxDecoration(
                       color: Fw69Colors.neutralSurface,
                       borderRadius: BorderRadius.circular(16.r),
-                      border: Border.all(color: Fw69Colors.neutralBorder, style: BorderStyle.solid),
+                      border: Border.all(color: Fw69Colors.neutralBorder),
                     ),
-                    child: Text('No fire incidents here. New assignments appear automatically.'),
+                    clipBehavior: Clip.antiAlias,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(12.w, 12.h, 12.w, 12.h),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const MapPlaceholder(height: 220, showLegend: true),
+                          SizedBox(height: 10.h),
+                          Text(
+                            list.isEmpty ? 'No incidents in this tab' : 'Tap a card below · ${list.length} shown',
+                            style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted),
+                          ),
+                        ],
+                      ),
+                    ),
                   )
+                else if (list.isEmpty)
+                  _BucketEmptyState(bucket: _bucket)
                 else
                   ...list.map(
                     (i) => Padding(
@@ -165,9 +165,23 @@ class _Header extends StatelessWidget {
                   ),
                   SizedBox(width: 10.w),
                   Expanded(
-                    child: Text(
-                      'FireWatch 69',
-                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16.sp),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'FireWatch 69',
+                          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16.sp),
+                        ),
+                        Text(
+                          state.profile.team.replaceAll(' Team', '').toUpperCase(),
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.55),
+                            fontSize: 11.sp,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   const GpsChip(),
@@ -180,9 +194,9 @@ class _Header extends StatelessWidget {
                 Container(
                   padding: EdgeInsets.all(16.w),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF1F2937),
+                    color: Fw69Colors.neutralSurfaceDark,
                     borderRadius: BorderRadius.circular(16.r),
-                    border: Border.all(color: Fw69Colors.primary.withValues(alpha: 0.4)),
+                    border: Border.all(color: Fw69Colors.primary, width: 1.5),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -322,65 +336,50 @@ class _Header extends StatelessWidget {
   }
 }
 
-class _BucketTab extends StatelessWidget {
-  const _BucketTab({
-    required this.label,
-    required this.count,
-    required this.selected,
-    required this.onTap,
-  });
+class _BucketEmptyState extends StatelessWidget {
+  const _BucketEmptyState({required this.bucket});
 
-  final String label;
-  final int count;
-  final bool selected;
-  final VoidCallback onTap;
+  final String bucket;
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: Material(
-        color: selected ? Fw69Colors.neutralSurface : Colors.transparent,
-        borderRadius: BorderRadius.circular(8.r),
-        elevation: selected ? 1 : 0,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(8.r),
-          child: SizedBox(
-            height: 40,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Flexible(
-                  child: Text(
-                    label,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12.sp,
-                      fontWeight: FontWeight.w600,
-                      color: selected ? Fw69Colors.neutralText : Fw69Colors.neutralTextMuted,
-                    ),
-                  ),
-                ),
-                SizedBox(width: 4.w),
-                Container(
-                  padding: EdgeInsets.symmetric(horizontal: 5.w, vertical: 1.h),
-                  decoration: BoxDecoration(
-                    color: selected ? Fw69Colors.neutralText : const Color(0xFFD1D5DB),
-                    borderRadius: BorderRadius.circular(4.r),
-                  ),
-                  child: Text(
-                    '$count',
-                    style: TextStyle(
-                      fontSize: 11.sp,
-                      fontWeight: FontWeight.w700,
-                      color: selected ? Colors.white : Fw69Colors.neutralTextMuted,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+    final (icon, title, message) = switch (bucket) {
+      'onscene' => (
+          Icons.location_on_outlined,
+          'No on-scene incidents',
+          'Assignments move here after you mark on scene or contain a fire.',
         ),
+      'completed' => (
+          Icons.check_circle_outline,
+          'No completed incidents',
+          'Resolved and closed incidents appear in this tab for reference.',
+        ),
+      _ => (
+          Icons.local_shipping_outlined,
+          'No en route assignments',
+          'Dispatched and responding incidents show here until you arrive on scene.',
+        ),
+    };
+
+    return Container(
+      padding: EdgeInsets.all(24.w),
+      decoration: BoxDecoration(
+        color: Fw69Colors.neutralSurface,
+        borderRadius: BorderRadius.circular(16.r),
+        border: Border.all(color: Fw69Colors.neutralBorder),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, size: 32.sp, color: Fw69Colors.neutralTextMuted),
+          SizedBox(height: 12.h),
+          Text(title, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15.sp, color: Fw69Colors.neutralText)),
+          SizedBox(height: 6.h),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 13.sp, height: 1.35, color: Fw69Colors.neutralTextMuted),
+          ),
+        ],
       ),
     );
   }
@@ -416,66 +415,85 @@ class _FeedCard extends StatelessWidget {
             padding: EdgeInsets.fromLTRB(16.w, 12.h, 12.w, 12.h),
             child: Row(
               children: [
-                const Icon(Icons.ssid_chart, size: 18, color: Fw69Colors.neutralText),
+                Icon(Icons.monitor_heart_outlined, size: 18.sp, color: Fw69Colors.primary),
                 SizedBox(width: 8.w),
                 Expanded(
                   child: Text(
                     'Realtime assignment feed',
-                    style: TextStyle(fontWeight: FontWeight.w700, color: Fw69Colors.neutralText),
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.sp, color: Fw69Colors.neutralText),
                   ),
                 ),
                 const LiveChip(),
               ],
             ),
           ),
-          Divider(height: 1.h, color: Fw69Colors.neutralDivider),
+          const Divider(height: 1, thickness: 1, color: Fw69Colors.neutralDivider),
           if (items.isEmpty)
             Padding(
               padding: EdgeInsets.all(16.w),
-              child: Text('No assignment updates yet.'),
+              child: Text(
+                'No assignment updates yet.',
+                style: TextStyle(fontSize: 13.sp, color: Fw69Colors.neutralTextMuted),
+              ),
             )
           else
-            ...items.map((e) {
-              final severity = e.kind == FeedKind.severity;
-              return InkWell(
-                onTap: () => state.openIncident(e.incidentId),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: severity ? Fw69Colors.alertCriticalBg : Fw69Colors.neutralBg,
-                          borderRadius: BorderRadius.circular(8.r),
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              padding: EdgeInsets.zero,
+              itemCount: items.length,
+              separatorBuilder: (context, index) => const Divider(height: 1, thickness: 1, color: Fw69Colors.neutralDivider),
+              itemBuilder: (context, index) {
+                final e = items[index];
+                final severity = e.kind == FeedKind.severity;
+                return InkWell(
+                  onTap: () => state.openIncident(e.incidentId),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: severity ? Fw69Colors.alertHighBg : Fw69Colors.neutralBg,
+                            borderRadius: BorderRadius.circular(8.r),
+                            border: severity ? Border.all(color: Fw69Colors.alertHighBorder) : null,
+                          ),
+                          child: Icon(
+                            _icon(e.kind),
+                            size: 18,
+                            color: severity ? Fw69Colors.alertHighText : Fw69Colors.neutralTextMuted,
+                          ),
                         ),
-                        child: Icon(
-                          _icon(e.kind),
-                          size: 18,
-                          color: severity ? Fw69Colors.primary : Fw69Colors.neutralTextMuted,
+                        SizedBox(width: 10.w),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                e.text,
+                                style: TextStyle(
+                                  fontWeight: severity ? FontWeight.w700 : FontWeight.w500,
+                                  fontSize: 14.sp,
+                                  color: severity ? Fw69Colors.alertHighText : Fw69Colors.neutralText,
+                                ),
+                              ),
+                              SizedBox(height: 2.h),
+                              Text(
+                                '${e.incidentCode} · ${e.timeLabel}',
+                                style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      SizedBox(width: 10.w),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(e.text, style: TextStyle(fontWeight: FontWeight.w500, fontSize: 14.sp)),
-                            SizedBox(height: 2.h),
-                            Text(
-                              '${e.incidentCode} · ${e.timeLabel}',
-                              style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              );
-            }),
+                );
+              },
+            ),
         ],
       ),
     );

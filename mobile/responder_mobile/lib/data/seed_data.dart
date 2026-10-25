@@ -105,12 +105,44 @@ final seedIncidents = [
     summary: 'Small fire from overheated extension cord. Extinguished; no re-ignition.',
     hazards: [],
     timeline: [
-      TimelineEvent(label: 'Incident reported', timeLabel: '09:12'),
-      TimelineEvent(label: 'Incident closed', timeLabel: '09:58'),
+      TimelineEvent(label: 'Incident reported', timeLabel: '09:12', detail: 'Hardware store staff'),
+      TimelineEvent(label: 'Verified', timeLabel: '09:14', detail: 'Barangay 69 command'),
+      TimelineEvent(label: 'Team dispatched', timeLabel: '09:16', detail: 'Engine 1 · Alpha'),
+      TimelineEvent(label: 'On scene', timeLabel: '09:22', detail: 'Moriones St cor. N. Zamora St'),
+      TimelineEvent(label: 'Fire contained', timeLabel: '09:35', detail: 'Extension cord isolated'),
+      TimelineEvent(label: 'Resolved', timeLabel: '09:52', detail: 'Overhaul complete'),
+      TimelineEvent(label: 'Incident closed', timeLabel: '09:58', detail: 'Report filed — team leader'),
     ],
-    updates: [],
+    updates: [
+      IncidentUpdate(
+        text: 'Small electrical fire extinguished with dry chemical. No extension to stockroom.',
+        timeLabel: '09:28',
+        author: 'Engine 1 · Alpha',
+      ),
+      IncidentUpdate(
+        text: 'No injuries. Damage limited to wall outlet and shelving.',
+        timeLabel: '09:45',
+        author: 'Barangay 69 Command',
+      ),
+    ],
   ),
 ];
+
+/// Pre-seeded reinforcement requests for Layer B QA (detail peach card + alerts).
+final seedReinforcements = <String, Reinforcement>{
+  '671f00040000000000000001': const Reinforcement(
+    status: 'Requested',
+    type: 'Additional engine crew',
+    reason: '3rd alarm row houses; limited water access on Herbosa alley.',
+    personnel: 6,
+  ),
+  '671f00040000000000000002': const Reinforcement(
+    status: 'Dispatched',
+    type: 'Rescue squad',
+    reason: 'Pritil market rear access blocked; shoring and LPG monitoring needed.',
+    personnel: 4,
+  ),
+};
 
 final seedTeamMembers = [
   TeamMember(
@@ -228,6 +260,34 @@ final seedNotifications = [
     read: true,
     urgent: false,
   ),
+  AppNotification(
+    id: 'n5',
+    type: 'Reinforcement request',
+    incidentId: '671f00040000000000000001',
+    incidentCode: 'FW69-2026-0142',
+    severity: Severity.critical,
+    location: 'Tayuman St cor. Herbosa St',
+    title: 'Reinforcement requested',
+    message: 'Additional engine crew (6) requested for Tayuman residential fire.',
+    timeLabel: '14:24',
+    group: 'Today',
+    read: false,
+    urgent: true,
+  ),
+  AppNotification(
+    id: 'n6',
+    type: 'Reinforcement dispatched',
+    incidentId: '671f00040000000000000002',
+    incidentCode: 'FW69-2026-0143',
+    severity: Severity.high,
+    location: 'Pritil St near Velasquez St',
+    title: 'Reinforcement en route',
+    message: 'Rescue squad (4) dispatched to Pritil Market fire.',
+    timeLabel: '13:55',
+    group: 'Today',
+    read: true,
+    urgent: false,
+  ),
 ];
 
 final seedFeed = [
@@ -255,6 +315,22 @@ final seedFeed = [
     timeLabel: '13:49',
     kind: FeedKind.status,
   ),
+  FeedEvent(
+    id: 'f4',
+    incidentId: '671f00040000000000000001',
+    incidentCode: 'FW69-2026-0142',
+    text: 'Reinforcement requested: Additional engine crew',
+    timeLabel: '14:24',
+    kind: FeedKind.reinforcement,
+  ),
+  FeedEvent(
+    id: 'f5',
+    incidentId: '671f00040000000000000002',
+    incidentCode: 'FW69-2026-0143',
+    text: 'Reinforcement dispatched: Rescue squad (4)',
+    timeLabel: '13:55',
+    kind: FeedKind.reinforcement,
+  ),
 ];
 
 const responderTeamShift = 'Day shift · 06:00–18:00';
@@ -262,9 +338,16 @@ const responderTeamAvgResponse = '6.2 min';
 
 /// Layer B turn-by-turn copy (not live GPS).
 const navigationTurnInstruction = 'Turn right onto Pritil St';
-const navigationTurnDistance = 'in 310 m';
+const navigationTurnDistance = 'in 350 m';
 const navigationTrafficNote = 'Moderate traffic on Juan Luna St near Pritil · +1 min';
-const navigationArriveLabel = 'Arrive 17:37 · Follow mode';
+const navigationArriveLabel = 'Arrive 17:13 · Follow mode';
+const navigationRecalculatingInstruction = 'Recalculating route...';
+const navigationRecalculatingDetail = 'Continue on Juan Luna St';
+const navigationOffRouteAlert = "You're off route · Rerouting...";
+const navigationReroutePill = 'New route via Tayuman St · ETA 6 min';
+const navigationReroutedInstruction = 'Turn right onto Tayuman St';
+const navigationReroutedDistance = 'in 520 m';
+const navigationReroutedArriveLabel = 'Arrive 17:12 · Follow mode';
 
 const responderProfileSeed = ResponderProfile(
   fullName: 'Marco Santos',

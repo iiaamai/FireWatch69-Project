@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../fw_screen.dart';
 
-
 import '../app.dart';
 import '../constants.dart';
 import '../models/models.dart';
@@ -78,27 +77,29 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             ),
           ),
         ],
+        bottom: PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, thickness: 1, color: Fw69Colors.neutralBorder),
+        ),
       ),
       body: CustomScrollView(
         slivers: [
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 8.h),
-              child: Row(
+              child: Fw69SegmentedTrack(
                 children: [
-                  _FilterPill(
+                  Fw69SegmentedTab(
                     label: 'All',
                     selected: _filter == 'all',
                     onTap: () => setState(() => _filter = 'all'),
                   ),
-                  SizedBox(width: 8.w),
-                  _FilterPill(
+                  Fw69SegmentedTab(
                     label: 'Unread',
                     selected: _filter == 'unread',
                     onTap: () => setState(() => _filter = 'unread'),
                   ),
-                  SizedBox(width: 8.w),
-                  _FilterPill(
+                  Fw69SegmentedTab(
                     label: 'Urgent',
                     selected: _filter == 'urgent',
                     onTap: () => setState(() => _filter = 'urgent'),
@@ -111,12 +112,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             SliverToBoxAdapter(
               child: Padding(
                 padding: EdgeInsets.fromLTRB(16.w, 8.h, 16.w, fw69NavClearance),
-                child: Card(
-                  child: Padding(
-                    padding: EdgeInsets.all(24.w),
-                    child: Text("You're all caught up. New fire alerts will appear here."),
-                  ),
-                ),
+                child: _NotificationFilterEmpty(filter: _filter),
               ),
             )
           else
@@ -159,38 +155,47 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 }
 
-class _FilterPill extends StatelessWidget {
-  const _FilterPill({required this.label, required this.selected, required this.onTap});
+class _NotificationFilterEmpty extends StatelessWidget {
+  const _NotificationFilterEmpty({required this.filter});
 
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
+  final String filter;
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: Material(
-        color: selected ? Fw69Colors.neutralText : Fw69Colors.neutralSurface,
-        borderRadius: BorderRadius.circular(20.r),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(20.r),
-          child: Container(
-            height: 40,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20.r),
-              border: Border.all(color: selected ? Fw69Colors.neutralText : Fw69Colors.neutralBorder),
+    final (icon, title, message) = switch (filter) {
+      'unread' => (
+          Icons.mark_email_read_outlined,
+          'No unread alerts',
+          'You have read everything. New assignments will show as unread here.',
+        ),
+      'urgent' => (
+          Icons.notifications_off_outlined,
+          'No urgent alerts',
+          'Critical and high-priority notifications appear when command flags them urgent.',
+        ),
+      _ => (
+          Icons.notifications_none_outlined,
+          'No notifications',
+          "You're all caught up. New fire alerts will appear here.",
+        ),
+    };
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: EdgeInsets.all(24.w),
+        child: Column(
+          children: [
+            Icon(icon, size: 32.sp, color: Fw69Colors.neutralTextMuted),
+            SizedBox(height: 12.h),
+            Text(title, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15.sp, color: Fw69Colors.neutralText)),
+            SizedBox(height: 6.h),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13.sp, height: 1.35, color: Fw69Colors.neutralTextMuted),
             ),
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 14.sp,
-                fontWeight: FontWeight.w600,
-                color: selected ? Colors.white : Fw69Colors.neutralTextMuted,
-              ),
-            ),
-          ),
+          ],
         ),
       ),
     );
@@ -225,6 +230,8 @@ class _NotificationCard extends StatelessWidget {
 
     return Material(
       color: urgentUnread ? Fw69Colors.alertCriticalBg : Fw69Colors.neutralSurface,
+      elevation: urgentUnread ? 2 : 0,
+      shadowColor: Colors.black12,
       borderRadius: BorderRadius.circular(16.r),
       child: InkWell(
         onTap: () {
@@ -238,17 +245,19 @@ class _NotificationCard extends StatelessWidget {
             borderRadius: BorderRadius.circular(16.r),
             border: Border.all(
               color: urgentUnread ? Fw69Colors.alertCriticalBorder : Fw69Colors.neutralBorder,
+              width: urgentUnread ? 1.5 : 1,
             ),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                width: 40,
-                height: 40,
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
                   color: iconBg,
-                  borderRadius: BorderRadius.circular(10.r),
+                  borderRadius: BorderRadius.circular(12.r),
+                  border: urgentUnread ? Border.all(color: Fw69Colors.alertCriticalBorder) : null,
                 ),
                 child: Icon(_typeIcon(n.type), color: iconFg, size: 22),
               ),
@@ -261,7 +270,7 @@ class _NotificationCard extends StatelessWidget {
                       children: [
                         if (n.urgent) ...[
                           Container(
-                            padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 2.h),
+                            padding: EdgeInsets.symmetric(horizontal: 7.w, vertical: 3.h),
                             decoration: BoxDecoration(
                               color: Fw69Colors.primary,
                               borderRadius: BorderRadius.circular(4.r),
@@ -272,7 +281,7 @@ class _NotificationCard extends StatelessWidget {
                                 color: Colors.white,
                                 fontSize: 9.sp,
                                 fontWeight: FontWeight.w800,
-                                letterSpacing: 0.5,
+                                letterSpacing: 0.6,
                               ),
                             ),
                           ),
@@ -281,7 +290,11 @@ class _NotificationCard extends StatelessWidget {
                         Expanded(
                           child: Text(
                             n.type,
-                            style: TextStyle(fontSize: 11.sp, color: Fw69Colors.neutralTextMuted),
+                            style: TextStyle(
+                              fontSize: 11.sp,
+                              fontWeight: urgentUnread ? FontWeight.w600 : FontWeight.w500,
+                              color: Fw69Colors.neutralTextMuted,
+                            ),
                           ),
                         ),
                         Text(
@@ -301,13 +314,14 @@ class _NotificationCard extends StatelessWidget {
                         ],
                       ],
                     ),
-                    SizedBox(height: 6.h),
+                    SizedBox(height: 8.h),
                     Text(
                       n.title,
                       style: TextStyle(
                         fontSize: 15.sp,
-                        fontWeight: n.read ? FontWeight.w500 : FontWeight.w700,
-                        color: Fw69Colors.neutralText,
+                        fontWeight: urgentUnread || !n.read ? FontWeight.w700 : FontWeight.w500,
+                        height: 1.2,
+                        color: urgentUnread ? Fw69Colors.alertCriticalText : Fw69Colors.neutralText,
                       ),
                     ),
                     SizedBox(height: 4.h),

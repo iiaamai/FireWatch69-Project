@@ -52,6 +52,10 @@ class ProfileScreen extends StatelessWidget {
             ),
           ],
         ),
+        bottom: PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, thickness: 1, color: Fw69Colors.neutralBorder),
+        ),
       ),
       body: ListView(
         padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, fw69NavClearance),
@@ -126,7 +130,14 @@ class _ProfileCard extends StatelessWidget {
             Stack(
               clipBehavior: Clip.none,
               children: [
-                CircleAvatar(radius: 40, child: Text(initials, style: TextStyle(fontSize: 22.sp, fontWeight: FontWeight.w700))),
+                CircleAvatar(
+                  radius: 40,
+                  backgroundColor: Fw69Colors.neutralBg,
+                  child: Text(
+                    initials,
+                    style: TextStyle(fontSize: 22.sp, fontWeight: FontWeight.w700, color: Fw69Colors.neutralText),
+                  ),
+                ),
                 Positioned(
                   right: -2,
                   bottom: -2,
@@ -236,40 +247,61 @@ class _PermissionsCard extends StatelessWidget {
 
   static const _items = [
     _PermissionItem(
+      id: 'gps',
       title: 'Location / GPS',
       description: 'Required to receive dispatch assignments and show your position to command.',
       usedFor: 'Dispatch · Map · ETA',
+      showRequiredBadge: true,
     ),
     _PermissionItem(
+      id: 'live_location',
       title: 'Live location sharing',
       description: 'Shares your position while responding so command can track the team.',
       usedFor: 'En route · On scene updates',
+      showRequiredBadge: true,
     ),
     _PermissionItem(
+      id: 'push',
       title: 'Push notifications',
       description: 'Alerts you to new assignments, severity changes, and team messages.',
       usedFor: 'Assignments · Alerts',
+      showRequiredBadge: true,
     ),
     _PermissionItem(
+      id: 'camera',
       title: 'Camera',
       description: 'Capture scene photos and video for incident documentation.',
       usedFor: 'Status updates · Evidence',
+      showRequiredBadge: false,
     ),
     _PermissionItem(
+      id: 'status_updates',
       title: 'Incident status updates',
       description: 'Granted by your station. Allows you to change incident status and request reinforcements.',
       usedFor: 'Status updates · Reinforcements',
+      showRequiredBadge: false,
     ),
   ];
 
   @override
   Widget build(BuildContext context) {
+    final state = ResponderScope.of(context);
     return Card(
       margin: EdgeInsets.zero,
       child: Column(
         children: [
           for (var i = 0; i < _items.length; i++) ...[
-            _PermissionRow(item: _items[i]),
+            _PermissionRow(
+              item: _items[i],
+              value: state.profilePermission(_items[i].id),
+              onChanged: (v) {
+                state.setProfilePermission(_items[i].id, v);
+                ProfileScreen._mockSnack(
+                  context,
+                  '${_items[i].title} ${v ? 'enabled' : 'disabled'} (mock)',
+                );
+              },
+            ),
             if (i < _items.length - 1) Divider(height: 1.h, color: Fw69Colors.neutralDivider),
           ],
         ],
@@ -279,17 +311,27 @@ class _PermissionsCard extends StatelessWidget {
 }
 
 class _PermissionItem {
-  const _PermissionItem({required this.title, required this.description, required this.usedFor});
+  const _PermissionItem({
+    required this.id,
+    required this.title,
+    required this.description,
+    required this.usedFor,
+    required this.showRequiredBadge,
+  });
 
+  final String id;
   final String title;
   final String description;
   final String usedFor;
+  final bool showRequiredBadge;
 }
 
 class _PermissionRow extends StatelessWidget {
-  const _PermissionRow({required this.item});
+  const _PermissionRow({required this.item, required this.value, required this.onChanged});
 
   final _PermissionItem item;
+  final bool value;
+  final ValueChanged<bool> onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -307,22 +349,23 @@ class _PermissionRow extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(item.title, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.sp)),
-                    Container(
-                      padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 2.h),
-                      decoration: BoxDecoration(
-                        color: Fw69Colors.teamDispatchedBg,
-                        borderRadius: BorderRadius.circular(4.r),
-                      ),
-                      child: Text(
-                        'REQUIRED',
-                        style: TextStyle(
-                          fontSize: 9.sp,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.4,
-                          color: Fw69Colors.teamDispatchedText,
+                    if (item.showRequiredBadge)
+                      Container(
+                        padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 2.h),
+                        decoration: BoxDecoration(
+                          color: Fw69Colors.teamDispatchedBg,
+                          borderRadius: BorderRadius.circular(4.r),
+                        ),
+                        child: Text(
+                          'REQUIRED',
+                          style: TextStyle(
+                            fontSize: 9.sp,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.4,
+                            color: Fw69Colors.teamDispatchedText,
+                          ),
                         ),
                       ),
-                    ),
                   ],
                 ),
                 SizedBox(height: 6.h),
@@ -332,7 +375,7 @@ class _PermissionRow extends StatelessWidget {
               ],
             ),
           ),
-          const Switch(value: false, onChanged: null),
+          Switch(value: value, onChanged: onChanged),
         ],
       ),
     );
@@ -400,9 +443,9 @@ class _HistoryRow extends StatelessWidget {
     return InkWell(
       onTap: incident == null ? null : () => state.openIncident(incident.id),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(14.w, 12.h, 8.w, 12.h),
+        padding: EdgeInsets.fromLTRB(16.w, 14.h, 8.w, 14.h),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Expanded(
               child: Column(
@@ -413,15 +456,21 @@ class _HistoryRow extends StatelessWidget {
                       Expanded(
                         child: Text(
                           meta.incidentCode,
-                          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.sp),
+                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.sp, color: Fw69Colors.neutralText),
                         ),
                       ),
-                      Text(meta.dateLabel, style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted)),
+                      Text(
+                        meta.dateLabel,
+                        style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w500, color: Fw69Colors.neutralTextMuted),
+                      ),
                     ],
                   ),
-                  SizedBox(height: 4.h),
-                  Text(address, style: TextStyle(fontSize: 13.sp, color: Fw69Colors.neutralText)),
-                  SizedBox(height: 8.h),
+                  SizedBox(height: 6.h),
+                  Text(
+                    address,
+                    style: TextStyle(fontSize: 13.sp, fontWeight: FontWeight.w600, color: Fw69Colors.neutralText, height: 1.25),
+                  ),
+                  SizedBox(height: 10.h),
                   Wrap(
                     spacing: 8,
                     runSpacing: 6,
@@ -446,7 +495,10 @@ class _HistoryRow extends StatelessWidget {
               ),
             ),
             IconButton(
-              icon: const Icon(Icons.chevron_right, color: Fw69Colors.neutralBorder),
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              icon: Icon(Icons.chevron_right, color: Fw69Colors.neutralTextMuted, size: 22.sp),
               onPressed: incident == null ? null : () => state.openIncident(incident.id),
             ),
           ],

@@ -22,6 +22,12 @@ abstract final class Fw69Colors {
   static const neutralBorder = Color(0xFFD1D5DB);
   /// In-card row separators (softer than [neutralBorder]).
   static const neutralDivider = Color(0xFFE5E7EB);
+  static const neutralIconInactive = Color(0xFF9CA3AF);
+  static const neutralSurfaceDark = Color(0xFF1F2937);
+
+  static const actionPhone = Color(0xFF15803D);
+  static const statusLiveGps = Color(0xFF22C55E);
+  static const statusInfoRoute = Color(0xFF2563EB);
 
   static const alertCriticalBg = Color(0xFFFEF2F2);
   static const alertCriticalBorder = Color(0xFFFCA5A5);

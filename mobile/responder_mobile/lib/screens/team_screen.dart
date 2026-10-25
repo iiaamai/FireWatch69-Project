@@ -17,9 +17,10 @@ class TeamScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final state = ResponderScope.of(context);
     final leader = seedTeamMembers.firstWhere((m) => m.isLeader);
     final members = seedTeamMembers.where((m) => !m.isLeader).toList();
-    final profile = responderProfileSeed;
+    final profile = state.profile;
 
     return Scaffold(
       backgroundColor: Fw69Colors.neutralBg,
@@ -47,6 +48,10 @@ class TeamScreen extends StatelessWidget {
                   ),
             ),
           ],
+        ),
+        bottom: PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, thickness: 1, color: Fw69Colors.neutralBorder),
         ),
       ),
       body: ListView(
@@ -87,7 +92,10 @@ class TeamScreen extends StatelessWidget {
             ],
           ),
           SizedBox(height: 8.h),
-          Card(margin: EdgeInsets.zero, child: _MemberRow(member: leader, showCall: false)),
+          Card(
+            margin: EdgeInsets.zero,
+            child: _MemberRow(member: leader, showCall: false, profile: profile),
+          ),
           SizedBox(height: 20.h),
           Row(
             children: [
@@ -135,7 +143,7 @@ class _HeroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final leaderShort = leader.name.split(' ').first;
+    final leaderShort = _heroLeaderLabel(profile);
     return Card(
       margin: EdgeInsets.zero,
       color: Fw69Colors.neutralText,
@@ -159,7 +167,7 @@ class _HeroCard extends StatelessWidget {
             Text(profile.team, style: TextStyle(color: Colors.white, fontSize: 20.sp, fontWeight: FontWeight.w800)),
             SizedBox(height: 4.h),
             Text(responderTeamShift, style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 12.sp)),
-            SizedBox(height: 14.h),
+            SizedBox(height: 16.h),
             Row(
               children: [
                 Expanded(child: _heroStat('LEADER', leaderShort)),
@@ -175,9 +183,15 @@ class _HeroCard extends StatelessWidget {
     );
   }
 
+  static String _heroLeaderLabel(ResponderProfile profile) {
+    final parts = profile.fullName.split(' ').where((p) => p.isNotEmpty).toList();
+    if (parts.length >= 2) return '${parts[0]} ${parts[1]}';
+    return parts.isEmpty ? profile.fullName : parts.first;
+  }
+
   static Widget _heroStat(String label, String value, {IconData? icon}) {
     return Container(
-      padding: EdgeInsets.all(10.w),
+      padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 11.h),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(10.r),
@@ -252,13 +266,13 @@ class _StatusTile extends StatelessWidget {
     };
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2),
+      padding: EdgeInsets.symmetric(horizontal: 2.w),
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+        padding: EdgeInsets.symmetric(vertical: 9.h, horizontal: 4.w),
         decoration: BoxDecoration(
           color: bg,
           borderRadius: BorderRadius.circular(10.r),
-          border: Border.all(color: border),
+          border: Border.all(color: border, width: active ? 1.5 : 1),
         ),
         child: Column(
           children: [
@@ -279,10 +293,11 @@ class _StatusTile extends StatelessWidget {
 }
 
 class _MemberRow extends StatelessWidget {
-  const _MemberRow({required this.member, required this.showCall});
+  const _MemberRow({required this.member, required this.showCall, this.profile});
 
   final TeamMember member;
   final bool showCall;
+  final ResponderProfile? profile;
 
   void _openSheet(BuildContext context) {
     final state = ResponderScope.of(context);
@@ -301,16 +316,37 @@ class _MemberRow extends StatelessWidget {
     showMemberSheet(context, member, onOpenAssignment: onAssignment);
   }
 
+  String _displayName() {
+    if (member.isLeader && member.isYou && profile != null) {
+      return '${profile!.rank} ${profile!.fullName} (You)';
+    }
+    return '${member.rank} ${member.name}${member.isYou ? ' (You)' : ''}';
+  }
+
+  String _subtitle() {
+    if (member.isLeader && profile != null) {
+      return '${member.role} · ${profile!.station}';
+    }
+    return '${member.role} · ${member.location}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final initials = member.name.split(' ').map((p) => p.isNotEmpty ? p[0] : '').take(2).join();
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+      padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 12.h),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          CircleAvatar(radius: 22, child: Text(initials, style: TextStyle(fontSize: 13.sp, fontWeight: FontWeight.w600))),
-          SizedBox(width: 10.w),
+          CircleAvatar(
+            radius: 22,
+            backgroundColor: Fw69Colors.neutralBg,
+            child: Text(
+              initials,
+              style: TextStyle(fontSize: 13.sp, fontWeight: FontWeight.w600, color: Fw69Colors.neutralText),
+            ),
+          ),
+          SizedBox(width: 12.w),
           Expanded(
             child: InkWell(
               onTap: () => _openSheet(context),
@@ -318,17 +354,18 @@ class _MemberRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${member.rank} ${member.name}${member.isYou ? ' (You)' : ''}',
+                    _displayName(),
                     style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.sp),
                   ),
-                  SizedBox(height: 2.h),
+                  SizedBox(height: 3.h),
                   Text(
-                    '${member.role} · ${member.location}',
-                    style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted),
+                    _subtitle(),
+                    style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted, height: 1.25),
                   ),
-                  SizedBox(height: 6.h),
+                  SizedBox(height: 8.h),
                   Wrap(
                     spacing: 8,
+                    runSpacing: 4,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       MemberStatusChip(status: member.status),
@@ -344,20 +381,28 @@ class _MemberRow extends StatelessWidget {
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.chevron_right, color: Fw69Colors.neutralBorder),
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            icon: Icon(Icons.chevron_right, color: Fw69Colors.neutralTextMuted, size: 22.sp),
             onPressed: () => _openSheet(context),
           ),
-          if (showCall)
-            IconButton(
-              onPressed: () => mockTelCall(context, member.phone),
-              style: IconButton.styleFrom(
-                minimumSize: const Size(44, 44),
-                maximumSize: const Size(44, 44),
-                backgroundColor: const Color(0xFF15803D),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+          if (showCall) ...[
+            SizedBox(width: 4.w),
+            Material(
+              color: Fw69Colors.actionPhone,
+              borderRadius: BorderRadius.circular(12.r),
+              child: InkWell(
+                onTap: () => mockTelCall(context, member.phone),
+                borderRadius: BorderRadius.circular(12.r),
+                child: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Icon(Icons.phone, color: Colors.white, size: 22.sp),
+                ),
               ),
-              icon: Icon(Icons.phone, color: Colors.white, size: 20.sp),
             ),
+          ],
         ],
       ),
     );

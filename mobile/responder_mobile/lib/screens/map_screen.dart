@@ -41,7 +41,7 @@ class _MapScreenState extends State<MapScreen> {
       backgroundColor: Fw69Colors.neutralBg,
       body: Stack(
         children: [
-          const Positioned.fill(child: MapPlaceholder()),
+          const Positioned.fill(child: MapPlaceholder(fullBleed: true, showLegend: false)),
           SafeArea(
             child: Column(
               children: [

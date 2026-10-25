@@ -73,7 +73,7 @@ class ResponderBottomNav extends StatelessWidget {
                   children: [
                     Icon(
                       icon,
-                      color: selected ? Fw69Colors.neutralText : const Color(0xFF9CA3AF),
+                      color: selected ? Fw69Colors.neutralText : Fw69Colors.neutralIconInactive,
                       size: 24,
                     ),
                     if (badge > 0)
@@ -103,7 +103,7 @@ class ResponderBottomNav extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 11.sp,
                     fontWeight: FontWeight.w600,
-                    color: selected ? Fw69Colors.neutralText : const Color(0xFF9CA3AF),
+                    color: selected ? Fw69Colors.neutralText : Fw69Colors.neutralIconInactive,
                   ),
                 ),
               ],

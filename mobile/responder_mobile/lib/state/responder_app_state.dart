@@ -1,8 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../data/seed_data.dart';
 import '../models/models.dart';
 import '../services/mock_auth_service.dart';
+
+/// Layer B mock progression on the navigation screen (not real GPS).
+enum NavigationMockPhase { following, offRoute, rerouted, arrived }
 
 class ResponderAppState extends ChangeNotifier {
   ResponderAppState({MockAuthService? auth}) : auth = auth ?? MockAuthService();
@@ -17,7 +22,23 @@ class ResponderAppState extends ChangeNotifier {
   ResponderProfile profile = responderProfileSeed;
   String? openIncidentId;
   bool navigationOpen = false;
-  final Map<String, Reinforcement> reinforcements = {};
+  NavigationMockPhase navigationPhase = NavigationMockPhase.following;
+  bool navigationArrivalDismissed = false;
+  DateTime? _navigationStartedAt;
+  Timer? _navigationMockTimer;
+  final Map<String, Reinforcement> reinforcements = Map.of(seedReinforcements);
+
+  /// Layer B profile permission toggles (not OS permission_handler).
+  bool permissionGps = true;
+  bool permissionLiveLocation = true;
+  bool permissionPush = true;
+  bool permissionCamera = false;
+  bool permissionStatusUpdates = true;
+
+  bool get showNavigationArrival =>
+      navigationOpen &&
+      navigationPhase == NavigationMockPhase.arrived &&
+      !navigationArrivalDismissed;
 
   AssignedIncident? get detailIncident {
     final id = openIncidentId;
@@ -60,8 +81,51 @@ class ResponderAppState extends ChangeNotifier {
     auth.signOut();
     signedIn = false;
     openIncidentId = null;
+    _stopNavigationMock();
     navigationOpen = false;
+    _resetProfilePermissions();
     notifyListeners();
+  }
+
+  void _resetProfilePermissions() {
+    permissionGps = true;
+    permissionLiveLocation = true;
+    permissionPush = true;
+    permissionCamera = false;
+    permissionStatusUpdates = true;
+  }
+
+  void setProfilePermission(String id, bool value) {
+    switch (id) {
+      case 'gps':
+        permissionGps = value;
+      case 'live_location':
+        permissionLiveLocation = value;
+      case 'push':
+        permissionPush = value;
+      case 'camera':
+        permissionCamera = value;
+      case 'status_updates':
+        permissionStatusUpdates = value;
+    }
+    notifyListeners();
+  }
+
+  bool profilePermission(String id) {
+    return switch (id) {
+      'gps' => permissionGps,
+      'live_location' => permissionLiveLocation,
+      'push' => permissionPush,
+      'camera' => permissionCamera,
+      'status_updates' => permissionStatusUpdates,
+      _ => false,
+    };
+  }
+
+  @override
+  void dispose() {
+    _stopNavigationMock();
+    super.dispose();
   }
 
   void setTab(AppTab next) {
@@ -86,12 +150,57 @@ class ResponderAppState extends ChangeNotifier {
     setIncidentStatus(id, IncidentStatus.responding, 'Team started navigation');
     navigationOpen = true;
     openIncidentId = id;
+    navigationPhase = NavigationMockPhase.following;
+    navigationArrivalDismissed = false;
+    _navigationStartedAt = DateTime.now();
+    _startNavigationMock();
     notifyListeners();
   }
 
   void endNavigation() {
+    _stopNavigationMock();
     navigationOpen = false;
+    navigationArrivalDismissed = false;
+    navigationPhase = NavigationMockPhase.following;
     notifyListeners();
+  }
+
+  void dismissNavigationArrival() {
+    navigationArrivalDismissed = true;
+    notifyListeners();
+  }
+
+  void confirmNavigationOnScene(String id) {
+    setIncidentStatus(id, IncidentStatus.onScene, 'On scene (geofence mock)');
+    endNavigation();
+  }
+
+  void _startNavigationMock() {
+    _navigationMockTimer?.cancel();
+    _navigationMockTimer = Timer.periodic(const Duration(seconds: 1), (_) => _tickNavigationMock());
+    _tickNavigationMock();
+  }
+
+  void _stopNavigationMock() {
+    _navigationMockTimer?.cancel();
+    _navigationMockTimer = null;
+    _navigationStartedAt = null;
+  }
+
+  void _tickNavigationMock() {
+    if (!navigationOpen || _navigationStartedAt == null) return;
+    final elapsed = DateTime.now().difference(_navigationStartedAt!);
+    final next = elapsed >= const Duration(seconds: 22)
+        ? NavigationMockPhase.arrived
+        : elapsed >= const Duration(seconds: 15)
+            ? NavigationMockPhase.rerouted
+            : elapsed >= const Duration(seconds: 8)
+                ? NavigationMockPhase.offRoute
+                : NavigationMockPhase.following;
+    if (next != navigationPhase) {
+      navigationPhase = next;
+      notifyListeners();
+    }
   }
 
   void setIncidentStatus(String id, IncidentStatus status, [String? detail]) {

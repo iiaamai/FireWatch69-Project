@@ -29,87 +29,48 @@ class IncidentDetailScreen extends StatelessWidget {
       color: Fw69Colors.neutralBg,
       child: Scaffold(
         backgroundColor: Fw69Colors.neutralBg,
-        appBar: AppBar(
-          toolbarHeight: fw69AppBarHeight,
-          leading: IconButton(
-            icon: Icon(Icons.arrow_back, size: 24.sp),
-            onPressed: state.closeIncident,
-          ),
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                _detailAutoUpdateLabel,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      letterSpacing: 0.6,
-                      fontWeight: FontWeight.w600,
-                      color: Fw69Colors.neutralTextMuted,
-                    ),
-              ),
-              SizedBox(height: 2.h),
-              Text(
-                incident.incidentCode,
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: Fw69Colors.neutralText,
-                      height: 1.1,
-                    ),
-              ),
-            ],
-          ),
-          actions: [
-            Padding(
-              padding: EdgeInsets.only(right: 12.w),
-              child: SeverityChip(severity: incident.severity),
-            ),
-          ],
-        ),
-        body: ListView(
-          padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 120.h),
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _DetailMeta(incident: incident),
-            SizedBox(height: 12.h),
-            _StatusStepper(status: incident.status),
-            SizedBox(height: 16.h),
-            _MapStatsCard(incident: incident, onOpenNavigation: () => state.startNavigation(incident.id)),
-            SizedBox(height: 16.h),
-            _SummaryCard(incident: incident),
-            if (incident.hasVideo) ...[
-              SizedBox(height: 20.h),
-              Text('LIVE VIDEO & INCIDENT MEDIA', style: _sectionLabel),
-              SizedBox(height: 8.h),
-              _LiveMediaCard(incident: incident),
-            ],
-            SizedBox(height: 20.h),
-            Text('INCIDENT UPDATES', style: _sectionLabel),
-            SizedBox(height: 8.h),
-            if (incident.updates.isEmpty)
-              Card(
-                margin: EdgeInsets.zero,
-                child: Padding(
-                  padding: EdgeInsets.all(16.w),
-                  child: Text('No updates yet.', style: TextStyle(color: Fw69Colors.neutralTextMuted, fontSize: 13.sp)),
-                ),
-              )
-            else
-              ...incident.updates.map((u) => Padding(
-                    padding: EdgeInsets.only(bottom: 8.h),
-                    child: _UpdateCard(update: u),
-                  )),
-            SizedBox(height: 12.h),
-            Text('REINFORCEMENT STATUS', style: _sectionLabel),
-            SizedBox(height: 8.h),
-            _ReinforcementCard(
-              reinforcement: reinforcement,
-              onRequest: reinforcement == null && !incident.status.isComplete
-                  ? () => _requestReinforcement(context, incident.id)
-                  : null,
+            _IncidentDetailHeader(
+              incident: incident,
+              onBack: state.closeIncident,
             ),
-            SizedBox(height: 20.h),
-            Text('LOGISTICS TIMELINE', style: _sectionLabel),
-            SizedBox(height: 8.h),
-            _TimelineCard(incident: incident),
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 120.h),
+                children: [
+                  _StatusStepper(status: incident.status),
+                  SizedBox(height: 16.h),
+                  _MapStatsCard(incident: incident, onOpenNavigation: () => state.startNavigation(incident.id)),
+                  SizedBox(height: 16.h),
+                  _SummaryCard(incident: incident),
+                  if (incident.hasVideo) ...[
+                    SizedBox(height: 20.h),
+                    Text('LIVE VIDEO & INCIDENT MEDIA', style: _sectionLabel),
+                    SizedBox(height: 8.h),
+                    _LiveMediaCard(incident: incident),
+                  ],
+                  SizedBox(height: 20.h),
+                  Text('INCIDENT UPDATES', style: _sectionLabel),
+                  SizedBox(height: 8.h),
+                  _UpdatesSection(updates: incident.updates),
+                  SizedBox(height: 12.h),
+                  Text('REINFORCEMENT STATUS', style: _sectionLabel),
+                  SizedBox(height: 8.h),
+                  _ReinforcementCard(
+                    reinforcement: reinforcement,
+                    onRequest: reinforcement == null && !incident.status.isComplete
+                        ? () => _requestReinforcement(context, incident.id)
+                        : null,
+                  ),
+                  SizedBox(height: 20.h),
+                  Text('LOGISTICS TIMELINE', style: _sectionLabel),
+                  SizedBox(height: 8.h),
+                  _TimelineCard(incident: incident),
+                ],
+              ),
+            ),
           ],
         ),
         bottomNavigationBar: _DetailActionBar(
@@ -181,6 +142,92 @@ class IncidentDetailScreen extends StatelessWidget {
   }
 }
 
+class _IncidentDetailHeader extends StatelessWidget {
+  const _IncidentDetailHeader({required this.incident, required this.onBack});
+
+  final AssignedIncident incident;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: Fw69Colors.neutralBg,
+      child: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              height: fw69AppBarHeight,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.only(left: 8.w),
+                    child: Material(
+                      color: Fw69Colors.neutralSurface,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12.r),
+                        side: const BorderSide(color: Fw69Colors.neutralBorder),
+                      ),
+                      child: InkWell(
+                        onTap: onBack,
+                        borderRadius: BorderRadius.circular(12.r),
+                        child: const SizedBox(
+                          width: 48,
+                          height: 48,
+                          child: Center(
+                            child: Icon(Icons.arrow_back, size: 22, color: Fw69Colors.neutralText),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          incident.incidentCode,
+                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: Fw69Colors.neutralText,
+                                height: 1.1,
+                              ),
+                          textAlign: TextAlign.center,
+                        ),
+                        SizedBox(height: 2.h),
+                        Text(
+                          _detailAutoUpdateLabel,
+                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                letterSpacing: 0.2,
+                                fontWeight: FontWeight.w500,
+                                color: Fw69Colors.neutralTextMuted,
+                              ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: EdgeInsets.only(right: 12.w),
+                    child: SeverityChip(severity: incident.severity),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 12.h),
+              child: _DetailMeta(incident: incident),
+            ),
+            const Divider(height: 1, thickness: 1, color: Fw69Colors.neutralBorder),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _DetailMeta extends StatelessWidget {
   const _DetailMeta({required this.incident});
 
@@ -237,7 +284,8 @@ class _StatusStepper extends StatelessWidget {
   final IncidentStatus status;
 
   int _activeIndex() {
-    if (status.isEnRouteBucket && status != IncidentStatus.dispatched) return 2;
+    if (status.isComplete || status.isOnSceneBucket) return 3;
+    if (status == IncidentStatus.responding) return 2;
     if (status.index >= IncidentStatus.dispatched.index) return 1;
     return 0;
   }
@@ -250,7 +298,12 @@ class _StatusStepper extends StatelessWidget {
       children: [
         for (var i = 0; i < steps.length; i++) ...[
           Expanded(
-            child: _StepChip(label: steps[i], index: i, active: i == active, done: i < active),
+            child: _StepChip(
+              label: steps[i],
+              index: i,
+              active: active < 3 && i == active,
+              done: active >= 3 || i < active,
+            ),
           ),
           if (i < steps.length - 1) SizedBox(width: 6.w),
         ],
@@ -317,7 +370,7 @@ class _MapStatsCard extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                const MapPlaceholder(),
+                const MapPlaceholder(fullBleed: true, showLegend: false),
                 Positioned(
                   top: 10.h,
                   left: 10.w,
@@ -506,7 +559,18 @@ class _LiveMediaCard extends StatelessWidget {
                   Positioned(
                     top: 10.h,
                     right: 10.w,
-                    child: Text('19:11', style: TextStyle(color: Colors.white, fontSize: 12.sp, fontWeight: FontWeight.w600)),
+                    child: Text('28:00', style: TextStyle(color: Colors.white, fontSize: 12.sp, fontWeight: FontWeight.w600)),
+                  ),
+                  Positioned(
+                    right: 10.w,
+                    bottom: 10.h,
+                    child: Row(
+                      children: [
+                        _MediaOverlayButton(icon: Icons.volume_off_outlined),
+                        SizedBox(width: 8.w),
+                        _MediaOverlayButton(icon: Icons.open_in_full),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -559,6 +623,63 @@ class _LiveMediaCard extends StatelessWidget {
   }
 }
 
+class _MediaOverlayButton extends StatelessWidget {
+  const _MediaOverlayButton({required this.icon});
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.black45,
+      borderRadius: BorderRadius.circular(8.r),
+      child: Padding(
+        padding: EdgeInsets.all(6.w),
+        child: Icon(icon, color: Colors.white, size: 18.sp),
+      ),
+    );
+  }
+}
+
+class _UpdatesSection extends StatelessWidget {
+  const _UpdatesSection({required this.updates});
+
+  final List<IncidentUpdate> updates;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: EdgeInsets.zero,
+      child: updates.isEmpty
+          ? Padding(
+              padding: EdgeInsets.all(16.w),
+              child: Text('No updates yet.', style: TextStyle(color: Fw69Colors.neutralTextMuted, fontSize: 13.sp)),
+            )
+          : Column(
+              children: [
+                for (var i = 0; i < updates.length; i++) ...[
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(14.w, 14.h, 14.w, 14.h),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(updates[i].text, style: TextStyle(fontSize: 14.sp, height: 1.35)),
+                        SizedBox(height: 8.h),
+                        Text(
+                          '${updates[i].author} · ${updates[i].timeLabel}',
+                          style: TextStyle(fontSize: 11.sp, color: Fw69Colors.neutralTextMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (i < updates.length - 1) const Divider(height: 1, color: Fw69Colors.neutralDivider),
+                ],
+              ],
+            ),
+    );
+  }
+}
+
 class _MediaThumb extends StatelessWidget {
   const _MediaThumb({required this.label, this.active = false});
 
@@ -590,33 +711,6 @@ class _MediaThumb extends StatelessWidget {
   }
 }
 
-class _UpdateCard extends StatelessWidget {
-  const _UpdateCard({required this.update});
-
-  final IncidentUpdate update;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: EdgeInsets.all(14.w),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(update.text, style: TextStyle(fontSize: 14.sp, height: 1.35)),
-            SizedBox(height: 8.h),
-            Text(
-              '${update.author} · ${update.timeLabel}',
-              style: TextStyle(fontSize: 11.sp, color: Fw69Colors.neutralTextMuted),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _ReinforcementCard extends StatelessWidget {
   const _ReinforcementCard({required this.reinforcement, this.onRequest});
 
@@ -625,7 +719,9 @@ class _ReinforcementCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final requested = reinforcement != null;
+    if (reinforcement != null) {
+      return ReinforcementPeachCard(reinforcement: reinforcement!);
+    }
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -636,10 +732,11 @@ class _ReinforcementCard extends StatelessWidget {
               width: 44.w,
               height: 44.h,
               decoration: BoxDecoration(
-                color: Fw69Colors.teamDispatchedBg,
+                color: Fw69Colors.neutralBg,
                 shape: BoxShape.circle,
+                border: Border.all(color: Fw69Colors.neutralBorder),
               ),
-              child: Icon(Icons.groups_outlined, color: Fw69Colors.teamDispatchedText, size: 22.sp),
+              child: Icon(Icons.groups_outlined, color: Fw69Colors.neutralTextMuted, size: 22.sp),
             ),
             SizedBox(width: 12.w),
             Expanded(
@@ -647,11 +744,11 @@ class _ReinforcementCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    requested ? '${reinforcement!.type} · ${reinforcement!.status}' : 'No reinforcement requested',
+                    'No reinforcement requested',
                     style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.sp),
                   ),
                   Text(
-                    requested ? reinforcement!.reason : 'Request extra personnel, teams or equipment',
+                    'Request extra personnel, teams or equipment',
                     style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted),
                   ),
                 ],
@@ -660,7 +757,11 @@ class _ReinforcementCard extends StatelessWidget {
             if (onRequest != null)
               OutlinedButton(
                 onPressed: onRequest,
-                child: Text('Request', style: TextStyle(fontSize: 13.sp)),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Fw69Colors.neutralText,
+                  side: const BorderSide(color: Fw69Colors.neutralBorder),
+                ),
+                child: Text('Request', style: TextStyle(fontSize: 13.sp, fontWeight: FontWeight.w600)),
               ),
           ],
         ),
@@ -811,27 +912,55 @@ class _DetailActionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final enRoute = incident.status.isEnRouteBucket;
-    final onScene = incident.status == IncidentStatus.onScene;
-    final contained = incident.status == IncidentStatus.contained;
+    final status = incident.status;
+    final navTrio = status == IncidentStatus.dispatched || status == IncidentStatus.responding;
+    final onScene = status == IncidentStatus.onScene;
+    final contained = status == IncidentStatus.contained;
+    final complete = status.isComplete;
+
+    if (complete) {
+      return Material(
+        color: Fw69Colors.neutralSurface,
+        elevation: 8,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(16.w, 14.h, 16.w, 14.h),
+            child: Text(
+              'Incident ${status.label.toLowerCase()} · actions closed',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13.sp, color: Fw69Colors.neutralTextMuted, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ),
+      );
+    }
 
     String primaryLabel;
     VoidCallback? primaryAction;
-    if (enRoute) {
-      primaryLabel = incident.status == IncidentStatus.responding
+    IconData primaryIcon;
+    if (navTrio) {
+      primaryLabel = status == IncidentStatus.responding
           ? 'Resume Navigation · ${incident.etaMin} min'
           : 'Start Navigation · ${incident.etaMin} min';
       primaryAction = onNavigate;
+      primaryIcon = Icons.navigation;
     } else if (onScene) {
       primaryLabel = 'Mark Fire Contained';
       primaryAction = onMarkContained;
+      primaryIcon = Icons.shield_outlined;
     } else if (contained) {
       primaryLabel = 'Mark Resolved';
       primaryAction = onMarkResolved;
+      primaryIcon = Icons.check_circle_outline;
     } else {
       primaryLabel = 'Start Navigation · ${incident.etaMin} min';
-      primaryAction = enRoute ? onNavigate : null;
+      primaryAction = onNavigate;
+      primaryIcon = Icons.navigation;
     }
+
+    final showMarkOnScene = navTrio;
+    final showReinforce = !complete;
 
     return Material(
       color: Fw69Colors.neutralSurface,
@@ -850,52 +979,62 @@ class _DetailActionBar extends StatelessWidget {
                   onPressed: primaryAction,
                   style: FilledButton.styleFrom(
                     backgroundColor: Fw69Colors.primary,
+                    disabledBackgroundColor: Fw69Colors.neutralBorder,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
                   ),
-                  icon: Icon(Icons.navigation, size: 18.sp, color: Colors.white),
-                  label: Text(primaryLabel, style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w600, color: Colors.white)),
+                  icon: Icon(primaryIcon, size: 18.sp, color: Colors.white),
+                  label: Text(
+                    primaryLabel,
+                    style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w600, color: Colors.white),
+                  ),
                 ),
               ),
-              SizedBox(height: 8.h),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: enRoute ? onMarkOnScene : null,
-                      style: OutlinedButton.styleFrom(
-                        padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 12.h),
-                        minimumSize: Size(0, 44.h),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+              if (showMarkOnScene || showReinforce) ...[
+                SizedBox(height: 8.h),
+                Row(
+                  children: [
+                    if (showMarkOnScene)
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: onMarkOnScene,
+                          style: OutlinedButton.styleFrom(
+                            padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 12.h),
+                            minimumSize: Size(0, 44.h),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+                            side: const BorderSide(color: Fw69Colors.neutralBorder),
+                          ),
+                          icon: Icon(Icons.location_on_outlined, size: 16.sp),
+                          label: Text(
+                            'Mark On Scene',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w600),
+                          ),
+                        ),
                       ),
-                      icon: Icon(Icons.location_on_outlined, size: 16.sp),
-                      label: Text(
-                        'Mark On Scene',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w600),
+                    if (showMarkOnScene && showReinforce) SizedBox(width: 8.w),
+                    if (showReinforce)
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: onReinforce,
+                          style: OutlinedButton.styleFrom(
+                            padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 12.h),
+                            minimumSize: Size(0, 44.h),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+                            side: const BorderSide(color: Fw69Colors.neutralBorder),
+                          ),
+                          icon: Icon(Icons.group_add_outlined, size: 16.sp),
+                          label: Text(
+                            'Reinforce',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w600),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                  SizedBox(width: 8.w),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: incident.status.isComplete ? null : onReinforce,
-                      style: OutlinedButton.styleFrom(
-                        padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 12.h),
-                        minimumSize: Size(0, 44.h),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
-                      ),
-                      icon: Icon(Icons.group_add_outlined, size: 16.sp),
-                      label: Text(
-                        'Reinforce',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../fw_screen.dart';
 
 
+import '../app.dart';
 import '../constants.dart';
 import '../models/models.dart';
 import 'fw_widgets.dart';
@@ -21,6 +22,14 @@ class _MemberSheet extends StatelessWidget {
 
   final TeamMember member;
   final VoidCallback? onOpenAssignment;
+
+  String _displayName(BuildContext context) {
+    if (member.isLeader && member.isYou) {
+      final p = ResponderScope.of(context).profile;
+      return '${p.rank} ${p.fullName}';
+    }
+    return '${member.rank} ${member.name}';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -46,14 +55,21 @@ class _MemberSheet extends StatelessWidget {
           SizedBox(height: 16.h),
           Row(
             children: [
-              CircleAvatar(radius: 28, child: Text(initials, style: TextStyle(fontWeight: FontWeight.w700))),
+              CircleAvatar(
+                radius: 28,
+                backgroundColor: Fw69Colors.neutralBg,
+                child: Text(
+                  initials,
+                  style: TextStyle(fontWeight: FontWeight.w700, color: Fw69Colors.neutralText),
+                ),
+              ),
               SizedBox(width: 14.w),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${member.rank} ${member.name}',
+                      _displayName(context),
                       style: TextStyle(fontSize: 18.sp, fontWeight: FontWeight.w700),
                     ),
                     Text(member.role, style: TextStyle(color: Fw69Colors.neutralTextMuted)),
