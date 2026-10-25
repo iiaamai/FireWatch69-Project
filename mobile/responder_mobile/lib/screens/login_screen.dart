@@ -135,6 +135,12 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                   ),
+                  SizedBox(height: 20.h),
+                  Text(
+                    'Barangay 69 · Tondo, Manila',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 11.sp, color: Fw69Colors.neutralTextMuted),
+                  ),
                 ],
               ),
             ),

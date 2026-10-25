@@ -6,6 +6,100 @@ import '../fw_screen.dart';
 import '../constants.dart';
 import '../models/models.dart';
 
+/// Light pill with severity accent for the dark incident status hero.
+class HeroSeverityChip extends StatelessWidget {
+  const HeroSeverityChip({super.key, required this.severity});
+
+  final Severity severity;
+
+  @override
+  Widget build(BuildContext context) {
+    final (border, fg) = switch (severity) {
+      Severity.critical => (Fw69Colors.alertCriticalBorder, Fw69Colors.alertCriticalText),
+      Severity.high => (Fw69Colors.alertHighBorder, Fw69Colors.alertHighText),
+      Severity.medium => (Fw69Colors.alertMediumBorder, Fw69Colors.alertMediumText),
+      Severity.low => (Fw69Colors.alertLowBorder, Fw69Colors.alertLowText),
+    };
+    final icon = switch (severity) {
+      Severity.critical => Icons.local_fire_department,
+      Severity.high => Icons.warning_amber_rounded,
+      Severity.medium => Icons.info_outline,
+      Severity.low => Icons.info_outline,
+    };
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 5.h),
+      decoration: BoxDecoration(
+        color: Fw69Colors.neutralSurface,
+        border: Border.all(color: border),
+        borderRadius: BorderRadius.circular(8.r),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14.sp, color: fg),
+          SizedBox(width: 4.w),
+          Text(
+            severity.label,
+            style: TextStyle(color: fg, fontSize: 12.sp, fontWeight: FontWeight.w700),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Status chip on the incident detail response-team card (home labels + team colors).
+class IncidentTeamStatusChip extends StatelessWidget {
+  const IncidentTeamStatusChip({super.key, required this.status});
+
+  final IncidentStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final (bg, border, fg) = switch (status) {
+      IncidentStatus.dispatched => (
+          Fw69Colors.teamDispatchedBg,
+          Fw69Colors.teamDispatchedBorder,
+          Fw69Colors.teamDispatchedText,
+        ),
+      IncidentStatus.responding => (
+          Fw69Colors.teamEnRouteBg,
+          Fw69Colors.teamEnRouteBorder,
+          Fw69Colors.teamEnRouteText,
+        ),
+      IncidentStatus.onScene => (
+          Fw69Colors.teamOnSceneBg,
+          Fw69Colors.teamOnSceneBorder,
+          Fw69Colors.teamOnSceneText,
+        ),
+      _ => (
+          Fw69Colors.teamDispatchedBg,
+          Fw69Colors.teamDispatchedBorder,
+          Fw69Colors.teamDispatchedText,
+        ),
+    };
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
+      decoration: BoxDecoration(
+        color: bg,
+        border: Border.all(color: border),
+        borderRadius: BorderRadius.circular(6.r),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(homeAlertStatusIcon(status), size: 14.sp, color: fg),
+          SizedBox(width: 4.w),
+          Text(
+            homeStatusLabel(status),
+            style: TextStyle(color: fg, fontSize: 12.sp, fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class SeverityChip extends StatelessWidget {
   const SeverityChip({super.key, required this.severity});
 
@@ -51,9 +145,10 @@ class SeverityChip extends StatelessWidget {
 }
 
 class StatusChip extends StatelessWidget {
-  const StatusChip({super.key, required this.status});
+  const StatusChip({super.key, required this.status, this.leading});
 
   final IncidentStatus status;
+  final IconData? leading;
 
   @override
   Widget build(BuildContext context) {
@@ -86,15 +181,99 @@ class StatusChip extends StatelessWidget {
         border: Border.all(color: border),
         borderRadius: BorderRadius.circular(6.r),
       ),
-      child: Text(
-        status.label,
-        style: TextStyle(
-          color: fg,
-          fontSize: 12.sp,
-          fontWeight: FontWeight.w600,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (leading != null) ...[
+            Icon(leading, size: 14.sp, color: fg),
+            SizedBox(width: 4.w),
+          ],
+          Text(
+            status.label,
+            style: TextStyle(
+              color: fg,
+              fontSize: 12.sp,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
       ),
     );
+  }
+}
+
+/// Operational status chip (home, alerts, info card) — same styling as incident detail team chip.
+class HomeAlertStatusChip extends StatelessWidget {
+  const HomeAlertStatusChip({super.key, required this.status});
+
+  final IncidentStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    return IncidentTeamStatusChip(status: status);
+  }
+}
+
+IconData homeAlertStatusIcon(IncidentStatus status) {
+  return switch (status) {
+    IncidentStatus.verified => Icons.verified_outlined,
+    IncidentStatus.responding => Icons.fire_truck_outlined,
+    IncidentStatus.onScene => Icons.place_outlined,
+    IncidentStatus.dispatched => Icons.local_shipping_outlined,
+    IncidentStatus.submitted || IncidentStatus.underReview => Icons.schedule,
+    _ => Icons.info_outline,
+  };
+}
+
+String homeStatusLabel(IncidentStatus status) {
+  return switch (status) {
+    IncidentStatus.submitted => 'Submitted',
+    IncidentStatus.underReview => 'Under Review',
+    IncidentStatus.verified => 'Verified',
+    IncidentStatus.dispatched => 'Dispatched',
+    IncidentStatus.responding => 'En Route',
+    IncidentStatus.onScene => 'On Scene',
+    IncidentStatus.contained => 'Contained',
+    IncidentStatus.resolved => 'Resolved',
+    IncidentStatus.closed => 'Closed',
+  };
+}
+
+/// My Reports list: green for finished incidents, blue home chip while active.
+class MyReportStatusChip extends StatelessWidget {
+  const MyReportStatusChip({super.key, required this.status});
+
+  final IncidentStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    if (status == IncidentStatus.resolved || status == IncidentStatus.closed) {
+      final label = status == IncidentStatus.closed ? 'Closed' : 'Resolved';
+      return Container(
+        padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
+        decoration: BoxDecoration(
+          color: Fw69Colors.teamAvailableBg,
+          border: Border.all(color: Fw69Colors.teamAvailableBorder),
+          borderRadius: BorderRadius.circular(6.r),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.check_circle_outline, size: 14.sp, color: Fw69Colors.teamAvailableText),
+            SizedBox(width: 4.w),
+            Text(
+              label,
+              style: TextStyle(
+                color: Fw69Colors.teamAvailableText,
+                fontSize: 12.sp,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return HomeAlertStatusChip(status: status);
   }
 }
 
@@ -142,39 +321,81 @@ class StageStrip extends StatelessWidget {
   }
 }
 
+/// Map tile + optional legend (matches client “Map coming soon”; no fake tiles).
 class MapPlaceholder extends StatelessWidget {
-  const MapPlaceholder({super.key, this.height = 180, this.showLegend = true});
+  const MapPlaceholder({
+    super.key,
+    this.height = 160,
+    this.showLegend = true,
+    this.fullBleed = false,
+  });
 
   final double height;
   final bool showLegend;
+  final bool fullBleed;
 
   @override
   Widget build(BuildContext context) {
+    if (fullBleed) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: Fw69Colors.neutralBg,
+          border: Border.all(color: Fw69Colors.neutralBorder),
+        ),
+        child: Center(
+          child: Text(
+            'Map coming soon',
+            style: TextStyle(
+              fontSize: 14.sp,
+              fontWeight: FontWeight.w500,
+              color: Fw69Colors.neutralTextMuted,
+            ),
+          ),
+        ),
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          height: height,
-          decoration: BoxDecoration(
-            color: Fw69Colors.neutralBg,
-            border: Border.all(color: Fw69Colors.neutralBorder),
-            borderRadius: BorderRadius.circular(12.r),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            'Map coming soon',
-            style: TextStyle(color: Fw69Colors.neutralTextMuted, fontWeight: FontWeight.w600),
+        SizedBox(
+          height: height.h,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: Fw69Colors.neutralBg,
+              border: Border.all(color: Fw69Colors.neutralBorder),
+              borderRadius: BorderRadius.circular(12.r),
+            ),
+            child: Center(
+              child: Text(
+                'Map coming soon',
+                style: TextStyle(
+                  fontSize: 14.sp,
+                  fontWeight: FontWeight.w500,
+                  color: Fw69Colors.neutralTextMuted,
+                ),
+              ),
+            ),
           ),
         ),
         if (showLegend) ...[
           SizedBox(height: 8.h),
           Wrap(
-            spacing: 16,
-            runSpacing: 4,
-            children: const [
-              _LegendDot(label: 'Active fire', color: Fw69Colors.alertCriticalText),
-              _LegendDot(label: 'Evacuation center', color: Fw69Colors.neutralTextMuted),
-              _LegendDot(label: 'You', color: Fw69Colors.primary),
+            spacing: 16.w,
+            runSpacing: 4.h,
+            children: [
+              _LegendItem(
+                label: 'Active fire',
+                leading: Icon(Icons.local_fire_department, size: 14.sp, color: const Color(0xFFCA8A04)),
+              ),
+              _LegendItem(
+                label: 'Evacuation center',
+                leading: Icon(Icons.holiday_village_outlined, size: 14.sp, color: const Color(0xFF16A34A)),
+              ),
+              _LegendItem(
+                label: 'You',
+                leading: const _LegendYouDot(),
+              ),
             ],
           ),
         ],
@@ -183,21 +404,36 @@ class MapPlaceholder extends StatelessWidget {
   }
 }
 
-class _LegendDot extends StatelessWidget {
-  const _LegendDot({required this.label, required this.color});
+class _LegendItem extends StatelessWidget {
+  const _LegendItem({required this.label, required this.leading});
 
   final String label;
-  final Color color;
+  final Widget leading;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(width: 8.w, height: 8.h, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+        leading,
         SizedBox(width: 6.w),
         Text(label, style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted)),
       ],
+    );
+  }
+}
+
+class _LegendYouDot extends StatelessWidget {
+  const _LegendYouDot();
+
+  static const _blue = Color(0xFF2563EB);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 10.w,
+      height: 10.h,
+      decoration: const BoxDecoration(color: _blue, shape: BoxShape.circle),
     );
   }
 }
@@ -245,10 +481,10 @@ class SosButton extends StatelessWidget {
           child: Row(
             children: [
               Container(
-                width: 56,
-                height: 56,
+                width: 56.w,
+                height: 56.h,
                 decoration: const BoxDecoration(color: Fw69Colors.neutralOnDark, shape: BoxShape.circle),
-                child: const Icon(Icons.videocam, color: Fw69Colors.primary),
+                child: Icon(Icons.videocam, color: Fw69Colors.primary, size: 28.sp),
               ),
               SizedBox(width: 16.w),
               Expanded(
@@ -257,12 +493,16 @@ class SosButton extends StatelessWidget {
                   children: [
                     Text('For fire incidents only', style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 12.sp)),
                     Text(
-                      'Report Fire · SOS',
+                      'Report Fire • SOS',
                       style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 22.sp, fontWeight: FontWeight.w800),
                     ),
                     Text(
-                      'Starts a mock SOS report. Live video comes later.',
-                      style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 13.sp),
+                      'Starts live video and alerts responders right away',
+                      style: TextStyle(
+                        color: Fw69Colors.neutralOnDark.withValues(alpha: 0.9),
+                        fontSize: 13.sp,
+                        height: 1.3,
+                      ),
                     ),
                   ],
                 ),

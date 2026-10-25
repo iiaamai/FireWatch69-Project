@@ -66,5 +66,9 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>FireWatch needs the camera to stream live video with your fire report.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>FireWatch needs the microphone to record audio with your incident video.</string>
 </dict>
 </plist>

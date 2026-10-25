@@ -190,7 +190,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     SizedBox(height: 24.h),
                     Text(
-                      'FireWatch 69 · Layer B mock',
+                      'Barangay 69 · Tondo, Manila',
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 11.sp, color: Fw69Colors.neutralTextMuted),
                     ),

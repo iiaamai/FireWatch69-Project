@@ -124,7 +124,70 @@ final nearbyIncidents = [
   ),
 ];
 
+/// Layer B resolved demo — full detail layout (video, reinforcement, timeline).
 final pastReports = [
+  Incident(
+    id: '671f00040000000000000007',
+    incidentCode: 'FW69-2026-0147',
+    addressText: '1450 Pritil St, Brgy. 69, Tondo, Manila',
+    area: 'Barangay 69, Tondo, Manila',
+    severity: Severity.high,
+    status: IncidentStatus.resolved,
+    reportedAtLabel: '3:50 PM',
+    reportedDateLabel: 'Sun, Oct 25, 2026',
+    reportedAgo: 'Earlier today',
+    lastUpdateLabel: '3:51 PM',
+    distanceKm: 0,
+    description: 'Live SOS fire report with video from a resident at the scene.',
+    isMine: true,
+    hasVideo: true,
+    team: const ResponseTeamInfo(
+      name: 'Engine 3',
+      station: 'BFP Tondo Fire Station',
+      arrivedAt: '3:51 PM',
+    ),
+    reinforcement: const ReinforcementInfo(
+      team: 'Engine 9',
+      statusLabel: 'On Scene',
+    ),
+    updates: const [
+      IncidentUpdate(
+        status: IncidentStatus.submitted,
+        timeLabel: '3:50 PM',
+        message: 'Your fire report has been received.',
+      ),
+      IncidentUpdate(
+        status: IncidentStatus.verified,
+        timeLabel: '3:50 PM',
+        message: 'Your fire report has been verified by the response team.',
+      ),
+      IncidentUpdate(
+        status: IncidentStatus.dispatched,
+        timeLabel: '3:50 PM',
+        message: 'A response team has been dispatched.',
+      ),
+      IncidentUpdate(
+        status: IncidentStatus.responding,
+        timeLabel: '3:50 PM',
+        message: 'The response team is traveling to the incident location.',
+      ),
+      IncidentUpdate(
+        status: IncidentStatus.onScene,
+        timeLabel: '3:51 PM',
+        message: 'The response team has arrived at the fire incident.',
+      ),
+      IncidentUpdate(
+        status: IncidentStatus.contained,
+        timeLabel: '3:51 PM',
+        message: 'The fire incident has been marked as contained.',
+      ),
+      IncidentUpdate(
+        status: IncidentStatus.resolved,
+        timeLabel: '3:51 PM',
+        message: 'The fire incident has been resolved.',
+      ),
+    ],
+  ),
   Incident(
     id: SeedIds.inc140,
     incidentCode: 'FW69-2026-0140',

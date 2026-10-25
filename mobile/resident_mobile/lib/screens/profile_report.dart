@@ -1,7 +1,10 @@
+import 'dart:async';
+
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../fw_screen.dart';
-
 
 import '../constants.dart';
 import '../data/seed_data.dart';
@@ -19,7 +22,56 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   bool _location = true;
   bool _notifications = true;
-  bool _camera = true;
+
+  Future<void> _editProfile(BuildContext context, ResidentAppState app, ResidentProfile p) async {
+    final name = TextEditingController(text: p.fullName);
+    final phone = TextEditingController(text: p.phone);
+    final email = TextEditingController(text: p.email);
+    final address = TextEditingController(text: p.address);
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(ctx).viewInsets.bottom,
+          left: 16.w,
+          right: 16.w,
+          top: 16.h,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Edit profile', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18.sp)),
+            SizedBox(height: 8.h),
+            Text(p.fullName, style: TextStyle(fontSize: 13.sp, color: Fw69Colors.neutralTextMuted)),
+            TextField(controller: name, decoration: const InputDecoration(labelText: 'Full name')),
+            TextField(controller: phone, decoration: const InputDecoration(labelText: 'Mobile')),
+            TextField(controller: email, decoration: const InputDecoration(labelText: 'Email')),
+            TextField(controller: address, decoration: const InputDecoration(labelText: 'Address')),
+            SizedBox(height: 12.h),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: FilledButton.styleFrom(minimumSize: Size.fromHeight(48.h)),
+              child: Text('Save changes'),
+            ),
+            SizedBox(height: 16.h),
+          ],
+        ),
+      ),
+    );
+    if (saved == true && context.mounted) {
+      app.updateProfile(
+        ResidentProfile(
+          firstName: name.text.split(' ').first,
+          fullName: name.text,
+          email: email.text,
+          phone: phone.text,
+          address: address.text,
+          verifiedSince: p.verifiedSince,
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -29,110 +81,343 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final active = app.myReports.where((i) => i.status.isActive).length;
 
     return ListView(
-      padding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, 24.h),
+      padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, fw69NavClearance),
       children: [
-        Card(
-          child: Padding(
-            padding: EdgeInsets.all(16.w),
-            child: Column(
+        _ProfileIdentityCard(
+          profile: p,
+          onEdit: () => _editProfile(context, app, p),
+        ),
+        SizedBox(height: 16.h),
+        Material(
+          color: Fw69Colors.neutralSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16.r),
+            side: const BorderSide(color: Fw69Colors.neutralBorder),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => app.goTab(const AppRoute.reports()),
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40.w,
+                    height: 40.h,
+                    decoration: BoxDecoration(
+                      color: Fw69Colors.neutralBg,
+                      borderRadius: BorderRadius.circular(10.r),
+                      border: Border.all(color: Fw69Colors.neutralBorder),
+                    ),
+                    child: Icon(Icons.assignment_outlined, size: 22.sp, color: Fw69Colors.neutralText),
+                  ),
+                  SizedBox(width: 12.w),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('My reports', style: TextStyle(fontSize: 15.sp, fontWeight: FontWeight.w700)),
+                        SizedBox(height: 2.h),
+                        Text(
+                          '$total reports · $active active',
+                          style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right, size: 22.sp, color: Fw69Colors.neutralTextMuted),
+                ],
+              ),
+            ),
+          ),
+        ),
+        SizedBox(height: 24.h),
+        Text('Manage permissions', style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.w800)),
+        SizedBox(height: 4.h),
+        Text(
+          'These keep fire reporting fast. You can change them anytime.',
+          style: TextStyle(fontSize: 13.sp, color: Fw69Colors.neutralTextMuted, height: 1.35),
+        ),
+        SizedBox(height: 12.h),
+        Material(
+          color: Fw69Colors.neutralSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16.r),
+            side: const BorderSide(color: Fw69Colors.neutralBorder),
+          ),
+          child: Column(
+            children: [
+              _ProfilePermissionRow(
+                icon: Icons.location_on_outlined,
+                title: 'Location (GPS)',
+                subtitle:
+                    'Used when you report a fire and to help find evacuation centers near you.',
+                value: _location,
+                onChanged: (v) => setState(() => _location = v),
+              ),
+              const Divider(height: 1, color: Fw69Colors.neutralBorder),
+              _ProfilePermissionRow(
+                icon: Icons.notifications_outlined,
+                title: 'Notifications',
+                subtitle: 'Alerts when your report status changes or there are fires nearby.',
+                value: _notifications,
+                onChanged: (v) => setState(() => _notifications = v),
+              ),
+              const Divider(height: 1, color: Fw69Colors.neutralBorder),
+              _ProfilePermissionRow(
+                icon: Icons.videocam_outlined,
+                title: 'Camera & microphone',
+                subtitle: app.sosCameraEnabled
+                    ? 'Needed to stream live video to responders when you send an SOS.'
+                    : 'SOS will send a report without live video until you turn this on.',
+                value: app.sosCameraEnabled,
+                onChanged: (v) async {
+                  final granted = await app.updateSosCameraEnabled(v);
+                  if (v && !granted && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Camera permission is required for live SOS video.')),
+                    );
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+        SizedBox(height: 24.h),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: app.signOut,
+            icon: Icon(Icons.logout, size: 20.sp),
+            label: Text('Sign out', style: TextStyle(fontWeight: FontWeight.w600)),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Fw69Colors.alertCriticalText,
+              side: const BorderSide(color: Fw69Colors.alertCriticalBorder),
+              minimumSize: Size.fromHeight(48.h),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+            ),
+          ),
+        ),
+        SizedBox(height: 20.h),
+        Text(
+          'FireWatch 69 · ${p.email}',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 11.sp, color: Fw69Colors.neutralTextMuted),
+        ),
+      ],
+    );
+  }
+}
+
+String _profileInitials(String fullName) {
+  final parts = fullName.trim().split(RegExp(r'\s+'));
+  if (parts.isEmpty) return '?';
+  if (parts.length == 1) {
+    final s = parts.first;
+    return s.isEmpty ? '?' : s.substring(0, 1).toUpperCase();
+  }
+  return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+}
+
+class _ProfileIdentityCard extends StatelessWidget {
+  const _ProfileIdentityCard({required this.profile, required this.onEdit});
+
+  final ResidentProfile profile;
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Fw69Colors.neutralSurface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16.r),
+        side: const BorderSide(color: Fw69Colors.neutralBorder),
+      ),
+      child: Padding(
+        padding: EdgeInsets.all(16.w),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(p.fullName, style: TextStyle(fontSize: 18.sp, fontWeight: FontWeight.bold)),
-                SizedBox(height: 4.h),
-                Text('Verified resident · since ${p.verifiedSince}', style: TextStyle(color: Fw69Colors.neutralTextMuted)),
-                SizedBox(height: 12.h),
-                Text(p.phone),
-                Text(p.email),
-                Text(p.address),
-                SizedBox(height: 12.h),
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    final name = TextEditingController(text: p.fullName);
-                    final phone = TextEditingController(text: p.phone);
-                    final email = TextEditingController(text: p.email);
-                    final address = TextEditingController(text: p.address);
-                    final saved = await showModalBottomSheet<bool>(
-                      context: context,
-                      isScrollControlled: true,
-                      builder: (ctx) => Padding(
-                        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom, left: 16, right: 16, top: 16),
-                        child: Column(
+                GestureDetector(
+                  onTap: onEdit,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      CircleAvatar(
+                        radius: 36.r,
+                        backgroundColor: Fw69Colors.neutralBg,
+                        child: Text(
+                          _profileInitials(profile.fullName),
+                          style: TextStyle(
+                            fontSize: 22.sp,
+                            fontWeight: FontWeight.w800,
+                            color: Fw69Colors.neutralText,
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        right: 0,
+                        bottom: 0,
+                        child: Container(
+                          width: 28.w,
+                          height: 28.h,
+                          decoration: const BoxDecoration(
+                            color: Fw69Colors.neutralActive,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(Icons.photo_camera_outlined, size: 14.sp, color: Fw69Colors.neutralOnDark),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(width: 14.w),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(profile.fullName, style: TextStyle(fontSize: 18.sp, fontWeight: FontWeight.w800)),
+                      SizedBox(height: 8.h),
+                      Container(
+                        padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
+                        decoration: BoxDecoration(
+                          color: Fw69Colors.teamAvailableBg,
+                          border: Border.all(color: Fw69Colors.teamAvailableBorder),
+                          borderRadius: BorderRadius.circular(6.r),
+                        ),
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text('Edit profile', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18.sp)),
-                            TextField(controller: name, decoration: const InputDecoration(labelText: 'Full name')),
-                            TextField(controller: phone, decoration: const InputDecoration(labelText: 'Mobile')),
-                            TextField(controller: email, decoration: const InputDecoration(labelText: 'Email')),
-                            TextField(controller: address, decoration: const InputDecoration(labelText: 'Address')),
-                            SizedBox(height: 12.h),
-                            FilledButton(
-                              onPressed: () => Navigator.pop(ctx, true),
-                              child: Text('Save changes'),
+                            Icon(Icons.verified_user_outlined, size: 14.sp, color: Fw69Colors.teamAvailableText),
+                            SizedBox(width: 4.w),
+                            Flexible(
+                              child: Text(
+                                'Verified resident · since ${profile.verifiedSince}',
+                                style: TextStyle(
+                                  fontSize: 11.sp,
+                                  fontWeight: FontWeight.w600,
+                                  color: Fw69Colors.teamAvailableText,
+                                ),
+                              ),
                             ),
-                            SizedBox(height: 16.h),
                           ],
                         ),
                       ),
-                    );
-                    if (saved == true && context.mounted) {
-                      app.updateProfile(
-                        ResidentProfile(
-                          firstName: name.text.split(' ').first,
-                          fullName: name.text,
-                          email: email.text,
-                          phone: phone.text,
-                          address: address.text,
-                          verifiedSince: p.verifiedSince,
-                        ),
-                      );
-                    }
-                  },
-                  icon: const Icon(Icons.edit_outlined),
-                  label: Text('Edit profile'),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            Padding(
+              padding: EdgeInsets.symmetric(vertical: 16.h),
+              child: const Divider(height: 1, color: Fw69Colors.neutralBorder),
+            ),
+            _ProfileContactRow(icon: Icons.phone_outlined, text: profile.phone),
+            SizedBox(height: 12.h),
+            _ProfileContactRow(icon: Icons.mail_outline, text: profile.email),
+            SizedBox(height: 12.h),
+            _ProfileContactRow(icon: Icons.place_outlined, text: profile.address),
+            SizedBox(height: 16.h),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: onEdit,
+                icon: Icon(Icons.edit_outlined, size: 18.sp),
+                label: Text('Edit profile', style: TextStyle(fontWeight: FontWeight.w600)),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: Size.fromHeight(48.h),
+                  side: const BorderSide(color: Fw69Colors.neutralBorder),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfileContactRow extends StatelessWidget {
+  const _ProfileContactRow({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 18.sp, color: Fw69Colors.neutralTextMuted),
+        SizedBox(width: 10.w),
+        Expanded(
+          child: Text(text, style: TextStyle(fontSize: 14.sp, height: 1.35)),
+        ),
+      ],
+    );
+  }
+}
+
+class _ProfilePermissionRow extends StatelessWidget {
+  const _ProfilePermissionRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16.w, 12.h, 12.w, 12.h),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 40.w,
+            height: 40.h,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Fw69Colors.neutralBg,
+              border: Border.all(color: Fw69Colors.neutralBorder),
+            ),
+            child: Icon(icon, size: 20.sp, color: Fw69Colors.neutralText),
+          ),
+          SizedBox(width: 12.w),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w700)),
+                SizedBox(height: 4.h),
+                Text(
+                  subtitle,
+                  style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted, height: 1.35),
                 ),
               ],
             ),
           ),
-        ),
-        ListTile(
-          leading: const Icon(Icons.assignment_outlined),
-          title: Text('My reports'),
-          subtitle: Text('$total reports · $active active'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => app.goTab(const AppRoute.reports()),
-        ),
-        SizedBox(height: 8.h),
-        Text('Manage permissions', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16.sp)),
-        SwitchListTile(
-          title: Text('Location (GPS)'),
-          subtitle: Text('Used when you report a fire. Live tracking is Layer D.'),
-          value: _location,
-          onChanged: (v) => setState(() => _location = v),
-        ),
-        SwitchListTile(
-          title: Text('Notifications'),
-          subtitle: Text('In-app alerts for report status (mock).'),
-          value: _notifications,
-          onChanged: (v) => setState(() => _notifications = v),
-        ),
-        SwitchListTile(
-          title: Text('Camera & microphone'),
-          subtitle: Text(_camera ? 'Needed later for SOS video.' : 'SOS will send a report without live video.'),
-          value: _camera,
-          onChanged: (v) => setState(() => _camera = v),
-        ),
-        SizedBox(height: 16.h),
-        OutlinedButton.icon(
-          onPressed: app.signOut,
-          icon: const Icon(Icons.logout),
-          label: Text('Sign out'),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: Fw69Colors.alertCriticalText,
-            side: const BorderSide(color: Fw69Colors.alertCriticalBorder),
-            minimumSize: Size.fromHeight(48.h),
+          Switch(
+            value: value,
+            onChanged: onChanged,
+            activeTrackColor: Fw69Colors.neutralActive,
+            activeThumbColor: Fw69Colors.neutralOnDark,
+            inactiveThumbColor: Fw69Colors.neutralSurface,
+            inactiveTrackColor: Fw69Colors.neutralBorder,
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -150,12 +435,18 @@ class _ReportFireScreenState extends State<ReportFireScreen> {
   final _phone = TextEditingController();
   final _notes = TextEditingController();
   bool _touched = false;
+  DateTime? _confirmShownAt;
 
   @override
   void initState() {
     super.initState();
     Future<void>.delayed(const Duration(milliseconds: 900), () {
-      if (mounted) setState(() => _step = 'confirm');
+      if (mounted) {
+        setState(() {
+          _step = 'confirm';
+          _confirmShownAt = DateTime.now();
+        });
+      }
     });
   }
 
@@ -167,66 +458,683 @@ class _ReportFireScreenState extends State<ReportFireScreen> {
     super.dispose();
   }
 
+  void _finishVideo(ResidentAppState app) {
+    app.markMyReportHasVideo();
+    setState(() => _step = 'sent');
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = ResidentScope.of(context);
-    if (_step == 'locating') {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const CircularProgressIndicator(),
-            SizedBox(height: 16.h),
-            Text('Getting your location…', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18.sp)),
-            Text('Using a mock pin for responders', style: TextStyle(color: Fw69Colors.neutralTextMuted)),
-            TextButton(onPressed: app.back, child: Text('Cancel')),
-          ],
+    return switch (_step) {
+      'locating' => _ReportLocatingStep(onCancel: app.back),
+      'confirm' => _ReportConfirmStep(
+          app: app,
+          confirmAt: _confirmShownAt ?? DateTime.now(),
+          nameController: _name,
+          phoneController: _phone,
+          notesController: _notes,
+          touched: _touched,
+          onClose: app.back,
+          onAdjustPin: () {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Pin adjustment coming soon.')),
+            );
+          },
+          onConfirm: () {
+            final guest = app.isGuest;
+            final digits = _phone.text.replaceAll(RegExp(r'\D'), '');
+            final nameError = guest && _name.text.trim().length < 2 ? 'Enter your name or a display name.' : null;
+            final phoneError = guest && !RegExp(r'^(09\d{9}|639\d{9})$').hasMatch(digits)
+                ? 'Enter an 11-digit mobile number (09XX XXX XXXX).'
+                : null;
+            setState(() => _touched = true);
+            if (nameError != null || phoneError != null) return;
+            app.startReport(
+              ReportDraft(
+                location: defaultAddress,
+                reporterName: guest ? _name.text.trim() : app.profile.fullName,
+                reporterPhone: guest ? digits : app.profile.phone.replaceAll(RegExp(r'\D'), ''),
+                notes: _notes.text,
+              ),
+            );
+            setState(() => _step = app.sosCameraEnabled ? 'video' : 'sent');
+          },
+          onCancel: app.back,
         ),
-      );
-    }
-    if (_step == 'confirm') {
-      return _confirm(app);
-    }
-    if (_step == 'video') {
-      return Padding(
-        padding: EdgeInsets.all(20.w),
-        child: Column(
-          children: [
-            const ScreenHeader(title: 'SOS sent'),
-            SizedBox(height: 16.h),
-            const VideoPlaceholder(),
-            SizedBox(height: 16.h),
-            Text('#${app.myIncident?.incidentCode ?? ''}'),
-            Text('Live camera is a placeholder until Layer D.'),
-            const Spacer(),
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: Fw69Colors.neutralActive, minimumSize: Size.fromHeight(48.h)),
-              onPressed: () => setState(() => _step = 'sent'),
-              child: Text('Continue without video'),
+      'video' => _ReportLiveVideoStep(
+          incidentCode: app.myIncident?.incidentCode ?? '',
+          onEndVideo: () => _finishVideo(app),
+        ),
+      _ => _ReportSentStep(app: app),
+    };
+  }
+}
+
+class _ReportLocatingStep extends StatelessWidget {
+  const _ReportLocatingStep({required this.onCancel});
+
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: Fw69Colors.neutralBg,
+      child: Center(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 32.w),
+          child: Material(
+            color: Fw69Colors.neutralSurface,
+            elevation: 2,
+            shadowColor: Colors.black.withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(20.r),
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 28.w, vertical: 32.h),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 48.w,
+                    height: 48.w,
+                    child: CircularProgressIndicator(strokeWidth: 3.w, color: Fw69Colors.primary),
+                  ),
+                  SizedBox(height: 20.h),
+                  Text('Getting your location…', style: TextStyle(fontSize: 18.sp, fontWeight: FontWeight.w800)),
+                  SizedBox(height: 8.h),
+                  Text(
+                    'Using a mock pin for responders in Barangay 69.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 14.sp, color: Fw69Colors.neutralTextMuted, height: 1.4),
+                  ),
+                  SizedBox(height: 20.h),
+                  TextButton(onPressed: onCancel, child: Text('Cancel')),
+                ],
+              ),
             ),
-          ],
+          ),
         ),
-      );
-    }
-    final mine = app.myIncident;
-    return Padding(
-      padding: EdgeInsets.all(20.w),
+      ),
+    );
+  }
+}
+
+class _ReportConfirmStep extends StatelessWidget {
+  const _ReportConfirmStep({
+    required this.app,
+    required this.confirmAt,
+    required this.nameController,
+    required this.phoneController,
+    required this.notesController,
+    required this.touched,
+    required this.onClose,
+    required this.onAdjustPin,
+    required this.onConfirm,
+    required this.onCancel,
+  });
+
+  final ResidentAppState app;
+  final DateTime confirmAt;
+  final TextEditingController nameController;
+  final TextEditingController phoneController;
+  final TextEditingController notesController;
+  final bool touched;
+  final VoidCallback onClose;
+  final VoidCallback onAdjustPin;
+  final VoidCallback onConfirm;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final guest = app.isGuest;
+    final digits = phoneController.text.replaceAll(RegExp(r'\D'), '');
+    final nameError = guest && touched && nameController.text.trim().length < 2
+        ? 'Enter your name or a display name.'
+        : null;
+    final phoneError = guest && touched && !RegExp(r'^(09\d{9}|639\d{9})$').hasMatch(digits)
+        ? 'Enter an 11-digit mobile number (09XX XXX XXXX).'
+        : null;
+    final reportedStamp = _reportConfirmStamp(confirmAt);
+
+    return ColoredBox(
+      color: Fw69Colors.neutralSurface,
       child: Column(
         children: [
-          const Icon(Icons.check_circle, color: Fw69Colors.neutralText, size: 48),
-          SizedBox(height: 12.h),
-          Text('Fire Incident Report Sent', style: TextStyle(fontSize: 22.sp, fontWeight: FontWeight.w800)),
-          SizedBox(height: 8.h),
-          Text('Responders have your mock location. Live video and GPS come later.'),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, 16.h),
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _FireIncidentPill(),
+                    const Spacer(),
+                    _ReportCloseButton(onPressed: onClose),
+                  ],
+                ),
+                SizedBox(height: 16.h),
+                Text('Report Fire Incident?', style: TextStyle(fontSize: 26.sp, fontWeight: FontWeight.w800, height: 1.15)),
+                SizedBox(height: 16.h),
+                _ReportLocationMapCard(),
+                SizedBox(height: 14.h),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.place_outlined, size: 22.sp, color: Fw69Colors.neutralText),
+                    SizedBox(width: 10.w),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(defaultAddress, style: TextStyle(fontSize: 15.sp, fontWeight: FontWeight.w600, height: 1.35)),
+                          SizedBox(height: 4.h),
+                          Text('GPS accuracy ±8 m', style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted)),
+                        ],
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: onAdjustPin,
+                      icon: Icon(Icons.open_with, size: 18.sp),
+                      label: Text('Adjust pin', style: TextStyle(fontSize: 13.sp, fontWeight: FontWeight.w600)),
+                    ),
+                  ],
+                ),
+                Padding(
+                  padding: EdgeInsets.symmetric(vertical: 14.h),
+                  child: const Divider(height: 1, color: Fw69Colors.neutralBorder),
+                ),
+                Row(
+                  children: [
+                    Icon(Icons.event_outlined, size: 20.sp, color: Fw69Colors.neutralTextMuted),
+                    SizedBox(width: 10.w),
+                    Text(reportedStamp, style: TextStyle(fontSize: 14.sp, color: Fw69Colors.neutralTextMuted)),
+                  ],
+                ),
+                SizedBox(height: 16.h),
+                _ReportCameraInfoBox(),
+                if (!guest) ...[
+                  SizedBox(height: 16.h),
+                  _ReportReporterCard(profile: app.profile),
+                ],
+                if (guest) ...[
+                  SizedBox(height: 20.h),
+                  Text('Your details', style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.w800)),
+                  SizedBox(height: 10.h),
+                  TextField(
+                    controller: nameController,
+                    decoration: const InputDecoration(labelText: 'Name or display name'),
+                  ),
+                  if (nameError != null)
+                    Padding(
+                      padding: EdgeInsets.only(top: 4.h),
+                      child: Text(nameError, style: TextStyle(color: Fw69Colors.alertCriticalText, fontSize: 12.sp)),
+                    ),
+                  SizedBox(height: 8.h),
+                  TextField(
+                    controller: phoneController,
+                    decoration: const InputDecoration(labelText: 'Mobile number', hintText: '09XX XXX XXXX'),
+                  ),
+                  if (phoneError != null)
+                    Padding(
+                      padding: EdgeInsets.only(top: 4.h),
+                      child: Text(phoneError, style: TextStyle(color: Fw69Colors.alertCriticalText, fontSize: 12.sp)),
+                    ),
+                  SizedBox(height: 8.h),
+                  TextField(
+                    controller: notesController,
+                    decoration: const InputDecoration(labelText: 'Landmark or details (optional)'),
+                    maxLines: 2,
+                  ),
+                ],
+              ],
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(20.w, 8.h, 20.w, 20.h),
+            child: Column(
+              children: [
+                FilledButton.icon(
+                  onPressed: onConfirm,
+                  icon: Icon(Icons.send, size: 20.sp),
+                  label: Text('Confirm + Send SOS', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16.sp)),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Fw69Colors.primary,
+                    minimumSize: Size.fromHeight(52.h),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+                  ),
+                ),
+                TextButton(onPressed: onCancel, child: Text('Cancel')),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReportLiveVideoStep extends StatefulWidget {
+  const _ReportLiveVideoStep({required this.incidentCode, required this.onEndVideo});
+
+  final String incidentCode;
+  final VoidCallback onEndVideo;
+
+  @override
+  State<_ReportLiveVideoStep> createState() => _ReportLiveVideoStepState();
+}
+
+class _ReportLiveVideoStepState extends State<_ReportLiveVideoStep> {
+  int _elapsedSec = 0;
+  Timer? _timer;
+  CameraController? _controller;
+  List<CameraDescription> _cameras = [];
+  int _cameraIndex = 0;
+  bool _cameraReady = false;
+  bool _cameraLoading = true;
+  String? _cameraError;
+  bool _enableAudio = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => _elapsedSec++);
+    });
+    unawaited(_setupCamera());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    final controller = _controller;
+    _controller = null;
+    if (controller != null) {
+      if (controller.value.isRecordingVideo) {
+        unawaited(controller.stopVideoRecording().then((_) => controller.dispose()));
+      } else {
+        unawaited(controller.dispose());
+      }
+    }
+    super.dispose();
+  }
+
+  Future<void> _setupCamera() async {
+    final cameraStatus = await Permission.camera.request();
+    final micStatus = await Permission.microphone.request();
+    if (!cameraStatus.isGranted) {
+      if (!mounted) return;
+      setState(() {
+        _cameraLoading = false;
+        _cameraError = 'Camera permission is required to film your report.';
+      });
+      return;
+    }
+    _enableAudio = micStatus.isGranted;
+    try {
+      _cameras = await availableCameras();
+      if (_cameras.isEmpty) {
+        throw CameraException('no_camera', 'No camera found on this device.');
+      }
+      final backIndex = _cameras.indexWhere((c) => c.lensDirection == CameraLensDirection.back);
+      _cameraIndex = backIndex >= 0 ? backIndex : 0;
+      await _bindCamera(_cameraIndex);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _cameraLoading = false;
+        _cameraError = 'Could not start the camera. You can still end the video to continue.';
+      });
+    }
+  }
+
+  Future<void> _bindCamera(int index) async {
+    await _releaseCamera();
+    final description = _cameras[index];
+    var controller = CameraController(
+      description,
+      ResolutionPreset.medium,
+      enableAudio: _enableAudio,
+    );
+    _controller = controller;
+    try {
+      await controller.initialize();
+      if (!mounted) return;
+      await controller.startVideoRecording();
+      if (!mounted) return;
+      setState(() {
+        _cameraReady = true;
+        _cameraLoading = false;
+        _cameraError = null;
+      });
+    } catch (_) {
+      if (_enableAudio) {
+        _enableAudio = false;
+        await _releaseCamera();
+        controller = CameraController(description, ResolutionPreset.medium, enableAudio: false);
+        _controller = controller;
+        await controller.initialize();
+        if (!mounted) return;
+        await controller.startVideoRecording();
+        if (!mounted) return;
+        setState(() {
+          _cameraReady = true;
+          _cameraLoading = false;
+          _cameraError = null;
+        });
+        return;
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> _releaseCamera() async {
+    final controller = _controller;
+    _controller = null;
+    if (controller == null) return;
+    if (controller.value.isRecordingVideo) {
+      try {
+        await controller.stopVideoRecording();
+      } catch (_) {}
+    }
+    await controller.dispose();
+  }
+
+  Future<void> _switchCamera() async {
+    if (_cameras.length < 2 || _cameraLoading) return;
+    setState(() {
+      _cameraLoading = true;
+      _cameraReady = false;
+    });
+    _cameraIndex = (_cameraIndex + 1) % _cameras.length;
+    try {
+      await _bindCamera(_cameraIndex);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _cameraLoading = false;
+        _cameraError = 'Could not switch camera.';
+      });
+    }
+  }
+
+  Future<void> _endVideo() async {
+    await _releaseCamera();
+    if (mounted) widget.onEndVideo();
+  }
+
+  String _timerLabel() {
+    final m = _elapsedSec ~/ 60;
+    final s = _elapsedSec % 60;
+    return '$m:${s.toString().padLeft(2, '0')}';
+  }
+
+  Widget _cameraBackground() {
+    if (_cameraReady && _controller != null && _controller!.value.isInitialized) {
+      final preview = _controller!.value.previewSize;
+      return ColoredBox(
+        color: Colors.black,
+        child: preview == null
+            ? CameraPreview(_controller!)
+            : FittedBox(
+                fit: BoxFit.cover,
+                child: SizedBox(
+                  width: preview.height,
+                  height: preview.width,
+                  child: CameraPreview(_controller!),
+                ),
+              ),
+      );
+    }
+    if (_cameraLoading) {
+      return ColoredBox(
+        color: Fw69Colors.neutralBg,
+        child: Center(child: CircularProgressIndicator(color: Fw69Colors.primary)),
+      );
+    }
+    return const DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF1F2937), Color(0xFF4A2C2A), Color(0xFF1C1010)],
+        ),
+      ),
+      child: Center(child: Icon(Icons.videocam_outlined, size: 72, color: Colors.white24)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        _cameraBackground(),
+        if (_cameraError != null)
+          Positioned(
+            top: MediaQuery.paddingOf(context).top + 8.h,
+            left: 16.w,
+            right: 16.w,
+            child: Material(
+              color: Fw69Colors.alertCriticalBg,
+              borderRadius: BorderRadius.circular(8.r),
+              child: Padding(
+                padding: EdgeInsets.all(10.w),
+                child: Text(_cameraError!, style: TextStyle(fontSize: 12.sp, color: Fw69Colors.alertCriticalText)),
+              ),
+            ),
+          ),
+        SafeArea(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 0),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 5.h),
+                          decoration: BoxDecoration(
+                            color: Fw69Colors.primary,
+                            borderRadius: BorderRadius.circular(6.r),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 6.w,
+                                height: 6.w,
+                                decoration: const BoxDecoration(color: Fw69Colors.neutralOnDark, shape: BoxShape.circle),
+                              ),
+                              SizedBox(width: 6.w),
+                              Text('LIVE', style: TextStyle(color: Fw69Colors.neutralOnDark, fontWeight: FontWeight.w800, fontSize: 12.sp)),
+                            ],
+                          ),
+                        ),
+                        SizedBox(width: 8.w),
+                        Text(_timerLabel(), style: TextStyle(color: Fw69Colors.neutralOnDark, fontWeight: FontWeight.w700, fontSize: 14.sp)),
+                      ],
+                    ),
+                    SizedBox(height: 8.h),
+                    Text(
+                      'Streaming to BFP Tondo dispatch',
+                      style: TextStyle(color: Fw69Colors.neutralOnDark.withValues(alpha: 0.9), fontSize: 13.sp),
+                    ),
+                  ],
+                ),
+                const Spacer(),
+                Material(
+                  color: Colors.black38,
+                  shape: const CircleBorder(),
+                  child: IconButton(
+                    onPressed: () {},
+                    icon: Icon(Icons.mic_none, color: Fw69Colors.neutralOnDark, size: 22.sp),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 16.h),
+              child: Material(
+                color: Fw69Colors.neutralActive.withValues(alpha: 0.94),
+                borderRadius: BorderRadius.circular(20.r),
+                child: Padding(
+                  padding: EdgeInsets.all(18.w),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.check_circle, size: 18.sp, color: Fw69Colors.teamAvailableText),
+                          SizedBox(width: 6.w),
+                          Text('SOS sent', style: TextStyle(color: Fw69Colors.neutralOnDark, fontWeight: FontWeight.w700, fontSize: 14.sp)),
+                          const Spacer(),
+                          Text(
+                            '#${widget.incidentCode}',
+                            style: TextStyle(color: Fw69Colors.neutralOnDark.withValues(alpha: 0.75), fontSize: 12.sp),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: 12.h),
+                      _ReportProgressSegments(currentIndex: 0),
+                      SizedBox(height: 8.h),
+                      Row(
+                        children: [
+                          Text('1/7 — Reported', style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 12.sp, fontWeight: FontWeight.w600)),
+                          const Spacer(),
+                          Text('Next: Verified', style: TextStyle(color: Fw69Colors.neutralOnDark.withValues(alpha: 0.7), fontSize: 12.sp)),
+                        ],
+                      ),
+                      SizedBox(height: 14.h),
+                      Text('Verifying your report…', style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 20.sp, fontWeight: FontWeight.w800)),
+                      SizedBox(height: 6.h),
+                      Text(
+                        'Your video helps the team confirm the fire faster.',
+                        style: TextStyle(color: Fw69Colors.neutralOnDark.withValues(alpha: 0.85), fontSize: 13.sp, height: 1.35),
+                      ),
+                      SizedBox(height: 8.h),
+                      Text(
+                        'Stay at a safe distance. Ending the video won\'t cancel your report.',
+                        style: TextStyle(color: Fw69Colors.neutralOnDark.withValues(alpha: 0.55), fontSize: 12.sp, height: 1.35),
+                      ),
+                      SizedBox(height: 16.h),
+                      Row(
+                        children: [
+                          Material(
+                            color: Colors.white.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(12.r),
+                            child: InkWell(
+                              onTap: _cameras.length > 1 ? () => unawaited(_switchCamera()) : null,
+                              borderRadius: BorderRadius.circular(12.r),
+                              child: SizedBox(
+                                width: 52.w,
+                                height: 52.w,
+                                child: Icon(Icons.cameraswitch_outlined, color: Fw69Colors.neutralOnDark, size: 24.sp),
+                              ),
+                            ),
+                          ),
+                          SizedBox(width: 12.w),
+                          Expanded(
+                            child: FilledButton.icon(
+                              onPressed: () => unawaited(_endVideo()),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: Fw69Colors.neutralSurface,
+                                foregroundColor: Fw69Colors.primary,
+                                minimumSize: Size.fromHeight(52.h),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+                              ),
+                              icon: Icon(Icons.stop, color: Fw69Colors.primary, size: 20.sp),
+                              label: Text('End live video', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15.sp)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ReportSentStep extends StatelessWidget {
+  const _ReportSentStep({required this.app});
+
+  final ResidentAppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    final mine = app.myIncident;
+    return ColoredBox(
+      color: Fw69Colors.neutralBg,
+      child: ListView(
+        padding: EdgeInsets.fromLTRB(20.w, 28.h, 20.w, 24.h),
+        children: [
+          Center(
+            child: Container(
+              width: 56.w,
+              height: 56.w,
+              decoration: const BoxDecoration(color: Fw69Colors.teamAvailableBg, shape: BoxShape.circle),
+              child: Icon(Icons.check, size: 32.sp, color: Fw69Colors.teamAvailableText),
+            ),
+          ),
           SizedBox(height: 16.h),
-          if (mine != null) ...[
-            ListTile(title: Text('Incident ID'), trailing: Text('#${mine.incidentCode}')),
-            ListTile(title: Text('Location'), trailing: Text(mine.addressText, textAlign: TextAlign.end)),
-            ListTile(title: Text('Status'), trailing: StatusChip(status: mine.status)),
-          ],
-          const Spacer(),
+          Text('Fire Incident Report Sent', textAlign: TextAlign.center, style: TextStyle(fontSize: 22.sp, fontWeight: FontWeight.w800)),
+          SizedBox(height: 8.h),
+          Text(
+            'Responders have your location and video. We\'ll notify you at every step.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 14.sp, color: Fw69Colors.neutralTextMuted, height: 1.45),
+          ),
+          SizedBox(height: 20.h),
+          if (mine != null)
+            Material(
+              color: Fw69Colors.neutralSurface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16.r),
+                side: const BorderSide(color: Fw69Colors.neutralBorder),
+              ),
+              child: Column(
+                children: [
+                  _ReportSentRow(label: 'Incident ID', value: '#${mine.incidentCode}'),
+                  const Divider(height: 1, color: Fw69Colors.neutralBorder),
+                  _ReportSentRow(label: 'Reported location', value: mine.addressText),
+                  const Divider(height: 1, color: Fw69Colors.neutralBorder),
+                  _ReportSentRow(label: 'Reported time', value: '${mine.reportedDateLabel} · ${mine.reportedAtLabel}'),
+                  const Divider(height: 1, color: Fw69Colors.neutralBorder),
+                  _ReportSentRow(
+                    label: 'Current status',
+                    valueWidget: MyReportStatusChip(status: mine.status),
+                  ),
+                  if (mine.team != null) ...[
+                    const Divider(height: 1, color: Fw69Colors.neutralBorder),
+                    _ReportSentRow(label: 'Response team', value: mine.team!.name),
+                  ],
+                  if (mine.hasVideo) ...[
+                    const Divider(height: 1, color: Fw69Colors.neutralBorder),
+                    const _ReportSentRow(label: 'Live video', value: 'Your live video'),
+                  ],
+                ],
+              ),
+            ),
+          SizedBox(height: 24.h),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Fw69Colors.neutralActive, minimumSize: Size.fromHeight(48.h)),
+            style: FilledButton.styleFrom(
+              backgroundColor: Fw69Colors.neutralActive,
+              minimumSize: Size.fromHeight(48.h),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+            ),
             onPressed: () {
               if (app.isGuest) {
                 app.goTab(const AppRoute.myReport());
@@ -235,74 +1143,224 @@ class _ReportFireScreenState extends State<ReportFireScreen> {
                 app.navigate(AppRoute.detail(mine.id));
               }
             },
-            child: Text('View incident updates'),
+            child: Text('View incident updates', style: TextStyle(fontWeight: FontWeight.w700)),
           ),
           TextButton(onPressed: () => app.goTab(const AppRoute.home()), child: Text('Back to home')),
         ],
       ),
     );
   }
+}
 
-  Widget _confirm(ResidentAppState app) {
-    final guest = app.isGuest;
-    final digits = _phone.text.replaceAll(RegExp(r'\D'), '');
-    final nameError = guest && _name.text.trim().length < 2 ? 'Enter your name or a display name.' : null;
-    final phoneError = guest && !RegExp(r'^(09\d{9}|639\d{9})$').hasMatch(digits)
-        ? 'Enter an 11-digit mobile number (09XX XXX XXXX).'
-        : null;
-
-    return Column(
-      children: [
-        ScreenHeader(title: 'Report Fire Incident?', onBack: app.back),
-        Expanded(
-          child: ListView(
-            padding: EdgeInsets.all(20.w),
-            children: [
-              const MapPlaceholder(height: 160),
-              SizedBox(height: 12.h),
-              Text(defaultAddress, style: TextStyle(fontWeight: FontWeight.w600)),
-              Text('Pin is mock data — map coming soon.', style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted)),
-              SizedBox(height: 12.h),
-              Text('Your camera would open after confirm. Video is a placeholder in Layer B.'),
-              if (guest) ...[
-                SizedBox(height: 16.h),
-                Text('Your details', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16.sp)),
-                TextField(controller: _name, decoration: const InputDecoration(labelText: 'Name or display name')),
-                if (_touched && nameError != null) Text(nameError, style: TextStyle(color: Fw69Colors.alertCriticalText, fontSize: 12.sp)),
-                TextField(controller: _phone, decoration: const InputDecoration(labelText: 'Mobile number', hintText: '09XX XXX XXXX')),
-                if (_touched && phoneError != null) Text(phoneError, style: TextStyle(color: Fw69Colors.alertCriticalText, fontSize: 12.sp)),
-                TextField(controller: _notes, decoration: const InputDecoration(labelText: 'Landmark or details (optional)')),
-              ],
-            ],
-          ),
-        ),
-        Padding(
-          padding: EdgeInsets.all(16.w),
-          child: Column(
-            children: [
-              FilledButton.icon(
-                onPressed: () {
-                  setState(() => _touched = true);
-                  if (nameError != null || phoneError != null) return;
-                  app.startReport(
-                    ReportDraft(
-                      location: defaultAddress,
-                      reporterName: _name.text.trim(),
-                      reporterPhone: digits,
-                      notes: _notes.text,
-                    ),
-                  );
-                  setState(() => _step = 'video');
-                },
-                icon: const Icon(Icons.send),
-                label: Text('Confirm + Send SOS'),
-                style: FilledButton.styleFrom(minimumSize: Size.fromHeight(52.h)),
-              ),
-              TextButton(onPressed: app.back, child: Text('Cancel')),
-            ],
-          ),
-        ),
-      ],
+class _FireIncidentPill extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 5.h),
+      decoration: BoxDecoration(
+        color: Fw69Colors.alertCriticalBg,
+        border: Border.all(color: Fw69Colors.alertCriticalBorder),
+        borderRadius: BorderRadius.circular(20.r),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.local_fire_department, size: 14.sp, color: Fw69Colors.alertCriticalText),
+          SizedBox(width: 4.w),
+          Text('Fire incident', style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w600, color: Fw69Colors.alertCriticalText)),
+        ],
+      ),
     );
   }
+}
+
+class _ReportCloseButton extends StatelessWidget {
+  const _ReportCloseButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Fw69Colors.neutralSurface,
+      shape: const CircleBorder(),
+      child: InkWell(
+        onTap: onPressed,
+        customBorder: const CircleBorder(),
+        child: SizedBox(
+          width: 40.w,
+          height: 40.w,
+          child: Icon(Icons.close, size: 22.sp, color: Fw69Colors.neutralText),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReportLocationMapCard extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12.r),
+      child: SizedBox(
+        height: 200.h,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            const MapPlaceholder(height: 200, showLegend: false),
+            Positioned(
+              left: 12.w,
+              top: 12.h,
+              child: Text(
+                'YOUR CURRENT LOCATION',
+                style: TextStyle(
+                  fontSize: 10.sp,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.8,
+                  color: Fw69Colors.neutralTextMuted,
+                ),
+              ),
+            ),
+            Center(child: Icon(Icons.location_on, size: 40.sp, color: Fw69Colors.neutralActive)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ReportCameraInfoBox extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.all(14.w),
+      decoration: BoxDecoration(
+        color: Fw69Colors.neutralBg,
+        borderRadius: BorderRadius.circular(12.r),
+        border: Border.all(color: Fw69Colors.neutralBorder),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.videocam_outlined, size: 22.sp, color: Fw69Colors.primary),
+          SizedBox(width: 12.w),
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                style: TextStyle(fontSize: 13.sp, color: Fw69Colors.neutralTextMuted, height: 1.45),
+                children: const [
+                  TextSpan(text: 'Your camera opens after you confirm. '),
+                  TextSpan(text: 'Responders are alerted immediately', style: TextStyle(fontWeight: FontWeight.w700, color: Fw69Colors.neutralText)),
+                  TextSpan(text: ' — they can head out while you film.'),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReportReporterCard extends StatelessWidget {
+  const _ReportReporterCard({required this.profile});
+
+  final ResidentProfile profile;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Fw69Colors.neutralBg,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12.r),
+        side: const BorderSide(color: Fw69Colors.neutralBorder),
+      ),
+      child: Padding(
+        padding: EdgeInsets.all(14.w),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Reporting as', style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted, fontWeight: FontWeight.w600)),
+            SizedBox(height: 6.h),
+            Text(profile.fullName, style: TextStyle(fontSize: 15.sp, fontWeight: FontWeight.w700)),
+            SizedBox(height: 2.h),
+            Text(profile.phone, style: TextStyle(fontSize: 13.sp, color: Fw69Colors.neutralTextMuted)),
+            SizedBox(height: 2.h),
+            Text(profile.email, style: TextStyle(fontSize: 13.sp, color: Fw69Colors.neutralTextMuted)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ReportProgressSegments extends StatelessWidget {
+  const _ReportProgressSegments({required this.currentIndex});
+
+  final int currentIndex;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: List.generate(7, (i) {
+        final active = i <= currentIndex;
+        return Expanded(
+          child: Container(
+            height: 4.h,
+            margin: EdgeInsets.only(right: i < 6 ? 4.w : 0),
+            decoration: BoxDecoration(
+              color: active ? Fw69Colors.primary : Colors.white.withValues(alpha: 0.2),
+              borderRadius: BorderRadius.circular(2.r),
+            ),
+          ),
+        );
+      }),
+    );
+  }
+}
+
+class _ReportSentRow extends StatelessWidget {
+  const _ReportSentRow({required this.label, this.value, this.valueWidget})
+      : assert(value != null || valueWidget != null);
+
+  final String label;
+  final String? value;
+  final Widget? valueWidget;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            flex: 2,
+            child: Text(label, style: TextStyle(fontSize: 13.sp, color: Fw69Colors.neutralTextMuted)),
+          ),
+          Expanded(
+            flex: 3,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: valueWidget ??
+                  Text(
+                    value!,
+                    textAlign: TextAlign.end,
+                    style: TextStyle(fontSize: 13.sp, fontWeight: FontWeight.w600, height: 1.35),
+                  ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _reportConfirmStamp(DateTime dt) {
+  const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  final hour = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+  final minute = dt.minute.toString().padLeft(2, '0');
+  final period = dt.hour >= 12 ? 'PM' : 'AM';
+  return '${weekdays[dt.weekday % 7]}, ${months[dt.month - 1]} ${dt.day}, ${dt.year} · $hour:$minute $period';
 }

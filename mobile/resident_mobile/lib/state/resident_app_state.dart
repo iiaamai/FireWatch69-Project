@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../data/seed_data.dart';
 import '../models/models.dart';
@@ -15,6 +16,10 @@ class ResidentAppState extends ChangeNotifier {
   ResidentProfile profile = residentProfileSeed;
   String? bannerText;
   String? bannerIncidentId;
+  DateTime alertsLastRefreshed = DateTime.now();
+
+  /// Profile “Camera & microphone” — when false, SOS skips the live video step.
+  bool sosCameraEnabled = true;
 
   AppRoute get screen => _stack.last;
 
@@ -79,7 +84,33 @@ class ResidentAppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<bool> updateSosCameraEnabled(bool enabled) async {
+    if (!enabled) {
+      sosCameraEnabled = false;
+      notifyListeners();
+      return true;
+    }
+    final camera = await Permission.camera.request();
+    if (!camera.isGranted) {
+      sosCameraEnabled = false;
+      notifyListeners();
+      return false;
+    }
+    await Permission.microphone.request();
+    sosCameraEnabled = true;
+    notifyListeners();
+    return true;
+  }
+
+  void markMyReportHasVideo() {
+    final mine = myIncident;
+    if (mine == null) return;
+    myIncident = mine.copyWith(hasVideo: true);
+    notifyListeners();
+  }
+
   void startReport(ReportDraft draft) {
+    final now = DateTime.now();
     myIncident = Incident(
       id: 'local-sos',
       incidentCode: 'FW69-2026-0146',
@@ -87,10 +118,10 @@ class ResidentAppState extends ChangeNotifier {
       area: 'Barangay 69, Tondo, Manila',
       severity: Severity.high,
       status: IncidentStatus.submitted,
-      reportedAtLabel: 'Just now',
-      reportedDateLabel: 'Tue, Sep 29, 2026',
+      reportedAtLabel: _formatReportClock(now),
+      reportedDateLabel: _formatReportCalendar(now),
       reportedAgo: 'Just now',
-      lastUpdateLabel: 'Just now',
+      lastUpdateLabel: _formatReportClock(now),
       distanceKm: 0,
       description: (draft.notes != null && draft.notes!.trim().isNotEmpty)
           ? draft.notes!.trim()
@@ -110,11 +141,32 @@ class ResidentAppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  String _formatReportClock(DateTime dt) {
+    final hour = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+    final minute = dt.minute.toString().padLeft(2, '0');
+    final period = dt.hour >= 12 ? 'PM' : 'AM';
+    return '$hour:$minute $period';
+  }
+
+  String _formatReportCalendar(DateTime dt) {
+    const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return '${weekdays[dt.weekday - 1]}, ${months[dt.month - 1]} ${dt.day}, ${dt.year}';
+  }
+
   void dismissBanner() {
     bannerText = null;
     bannerIncidentId = null;
     notifyListeners();
   }
+
+  void refreshAlertsFeed() {
+    alertsLastRefreshed = DateTime.now();
+    notifyListeners();
+  }
+
+  int get activeFiresWithin1Km =>
+      activeNearby.where((i) => i.distanceKm <= 1.0).length;
 
   void updateProfile(ResidentProfile next) {
     profile = next;

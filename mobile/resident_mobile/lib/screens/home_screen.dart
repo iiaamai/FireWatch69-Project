@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../fw_screen.dart';
 
-
 import '../constants.dart';
 import '../data/seed_data.dart';
 import '../models/models.dart';
@@ -30,7 +29,7 @@ class _VerifiedHome extends StatelessWidget {
     final alerts = app.activeNearby;
 
     return ListView(
-      padding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, 24.h),
+      padding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, fw69NavClearance),
       children: [
         SosButton(onPressed: () => app.navigate(const AppRoute.report())),
         if (active != null) ...[
@@ -42,16 +41,25 @@ class _VerifiedHome extends StatelessWidget {
         SizedBox(height: 24.h),
         Row(
           children: [
-            Expanded(child: Text('Nearby fire alerts', style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.bold))),
-            TextButton(
+            Expanded(
+              child: Text(
+                'Nearby fire alerts',
+                style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.w800),
+              ),
+            ),
+            _HomeLinkPill(
+              label: 'See all ${alerts.length} ›',
               onPressed: () => app.goTab(const AppRoute.alerts()),
-              child: Text('See all ${alerts.length}'),
             ),
           ],
         ),
         ...alerts.take(3).map((i) => _AlertRow(incident: i)),
         SizedBox(height: 24.h),
-        Text('Latest incident updates', style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.bold)),
+        Text(
+          'Latest incident updates',
+          style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.w800),
+        ),
+        SizedBox(height: 4.h),
         ...recentUpdates.map((u) => _UpdateCard(item: u)),
       ],
     );
@@ -68,7 +76,7 @@ class _GuestHome extends StatelessWidget {
     final alerts = app.activeNearby;
 
     return ListView(
-      padding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, 24.h),
+      padding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, fw69NavClearance),
       children: [
         SosButton(onPressed: () => app.navigate(const AppRoute.report())),
         if (active != null) ...[
@@ -78,7 +86,10 @@ class _GuestHome extends StatelessWidget {
         SizedBox(height: 24.h),
         _AroundYouCard(count: alerts.length),
         SizedBox(height: 24.h),
-        Text('${alerts.length} active fires nearby', style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.bold)),
+        Text(
+          'Nearby fire alerts',
+          style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.w800),
+        ),
         ...alerts.map((i) => _AlertRow(incident: i)),
       ],
     );
@@ -104,24 +115,28 @@ class _AroundYouCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Around you', style: TextStyle(fontWeight: FontWeight.bold)),
-                    Text('$count active fires · ${evacCenters.length} evacuation centers',
-                        style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted)),
+                    Text('Around you', style: TextStyle(fontSize: 15.sp, fontWeight: FontWeight.w800)),
+                    SizedBox(height: 2.h),
+                    Text(
+                      '$count active fires · ${evacCenters.length} evacuation centers',
+                      style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted),
+                    ),
                   ],
                 ),
               ),
-              TextButton(
+              _HomeLinkPill(
+                label: 'Open map ›',
                 onPressed: () => app.goTab(const AppRoute.map()),
-                child: Text('Open map'),
               ),
             ],
           ),
-          SizedBox(height: 8.h),
+          SizedBox(height: 12.h),
           GestureDetector(
             onTap: () => app.goTab(const AppRoute.map()),
             child: const MapPlaceholder(height: 160),
@@ -167,7 +182,7 @@ class _ActiveReportCard extends StatelessWidget {
                 children: [
                   Text('#${incident.incidentCode}', style: TextStyle(fontWeight: FontWeight.w700)),
                   SizedBox(width: 8.w),
-                  StatusChip(status: incident.status),
+                  StatusChip(status: incident.status, leading: _statusChipIcon(incident.status)),
                 ],
               ),
               SizedBox(height: 8.h),
@@ -178,11 +193,42 @@ class _ActiveReportCard extends StatelessWidget {
               Row(
                 children: [
                   Text('View incident updates', style: TextStyle(fontWeight: FontWeight.w600)),
-                  Spacer(),
-                  Icon(Icons.chevron_right),
+                  const Spacer(),
+                  Icon(Icons.chevron_right, size: 22.sp),
                 ],
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Neutral pill link (Magic Pattern home — not primary TextButton).
+class _HomeLinkPill extends StatelessWidget {
+  const _HomeLinkPill({required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Fw69Colors.neutralSurface,
+      shape: StadiumBorder(side: const BorderSide(color: Fw69Colors.neutralBorder)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onPressed,
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12.sp,
+              fontWeight: FontWeight.w600,
+              color: Fw69Colors.neutralText,
+            ),
           ),
         ),
       ),
@@ -199,7 +245,7 @@ class _HomeListCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.only(top: 8.h.h),
+      padding: EdgeInsets.only(top: 8.h),
       child: Material(
         color: Fw69Colors.neutralSurface,
         shape: RoundedRectangleBorder(
@@ -227,30 +273,54 @@ class _AlertRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = ResidentScope.of(context);
+    final icon = _severityLeadingIcon(incident.severity);
+    final severityColor = _severityMetaColor(incident.severity);
+    final iconBg = _severityIconBackground(incident.severity);
+
     return _HomeListCard(
       onTap: () => app.navigate(AppRoute.detail(incident.id)),
       child: Row(
         children: [
+          Container(
+            width: 40.w,
+            height: 40.h,
+            decoration: BoxDecoration(
+              color: iconBg,
+              borderRadius: BorderRadius.circular(10.r),
+            ),
+            child: Icon(icon, color: severityColor, size: 22.sp),
+          ),
+          SizedBox(width: 12.w),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  incident.addressText,
+                  _shortAddress(incident.addressText),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontWeight: FontWeight.w600),
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.sp),
                 ),
                 SizedBox(height: 4.h),
-                Text(
-                  '${incident.severity.label} · ${incident.distanceKm} km · ${incident.reportedAgo}',
-                  style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted),
+                Text.rich(
+                  TextSpan(
+                    style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted),
+                    children: [
+                      TextSpan(
+                        text: incident.severity.label,
+                        style: TextStyle(color: severityColor, fontWeight: FontWeight.w600),
+                      ),
+                      TextSpan(text: ' · ${incident.distanceKm} km · ${incident.reportedAgo}'),
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
           SizedBox(width: 8.w),
-          StatusChip(status: incident.status),
+          HomeAlertStatusChip(status: incident.status),
+          SizedBox(width: 4.w),
+          Icon(Icons.chevron_right, size: 20.sp, color: Fw69Colors.neutralTextMuted),
         ],
       ),
     );
@@ -265,30 +335,135 @@ class _UpdateCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = ResidentScope.of(context);
+    final code = _incidentCodeFor(item.incidentId);
+    final icon = _updateStatusIcon(item.status);
+
     return _HomeListCard(
       onTap: () => app.navigate(AppRoute.detail(item.incidentId)),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const CircleAvatar(
-            backgroundColor: Fw69Colors.neutralBg,
-            child: Icon(Icons.local_fire_department, color: Fw69Colors.neutralText, size: 18),
+          Container(
+            width: 40.w,
+            height: 40.h,
+            decoration: BoxDecoration(
+              color: Fw69Colors.neutralBg,
+              borderRadius: BorderRadius.circular(10.r),
+              border: Border.all(color: Fw69Colors.neutralBorder),
+            ),
+            child: Icon(icon, color: Fw69Colors.neutralText, size: 20.sp),
           ),
           SizedBox(width: 12.w),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(item.status.label, style: TextStyle(fontWeight: FontWeight.w600)),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _updateHeadline(item.status),
+                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.sp),
+                      ),
+                    ),
+                    Text(
+                      item.timeLabel,
+                      style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted),
+                    ),
+                  ],
+                ),
                 SizedBox(height: 4.h),
-                Text(item.text, style: TextStyle(color: Fw69Colors.neutralTextMuted)),
+                Text(
+                  item.text,
+                  style: TextStyle(fontSize: 13.sp, color: Fw69Colors.neutralTextMuted, height: 1.35),
+                ),
+                SizedBox(height: 6.h),
+                Text(
+                  '#$code',
+                  style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w600, color: Fw69Colors.neutralText),
+                ),
               ],
             ),
           ),
-          SizedBox(width: 8.w),
-          Text(item.timeLabel, style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted)),
         ],
       ),
     );
   }
+}
+
+String _shortAddress(String address) {
+  final comma = address.indexOf(',');
+  if (comma > 0 && comma <= 32) return address.substring(0, comma).trim();
+  if (address.length <= 34) return address;
+  return '${address.substring(0, 31)}…';
+}
+
+String _incidentCodeFor(String id) {
+  for (final i in nearbyIncidents) {
+    if (i.id == id) return i.incidentCode;
+  }
+  for (final i in pastReports) {
+    if (i.id == id) return i.incidentCode;
+  }
+  return 'FW69-????';
+}
+
+Color _severityIconBackground(Severity severity) {
+  return switch (severity) {
+    Severity.critical => Fw69Colors.alertCriticalBg,
+    Severity.high => Fw69Colors.alertHighBg,
+    Severity.medium => Fw69Colors.alertMediumBg,
+    Severity.low => Fw69Colors.alertLowBg,
+  };
+}
+
+Color _severityMetaColor(Severity severity) {
+  return switch (severity) {
+    Severity.critical => Fw69Colors.alertCriticalText,
+    Severity.high => Fw69Colors.alertHighText,
+    Severity.medium => Fw69Colors.alertMediumText,
+    Severity.low => Fw69Colors.alertLowText,
+  };
+}
+
+IconData _severityLeadingIcon(Severity severity) {
+  return switch (severity) {
+    Severity.critical => Icons.local_fire_department,
+    Severity.high => Icons.warning_amber_rounded,
+    Severity.medium => Icons.info_outline,
+    Severity.low => Icons.info_outline,
+  };
+}
+
+IconData _statusChipIcon(IncidentStatus status) {
+  return switch (status) {
+    IncidentStatus.submitted || IncidentStatus.underReview => Icons.schedule,
+    IncidentStatus.verified => Icons.verified_outlined,
+    IncidentStatus.dispatched => Icons.local_shipping_outlined,
+    IncidentStatus.responding => Icons.directions_car_filled_outlined,
+    IncidentStatus.onScene => Icons.place_outlined,
+    IncidentStatus.contained => Icons.shield_outlined,
+    IncidentStatus.resolved || IncidentStatus.closed => Icons.check_circle_outline,
+  };
+}
+
+IconData _updateStatusIcon(IncidentStatus status) {
+  return switch (status) {
+    IncidentStatus.responding => Icons.directions_car_filled_outlined,
+    IncidentStatus.onScene => Icons.place_outlined,
+    IncidentStatus.verified => Icons.verified_outlined,
+    IncidentStatus.dispatched => Icons.local_shipping_outlined,
+    _ => Icons.local_fire_department_outlined,
+  };
+}
+
+String _updateHeadline(IncidentStatus status) {
+  return switch (status) {
+    IncidentStatus.responding => 'Team en route',
+    IncidentStatus.onScene => 'On scene',
+    IncidentStatus.verified => 'Incident verified',
+    IncidentStatus.dispatched => 'Team dispatched',
+    _ => status.label,
+  };
 }
