@@ -1,55 +1,174 @@
-import { useState } from 'react';
-import { PlusIcon, PencilIcon, TrashIcon, BanIcon, CircleCheckIcon, SearchIcon } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { PlusIcon, PencilIcon, TrashIcon, BanIcon, CircleCheckIcon, RotateCcwIcon } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader.jsx';
 import { Button } from '../components/Button.jsx';
-import { Input } from '../components/Input.jsx';
 import { Avatar } from '../components/Avatar.jsx';
 import { StatusPill } from '../components/StatusPill.jsx';
 import { ConfirmDialog } from '../components/ConfirmDialog.jsx';
 import { UserFormDialog, roles } from '../components/users/UserFormDialog.jsx';
+import { TablePagination } from '../components/TablePagination.jsx';
 import { useAppData } from '../contexts/AppDataContext.jsx';
 import { useToast } from '../components/ToastProvider.jsx';
 import { accountStatusMeta } from '../utils/status.js';
 import { timeAgo } from '../utils/time.js';
+import { TABLE_PAGE_SIZE } from '../constants/pagination.js';
+import { paginationMetaFromTotal, slicePage } from '../utils/clientPagination.js';
+import { fetchUsersPage } from '../services/userService.js';
+import { uiDisplayRoleToApi } from '../utils/userApiMap.js';
+import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.js';
+import { DeferredSearchField } from '../components/DeferredSearchField.jsx';
+import { ListArchiveTabs } from '../components/ListArchiveTabs.jsx';
+import { useAuth } from '../contexts/AuthContext.jsx';
+import { isSystemAdmin } from '../utils/rbac.js';
+
+const USER_LIST_QUERY = {
+  page: { key: 'page', default: 1, parse: parsePageParam },
+  query: { key: 'q', default: '' },
+  roleFilter: { key: 'role', default: 'all' },
+  view: { key: 'view', default: 'active' },
+};
 
 export function ManageUsers() {
-  const { users, currentUser, saveUser, deleteUser, setUserStatus } = useAppData();
+  const {
+    users: contextUsers,
+    currentUser,
+    saveUser,
+    deleteUser,
+    restoreUser,
+    setUserStatus,
+    useMockData,
+    refreshUsers,
+  } = useAppData();
   const { addToast } = useToast();
-  const [query, setQuery] = useState('');
-  const [roleFilter, setRoleFilter] = useState('all');
+  const { user: authUser } = useAuth();
+  const showArchiveTabs = isSystemAdmin(authUser?.role);
+  const [listParams, setListParams] = useListQueryParams(USER_LIST_QUERY);
+  const { page, query, roleFilter, view } = listParams;
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const [suspending, setSuspending] = useState(null);
+  const [liveUsers, setLiveUsers] = useState([]);
+  const [liveMeta, setLiveMeta] = useState(paginationMetaFromTotal(0, 1, TABLE_PAGE_SIZE));
+  const [liveLoading, setLiveLoading] = useState(false);
+  const [liveError, setLiveError] = useState(null);
+  const [reloadToken, setReloadToken] = useState(0);
 
-  const list = users
-    .filter((u) => roleFilter === 'all' || u.role === roleFilter)
-    .filter((u) => `${u.name} ${u.email} ${u.department}`.toLowerCase().includes(query.toLowerCase()));
+  useEffect(() => {
+    if (useMockData) return;
+    let cancelled = false;
+    setLiveLoading(true);
+    setLiveError(null);
+    const apiRole = roleFilter === 'all' ? undefined : uiDisplayRoleToApi(roleFilter);
+    fetchUsersPage({
+      page,
+      limit: TABLE_PAGE_SIZE,
+      search: query.trim() || undefined,
+      role: apiRole,
+      view: showArchiveTabs ? view : 'active',
+    })
+      .then((result) => {
+        if (cancelled) return;
+        setLiveUsers(result.users);
+        setLiveMeta(result.meta);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setLiveError(err.message || 'Failed to load users');
+      })
+      .finally(() => {
+        if (!cancelled) setLiveLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [useMockData, page, query, roleFilter, view, reloadToken, showArchiveTabs]);
+
+  const mockFiltered = useMemo(
+    () =>
+      contextUsers
+        .filter((u) => (view === 'archived' ? u.status === 'archived' : u.status !== 'archived'))
+        .filter((u) => roleFilter === 'all' || u.role === roleFilter)
+        .filter((u) => `${u.name} ${u.email} ${u.department}`.toLowerCase().includes(query.toLowerCase())),
+    [contextUsers, roleFilter, query, view],
+  );
+
+  const mockPage = useMemo(() => slicePage(mockFiltered, page, TABLE_PAGE_SIZE), [mockFiltered, page]);
+
+  const list = useMockData ? mockPage.rows : liveUsers;
+  const listMeta = useMockData ? mockPage.meta : liveMeta;
+  const listLoading = useMockData ? false : liveLoading;
+  const listError = useMockData ? null : liveError;
+
+  const roleCount = (r) => {
+    if (useMockData) {
+      return r === 'all' ? contextUsers.length : contextUsers.filter((u) => u.role === r).length;
+    }
+    if (r === roleFilter) return listMeta.total;
+    return '—';
+  };
+
+  const reload = () => {
+    if (useMockData) return;
+    refreshUsers().catch(() => {});
+    setReloadToken((t) => t + 1);
+  };
 
   const openForm = (u) => {
     setEditing(u);
     setFormOpen(true);
   };
 
+  const existingForForm = useMockData ? contextUsers : liveUsers;
+
+  const isArchivedView = view === 'archived';
+
   return (
     <div>
       <PageHeader
         title="Manage Users"
-        description="Control who can access FireWatch 69 and what they can do. System admin or barangay official access required."
-        actions={<Button leftIcon={<PlusIcon className="h-4 w-4" />} onClick={() => openForm(null)}>Create user</Button>}
+        description="Create and manage system accounts. System administrator access only."
+        actions={
+          !isArchivedView ? (
+            <Button leftIcon={<PlusIcon className="h-4 w-4" />} onClick={() => openForm(null)}>
+              Create user
+            </Button>
+          ) : null
+        }
       />
+
+      {showArchiveTabs && (
+        <ListArchiveTabs
+          value={view}
+          onChange={(v) => setListParams({ view: v, page: 1 })}
+        />
+      )}
 
       <div className="mb-4 flex flex-wrap gap-1.5" role="group" aria-label="Filter by role">
         {['all', ...roles].map((r) => (
-          <button key={r} type="button" aria-pressed={roleFilter === r} onClick={() => setRoleFilter(r)} className={`chip ${roleFilter === r ? 'border-neutral-active bg-neutral-active text-neutral-on-dark' : 'border-neutral-border bg-neutral-surface text-neutral-text-muted hover:bg-neutral-bg'}`}>
+          <button key={r} type="button" aria-pressed={roleFilter === r} onClick={() => setListParams({ roleFilter: r, page: 1 })} className={`chip ${roleFilter === r ? 'border-neutral-active bg-neutral-active text-neutral-on-dark' : 'border-neutral-border bg-neutral-surface text-neutral-text-muted hover:bg-neutral-bg'}`}>
             {r === 'all' ? 'All roles' : r}
-            <span className="font-mono opacity-70">{r === 'all' ? users.length : users.filter((u) => u.role === r).length}</span>
+            <span className="font-mono opacity-70">{roleCount(r)}</span>
           </button>
         ))}
       </div>
-      <div className="mb-3 max-w-sm">
-        <Input placeholder="Search name, email, department" value={query} onChange={(e) => setQuery(e.target.value)} startAdornment={<SearchIcon className="h-4 w-4" />} aria-label="Search users" />
+      <div className="mb-3 max-w-md">
+        <DeferredSearchField
+          value={query}
+          placeholder="Search name, email, department"
+          aria-label="Search users"
+          onSearch={(q) => setListParams({ query: q, page: 1 })}
+        />
       </div>
+
+      {listError && (
+        <p className="mb-3 text-sm text-alert-critical-text">
+          {listError}{' '}
+          <button type="button" className="font-semibold underline" onClick={reload}>
+            Retry
+          </button>
+        </p>
+      )}
 
       <div className="panel overflow-x-auto">
         <table className="w-full min-w-[860px]">
@@ -81,13 +200,33 @@ export function ManageUsers() {
                   <td className="table-cell font-mono text-xs text-neutral-text-muted">{timeAgo(u.lastActivity)}</td>
                   <td className="table-cell">
                     <div className="flex justify-end gap-1">
-                      <Button size="small" variant="tertiary" iconOnly={<PencilIcon className="h-4 w-4" />} aria-label={`Edit ${u.name}`} onClick={() => openForm(u)} />
-                      {u.status === 'suspended' || u.status === 'pending' ? (
-                        <Button size="small" variant="tertiary" iconOnly={<CircleCheckIcon className="h-4 w-4" />} aria-label={`Activate ${u.name}`} onClick={() => { setUserStatus(u.id, 'active'); addToast({ type: 'success', message: `${u.name} activated` }); }} />
+                      {isArchivedView ? (
+                        <Button
+                          size="small"
+                          variant="tertiary"
+                          iconOnly={<RotateCcwIcon className="h-4 w-4" />}
+                          aria-label={`Restore ${u.name}`}
+                          onClick={async () => {
+                            try {
+                              await restoreUser(u.id);
+                              addToast({ type: 'success', message: `${u.name} restored` });
+                              reload();
+                            } catch {
+                              /* context toast */
+                            }
+                          }}
+                        />
                       ) : (
-                        <Button size="small" variant="tertiary" iconOnly={<BanIcon className="h-4 w-4" />} aria-label={`Suspend ${u.name}`} disabled={isSelf} onClick={() => setSuspending(u)} />
+                        <>
+                          <Button size="small" variant="tertiary" iconOnly={<PencilIcon className="h-4 w-4" />} aria-label={`Edit ${u.name}`} onClick={() => openForm(u)} />
+                          {u.status === 'suspended' || u.status === 'pending' ? (
+                            <Button size="small" variant="tertiary" iconOnly={<CircleCheckIcon className="h-4 w-4" />} aria-label={`Activate ${u.name}`} onClick={async () => { try { await setUserStatus(u.id, 'active'); addToast({ type: 'success', message: `${u.name} activated` }); reload(); } catch { /* context */ } }} />
+                          ) : (
+                            <Button size="small" variant="tertiary" iconOnly={<BanIcon className="h-4 w-4" />} aria-label={`Suspend ${u.name}`} disabled={isSelf} onClick={() => setSuspending(u)} />
+                          )}
+                          <Button size="small" variant="tertiary" iconOnly={<TrashIcon className="h-4 w-4" />} aria-label={`Archive ${u.name}`} disabled={isSelf} onClick={() => setDeleting(u)} />
+                        </>
                       )}
-                      <Button size="small" variant="tertiary" iconOnly={<TrashIcon className="h-4 w-4" />} aria-label={`Delete ${u.name}`} disabled={isSelf} onClick={() => setDeleting(u)} />
                     </div>
                   </td>
                 </tr>
@@ -95,30 +234,66 @@ export function ManageUsers() {
             })}
           </tbody>
         </table>
-        {!list.length && <p className="py-12 text-center text-sm text-neutral-text-muted">No users match these filters.</p>}
+        {!list.length && !listLoading && <p className="py-12 text-center text-sm text-neutral-text-muted">No users match these filters.</p>}
+        {listLoading && <p className="py-12 text-center text-sm text-neutral-text-muted">Loading users…</p>}
+        <TablePagination
+          page={listMeta.page}
+          totalPages={listMeta.totalPages}
+          total={listMeta.total}
+          limit={listMeta.limit ?? TABLE_PAGE_SIZE}
+          rowLabel="users"
+          loading={listLoading}
+          onPrevious={() => setListParams({ page: Math.max(1, page - 1) })}
+          onNext={() => setListParams({ page: page + 1 })}
+        />
       </div>
 
       <UserFormDialog
         isOpen={formOpen}
         onClose={() => setFormOpen(false)}
         user={editing}
-        existing={users}
-        onSave={(u) => { saveUser(u); addToast({ type: 'success', message: editing ? `${u.name} updated` : `${u.name} created` }); }}
+        existing={existingForForm}
+        onSave={async (u) => {
+          await saveUser(u);
+          reload();
+        }}
       />
       <ConfirmDialog
         isOpen={Boolean(deleting)}
         onClose={() => setDeleting(null)}
-        onConfirm={() => { if (deleting) { deleteUser(deleting.id); addToast({ type: 'success', message: `${deleting.name} deleted` }); } }}
-        title={`Delete ${deleting?.name ?? 'user'}?`}
-        description="The account will be permanently removed and the user will lose access immediately. Their past activity stays in the audit log."
-        confirmLabel="Delete user"
+        onConfirm={async () => {
+          if (deleting) {
+            try {
+              await deleteUser(deleting.id);
+              addToast({ type: 'success', message: `${deleting.name} archived` });
+              reload();
+            } catch {
+              /* context toast */
+            }
+            setDeleting(null);
+          }
+        }}
+        title={`Archive ${deleting?.name ?? 'user'}?`}
+        description="The account will be archived and hidden from active lists. The user cannot sign in until restored. Past activity remains in the audit log."
+        confirmLabel="Archive user"
         destructive
-        acknowledgement="I understand this cannot be undone."
+        acknowledgement="I understand this can be restored from the Archived tab."
       />
       <ConfirmDialog
         isOpen={Boolean(suspending)}
         onClose={() => setSuspending(null)}
-        onConfirm={() => { if (suspending) { setUserStatus(suspending.id, 'suspended'); addToast({ type: 'info', message: `${suspending.name} suspended` }); } }}
+        onConfirm={async () => {
+          if (suspending) {
+            try {
+              await setUserStatus(suspending.id, 'suspended');
+              addToast({ type: 'info', message: `${suspending.name} suspended` });
+              reload();
+            } catch {
+              /* context toast */
+            }
+            setSuspending(null);
+          }
+        }}
         title={`Suspend ${suspending?.name ?? 'user'}?`}
         description="The user will be signed out and blocked from ERRS until reactivated."
         confirmLabel="Suspend user"

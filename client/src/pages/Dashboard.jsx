@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   FlameIcon,
@@ -17,7 +17,11 @@ import { LiveVideoPanel } from '../components/LiveVideoPanel.jsx';
 import { IncidentRowCard } from '../components/incidents/IncidentRowCard.jsx';
 import { SituationBanner } from '../components/incidents/SituationBanner.jsx';
 import { CenterAvailabilityList } from '../components/evacuation/CenterAvailabilityList.jsx';
+import { TablePagination } from '../components/TablePagination.jsx';
 import { Select } from '../components/Select.jsx';
+import { TABLE_PAGE_SIZE } from '../constants/pagination.js';
+import { slicePage } from '../utils/clientPagination.js';
+import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.js';
 import { Toggle } from '../components/Toggle.jsx';
 import { useAppData } from '../contexts/AppDataContext.jsx';
 import { INCIDENT_STAGES, incidentStatusMeta, isActiveIncident, severityMeta, severityOrder } from '../utils/status.js';
@@ -25,12 +29,18 @@ import { INCIDENT_STAGES, incidentStatusMeta, isActiveIncident, severityMeta, se
 export function Dashboard() {
   const navigate = useNavigate();
   const { incidents, teams, centers, history, setIncidentStatus } = useAppData();
+  const [dashParams, setDashParams] = useListQueryParams({
+    activePage: { key: 'activePage', default: 1, parse: parsePageParam },
+    centersPage: { key: 'centersPage', default: 1, parse: parsePageParam },
+  });
   const [severity, setSeverity] = useState('all');
   const [status, setStatus] = useState('all');
   const [teamFilter, setTeamFilter] = useState('all');
   const [showCenters, setShowCenters] = useState(true);
   const [focus, setFocus] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
+  const activeListColRef = useRef(null);
+  const [evacPanelMaxHeight, setEvacPanelMaxHeight] = useState(null);
 
   const active = useMemo(
     () => incidents.filter((i) => isActiveIncident(i.status)).sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]),
@@ -55,6 +65,46 @@ export function Dashboard() {
       (teamFilter === 'all' || i.assignedTeamId === teamFilter),
   );
   const mapTeams = teams.filter((t) => teamFilter === 'all' || t.id === teamFilter);
+
+  const activePaged = useMemo(
+    () => slicePage(mapIncidents, dashParams.activePage, TABLE_PAGE_SIZE),
+    [mapIncidents, dashParams.activePage],
+  );
+  const centersSorted = useMemo(
+    () => [...centers].sort((a, b) => b.capacity - b.occupants - (a.capacity - a.occupants)),
+    [centers],
+  );
+  const centersPaged = useMemo(
+    () => slicePage(centersSorted, dashParams.centersPage, TABLE_PAGE_SIZE),
+    [centersSorted, dashParams.centersPage],
+  );
+
+  useEffect(() => {
+    const el = activeListColRef.current;
+    if (!el) return undefined;
+
+    const xlQuery = window.matchMedia('(min-width: 1280px)');
+
+    const syncHeight = () => {
+      if (!xlQuery.matches) {
+        setEvacPanelMaxHeight(null);
+        return;
+      }
+      setEvacPanelMaxHeight(el.offsetHeight);
+    };
+
+    syncHeight();
+    const ro = new ResizeObserver(syncHeight);
+    ro.observe(el);
+    xlQuery.addEventListener('change', syncHeight);
+    window.addEventListener('resize', syncHeight);
+
+    return () => {
+      ro.disconnect();
+      xlQuery.removeEventListener('change', syncHeight);
+      window.removeEventListener('resize', syncHeight);
+    };
+  }, [activePaged.rows.length, dashParams.activePage, mapIncidents.length]);
 
   const flyTo = (id) => {
     const inc = incidents.find((i) => i.id === id);
@@ -205,8 +255,8 @@ export function Dashboard() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-        <section className="xl:col-span-2" aria-labelledby="active-list-title">
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-3">
+        <section ref={activeListColRef} className="min-h-[480px] xl:col-span-2" aria-labelledby="active-list-title">
           <div className="mb-3 flex items-center justify-between">
             <h2 id="active-list-title" className="text-sm font-bold text-neutral-text">
               Active Fire Incidents
@@ -216,12 +266,12 @@ export function Dashboard() {
             </button>
           </div>
           <div className="space-y-2">
-            {active.map((inc, i) => (
+            {activePaged.rows.map((inc, i) => (
               <IncidentRowCard
                 key={inc.id}
                 incident={inc}
                 team={teams.find((t) => t.id === inc.assignedTeamId)}
-                defaultOpen={i === 0}
+                defaultOpen={i === 0 && dashParams.activePage === 1}
                 onOpen={() => navigate(`/incidents?id=${inc.id}`)}
                 onFlyTo={() => {
                   flyTo(inc.id);
@@ -232,8 +282,30 @@ export function Dashboard() {
               />
             ))}
           </div>
+          <TablePagination
+            page={activePaged.meta.page}
+            totalPages={activePaged.meta.totalPages}
+            total={activePaged.meta.total}
+            limit={TABLE_PAGE_SIZE}
+            rowLabel="incidents"
+            onPrevious={() => setDashParams({ activePage: Math.max(1, dashParams.activePage - 1) })}
+            onNext={() => setDashParams({ activePage: dashParams.activePage + 1 })}
+          />
         </section>
-        <CenterAvailabilityList centers={centers} incidents={active} onOpen={() => navigate('/evacuation')} />
+        <CenterAvailabilityList
+          centers={centersPaged.rows}
+          incidents={active}
+          onOpen={() => navigate('/evacuation')}
+          maxHeight={evacPanelMaxHeight}
+          className="xl:min-h-[480px]"
+          pagination={{
+            page: centersPaged.meta.page,
+            totalPages: centersPaged.meta.totalPages,
+            total: centersPaged.meta.total,
+            onPrevious: () => setDashParams({ centersPage: Math.max(1, dashParams.centersPage - 1) }),
+            onNext: () => setDashParams({ centersPage: dashParams.centersPage + 1 }),
+          }}
+        />
       </div>
     </div>
   );

@@ -4,19 +4,25 @@ import { AlertCircleIcon, CheckCircle2Icon, LockIcon, MailIcon, FlameIcon, MapPi
 import { Input } from '../components/Input.jsx';
 import { Button } from '../components/Button.jsx';
 import { Checkbox } from '../components/Checkbox.jsx';
+import { PasswordRequirements } from '../components/PasswordRequirements.jsx';
 import { ErrsLogo } from '../components/layout/ErrsLogo.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
+import { passwordFormReady } from '../utils/password.js';
 
 export function Login() {
   const { signIn } = useAuth();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('l.ramos@brgy69.gov.ph');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
   const [mode, setMode] = useState('login');
+  const [resetNew, setResetNew] = useState('');
+  const [resetConfirm, setResetConfirm] = useState('');
+
+  const resetReady = passwordFormReady(resetNew, { confirmPassword: resetConfirm, requireConfirm: true });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -34,11 +40,21 @@ export function Login() {
       }, 900);
       return;
     }
+    if (mode === 'setPassword') {
+      window.setTimeout(() => {
+        setLoading(false);
+        setResetNew('');
+        setResetConfirm('');
+        setMode('login');
+      }, 700);
+      return;
+    }
     try {
       await signIn(email, password);
       navigate('/');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in.');
+    } finally {
       setLoading(false);
     }
   };
@@ -83,7 +99,50 @@ export function Login() {
               <Button className="mt-5 w-full" variant="secondary" onClick={() => setMode('login')}>
                 Back to sign in
               </Button>
+              <Button className="mt-2 w-full" variant="tertiary" onClick={() => { setMode('setPassword'); setResetNew(''); setResetConfirm(''); }}>
+                Set new password (demo)
+              </Button>
             </div>
+          ) : mode === 'setPassword' ? (
+            <form
+              onSubmit={handleSubmit}
+              noValidate
+              className="panel p-6 sm:p-8"
+            >
+              <h2 className="text-2xl font-bold tracking-tight text-neutral-text">Choose a new password</h2>
+              <p className="mt-1 text-sm text-neutral-text-muted">Demo reset flow — requirements must all be met before saving.</p>
+              <div className="mt-5 space-y-4">
+                <div>
+                  <Input
+                    id="reset-new"
+                    label="New password"
+                    type="password"
+                    autoComplete="new-password"
+                    value={resetNew}
+                    onChange={(e) => setResetNew(e.target.value)}
+                    startAdornment={<LockIcon className="h-4 w-4" />}
+                    size="large"
+                  />
+                  <PasswordRequirements password={resetNew} confirmPassword={resetConfirm} className="mt-2" />
+                </div>
+                <Input
+                  id="reset-confirm"
+                  label="Confirm new password"
+                  type="password"
+                  autoComplete="new-password"
+                  value={resetConfirm}
+                  onChange={(e) => setResetConfirm(e.target.value)}
+                  startAdornment={<LockIcon className="h-4 w-4" />}
+                  size="large"
+                />
+              </div>
+              <Button type="submit" size="large" className="mt-6 w-full" disabled={loading || !resetReady}>
+                Save new password
+              </Button>
+              <button type="button" onClick={() => setMode('login')} className="mt-4 w-full text-center text-sm font-medium text-neutral-text-muted hover:underline">
+                Back to sign in
+              </button>
+            </form>
           ) : (
             <form onSubmit={handleSubmit} noValidate className="panel p-6 sm:p-8">
               <h2 className="text-2xl font-bold tracking-tight text-neutral-text">{mode === 'login' ? 'Sign in' : 'Reset password'}</h2>
@@ -122,7 +181,6 @@ export function Login() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     error={fieldErrors.password}
-                    helperText="Demo: any password with 8+ characters"
                     startAdornment={<LockIcon className="h-4 w-4" />}
                     size="large"
                   />
@@ -138,7 +196,7 @@ export function Login() {
                 </div>
               )}
 
-              <Button type="submit" size="large" className="mt-6 w-full" loading={loading}>
+              <Button type="submit" size="large" className="mt-6 w-full" disabled={loading}>
                 {mode === 'login' ? 'Sign in' : 'Send reset link'}
               </Button>
 

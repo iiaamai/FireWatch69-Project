@@ -345,6 +345,15 @@ class _MapEvacTeaser extends StatelessWidget {
   }
 }
 
+(Color, IconData) _evacAvailabilityPresentation(EvacAvailability availability) {
+  return switch (availability) {
+    EvacAvailability.available => (Fw69Colors.teamAvailableText, Icons.check_circle_outline),
+    EvacAvailability.limited => (Fw69Colors.alertMediumText, Icons.groups_outlined),
+    EvacAvailability.full => (Fw69Colors.alertCriticalText, Icons.block),
+    EvacAvailability.closed => (Fw69Colors.teamUnavailableText, Icons.pause_circle_outline),
+  };
+}
+
 class _MapEvacExpandedSheet extends StatelessWidget {
   const _MapEvacExpandedSheet({
     required this.center,
@@ -363,6 +372,7 @@ class _MapEvacExpandedSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final (statusColor, statusIcon) = _evacAvailabilityPresentation(center.availability);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -395,7 +405,7 @@ class _MapEvacExpandedSheet extends StatelessWidget {
         SizedBox(height: 16.h),
         Row(
           children: [
-            Expanded(child: _MapEvacStat(label: 'Status', value: center.statusLabel, valueColor: Fw69Colors.teamAvailableText, icon: Icons.check_circle_outline)),
+            Expanded(child: _MapEvacStat(label: 'Status', value: center.statusLabel, valueColor: statusColor, icon: statusIcon)),
             Expanded(child: _MapEvacStat(label: 'Capacity', value: '$_spacesLeft spaces left')),
             Expanded(child: _MapEvacStat(label: 'Distance', value: '${center.distanceKm} km · ${center.walkMin} min')),
           ],

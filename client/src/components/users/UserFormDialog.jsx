@@ -6,9 +6,17 @@ import { Button } from '../Button.jsx';
 import { Input } from '../Input.jsx';
 import { Select } from '../Select.jsx';
 import { Avatar } from '../Avatar.jsx';
+import { PasswordRequirements } from '../PasswordRequirements.jsx';
 import { nowIso } from '../../utils/time.js';
+import { passwordFormReady, passwordPolicyError } from '../../utils/password.js';
 
 export const roles = ['System admin', 'Barangay official', 'Responder', 'Registered resident'];
+
+const DEPARTMENT_OPTIONAL_ROLES = new Set(['System admin', 'Registered resident']);
+
+function departmentRequiredForRole(roleLabel) {
+  return !DEPARTMENT_OPTIONAL_ROLES.has(roleLabel);
+}
 
 export function UserFormDialog({ isOpen, onClose, user, existing, onSave }) {
   return (
@@ -29,14 +37,31 @@ function UserFormFields({ user, existing, onSave, onClose }) {
   const [department, setDepartment] = useState(user?.department ?? '');
   const [status, setStatus] = useState(user?.status ?? 'pending');
   const [avatar, setAvatar] = useState(user?.avatar);
+  const [password, setPassword] = useState('');
   const [errors, setErrors] = useState({});
+
+  const departmentRequired = departmentRequiredForRole(role);
+
+  const passwordFieldActive = Boolean(password.trim());
+  const passwordValid = !passwordFieldActive ? !user : passwordFormReady(password.trim());
+  const canSubmitUser =
+    name.trim() &&
+    /^\S+@\S+\.\S+$/.test(email) &&
+    (!departmentRequired || department.trim()) &&
+    (user ? !passwordFieldActive || passwordValid : passwordValid);
 
   const submit = () => {
     const e = {};
     if (!name.trim()) e.name = 'Full name is required.';
     if (!/^\S+@\S+\.\S+$/.test(email)) e.email = 'Enter a valid email address.';
     else if (existing.some((u) => u.email.toLowerCase() === email.toLowerCase() && u.id !== user?.id)) e.email = 'This email is already in use.';
-    if (!department.trim()) e.department = 'Department is required.';
+    if (departmentRequired && !department.trim()) e.department = 'Department is required for this role.';
+    if (!user && !passwordFormReady(password.trim())) {
+      e.password = passwordPolicyError(password) ?? 'Password must meet all requirements.';
+    }
+    if (user && passwordFieldActive && !passwordFormReady(password.trim())) {
+      e.password = passwordPolicyError(password) ?? 'Password must meet all requirements.';
+    }
     setErrors(e);
     if (Object.keys(e).length) return;
     onSave({
@@ -49,6 +74,7 @@ function UserFormFields({ user, existing, onSave, onClose }) {
       status,
       avatar,
       lastActivity: user?.lastActivity ?? nowIso(),
+      password: user ? password.trim() || undefined : password.trim(),
     });
     onClose();
   };
@@ -83,7 +109,13 @@ function UserFormFields({ user, existing, onSave, onClose }) {
             <Input label="Full name" value={name} onChange={(e) => setName(e.target.value)} error={errors.name} />
             <Input label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} error={errors.email} />
             <Input label="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
-            <Input label="Department" value={department} onChange={(e) => setDepartment(e.target.value)} error={errors.department} />
+            <Input
+              label="Department"
+              value={department}
+              onChange={(e) => setDepartment(e.target.value)}
+              error={errors.department}
+              helperText={departmentRequired ? undefined : 'Optional for system admin and registered resident accounts.'}
+            />
             <Select label="Role" value={role} onChange={(v) => setRole(v)} options={roles.map((r) => ({ value: r, label: r }))} />
             <Select
               label="Account status"
@@ -95,13 +127,39 @@ function UserFormFields({ user, existing, onSave, onClose }) {
                 { value: 'suspended', label: 'Suspended' },
               ]}
             />
+            {!user && (
+              <div className="sm:col-span-2">
+                <Input
+                  label="Temporary password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  error={errors.password}
+                  autoComplete="new-password"
+                />
+                <PasswordRequirements password={password} className="mt-2" />
+              </div>
+            )}
+            {user && (
+              <div className="sm:col-span-2">
+                <Input
+                  label="New password (optional)"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  error={errors.password}
+                  autoComplete="new-password"
+                />
+                <PasswordRequirements password={password} className="mt-2" />
+              </div>
+            )}
           </div>
         </div>
       </DialogContent>
       <DialogFooter>
         <div className="flex w-full justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button onClick={submit}>{user ? 'Save changes' : 'Create user'}</Button>
+          <Button onClick={submit} disabled={!canSubmitUser}>{user ? 'Save changes' : 'Create user'}</Button>
         </div>
       </DialogFooter>
     </>

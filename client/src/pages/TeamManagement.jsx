@@ -1,42 +1,123 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { PlusIcon, PencilIcon, NavigationIcon, EyeIcon, SearchIcon } from 'lucide-react';
+import { PlusIcon, PencilIcon, NavigationIcon, EyeIcon, TrashIcon, RotateCcwIcon } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader.jsx';
 import { Button } from '../components/Button.jsx';
-import { Input } from '../components/Input.jsx';
 import { AvatarGroup } from '../components/Avatar.jsx';
 import { StatusPill } from '../components/StatusPill.jsx';
 import { TeamFormDialog } from '../components/teams/TeamFormDialog.jsx';
 import { TeamDetailsDrawer } from '../components/responders/TeamDetailsDrawer.jsx';
+import { ConfirmDialog } from '../components/ConfirmDialog.jsx';
+import { TablePagination } from '../components/TablePagination.jsx';
 import { useAppData } from '../contexts/AppDataContext.jsx';
 import { useToast } from '../components/ToastProvider.jsx';
 import { teamStatusMeta } from '../utils/status.js';
+import { TABLE_PAGE_SIZE } from '../constants/pagination.js';
+import { slicePage } from '../utils/clientPagination.js';
+import { fetchTeamsPage } from '../services/teamService.js';
+import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.js';
+import { DeferredSearchField } from '../components/DeferredSearchField.jsx';
+import { ListArchiveTabs } from '../components/ListArchiveTabs.jsx';
+import { useAuth } from '../contexts/AuthContext.jsx';
+import { isSystemAdmin } from '../utils/rbac.js';
+
+const TEAM_LIST_QUERY = {
+  page: { key: 'page', default: 1, parse: parsePageParam },
+  query: { key: 'q', default: '' },
+  view: { key: 'view', default: 'active' },
+};
 
 export function TeamManagement() {
   const navigate = useNavigate();
   const { addToast } = useToast();
-  const { teams, incidents, saveTeam, setTeamStatus } = useAppData();
-  const [query, setQuery] = useState('');
+  const { teams: contextTeams, incidents, saveTeam, setTeamStatus, deleteTeam, restoreTeam, useMockData } = useAppData();
+  const { user: authUser } = useAuth();
+  const showArchiveTabs = isSystemAdmin(authUser?.role);
+  const [listParams, setListParams] = useListQueryParams(TEAM_LIST_QUERY);
+  const { page, query, view } = listParams;
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [viewingId, setViewingId] = useState(null);
-  const viewing = teams.find((t) => t.id === viewingId) ?? null;
+  const [liveTeams, setLiveTeams] = useState([]);
+  const [liveMeta, setLiveMeta] = useState({ page: 1, limit: TABLE_PAGE_SIZE, total: 0, totalPages: 1 });
+  const [liveLoading, setLiveLoading] = useState(false);
+  const [liveError, setLiveError] = useState(null);
+  const [reloadToken, setReloadToken] = useState(0);
+  const [deleteTeamId, setDeleteTeamId] = useState(null);
 
-  const list = teams.filter((t) => `${t.name} ${t.department} ${t.leader} ${t.callsign}`.toLowerCase().includes(query.toLowerCase()));
+  const teams = useMockData ? contextTeams : contextTeams;
   const counts = Object.keys(teamStatusMeta).map((s) => ({ s, n: teams.filter((t) => t.status === s).length }));
+  const viewing = teams.find((t) => t.id === viewingId) ?? liveTeams.find((t) => t.id === viewingId) ?? null;
+
+  useEffect(() => {
+    if (useMockData) return;
+    let cancelled = false;
+    setLiveLoading(true);
+    setLiveError(null);
+    fetchTeamsPage({
+      page,
+      limit: TABLE_PAGE_SIZE,
+      search: query.trim() || undefined,
+      view: showArchiveTabs ? view : 'active',
+    })
+      .then((result) => {
+        if (cancelled) return;
+        setLiveTeams(result.teams);
+        setLiveMeta(result.meta);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setLiveError(err.message || 'Failed to load teams');
+      })
+      .finally(() => {
+        if (!cancelled) setLiveLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [useMockData, page, query, view, reloadToken, showArchiveTabs]);
+
+  const isTeamArchived = (t) => t.archived || t.recordStatus === 'archived';
+
+  const mockFiltered = useMemo(
+    () =>
+      contextTeams
+        .filter((t) => (view === 'archived' ? isTeamArchived(t) : !isTeamArchived(t)))
+        .filter((t) => `${t.name} ${t.department} ${t.leader} ${t.callsign}`.toLowerCase().includes(query.toLowerCase())),
+    [contextTeams, query, view],
+  );
+  const mockPage = useMemo(() => slicePage(mockFiltered, page, TABLE_PAGE_SIZE), [mockFiltered, page]);
+
+  const list = useMockData ? mockPage.rows : liveTeams;
+  const listMeta = useMockData ? mockPage.meta : liveMeta;
+  const listLoading = useMockData ? false : liveLoading;
+
+  const bumpReload = () => setReloadToken((t) => t + 1);
 
   const openEdit = (t) => {
     setEditing(t);
     setFormOpen(true);
   };
 
+  const isArchivedView = view === 'archived';
+
   return (
     <div>
       <PageHeader
         title="Team Management"
         description="Maintain fire response teams, their members, leaders, and availability."
-        actions={<Button leftIcon={<PlusIcon className="h-4 w-4" />} onClick={() => openEdit(null)}>Create team</Button>}
+        actions={
+          !isArchivedView ? (
+            <Button leftIcon={<PlusIcon className="h-4 w-4" />} onClick={() => openEdit(null)}>
+              Create team
+            </Button>
+          ) : null
+        }
       />
+
+      {showArchiveTabs && (
+        <ListArchiveTabs value={view} onChange={(v) => setListParams({ view: v, page: 1 })} />
+      )}
 
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
         {counts.map(({ s, n }) => (
@@ -47,9 +128,23 @@ export function TeamManagement() {
         ))}
       </div>
 
-      <div className="mb-3 max-w-sm">
-        <Input placeholder="Search teams, leaders, departments" value={query} onChange={(e) => setQuery(e.target.value)} startAdornment={<SearchIcon className="h-4 w-4" />} aria-label="Search teams" />
+      <div className="mb-3 max-w-md">
+        <DeferredSearchField
+          value={query}
+          placeholder="Search teams, leaders, departments"
+          aria-label="Search teams"
+          onSearch={(q) => setListParams({ query: q, page: 1 })}
+        />
       </div>
+
+      {liveError && !useMockData && (
+        <p className="mb-3 text-sm text-alert-critical-text">
+          {liveError}{' '}
+          <button type="button" className="font-semibold underline" onClick={bumpReload}>
+            Retry
+          </button>
+        </p>
+      )}
 
       <div className="panel overflow-x-auto">
         <table className="w-full min-w-[900px]">
@@ -98,6 +193,18 @@ export function TeamManagement() {
                       <Button size="small" variant="tertiary" iconOnly={<EyeIcon className="h-4 w-4" />} aria-label={`View ${t.name}`} onClick={() => setViewingId(t.id)} />
                       <Button size="small" variant="tertiary" iconOnly={<PencilIcon className="h-4 w-4" />} aria-label={`Edit ${t.name}`} onClick={() => openEdit(t)} />
                       <Button size="small" variant="tertiary" iconOnly={<NavigationIcon className="h-4 w-4" />} aria-label={`Track ${t.name}`} onClick={() => navigate(`/responders?team=${t.id}`)} />
+                      {isArchivedView && showArchiveTabs ? (
+                        <Button
+                          size="small"
+                          variant="tertiary"
+                          iconOnly={<RotateCcwIcon className="h-4 w-4" />}
+                          aria-label={`Restore ${t.name}`}
+                          onClick={async () => {
+                            await restoreTeam(t.id);
+                            bumpReload();
+                          }}
+                        />
+                      ) : null}
                     </div>
                   </td>
                 </tr>
@@ -105,6 +212,18 @@ export function TeamManagement() {
             })}
           </tbody>
         </table>
+        {!list.length && !listLoading && <p className="py-12 text-center text-sm text-neutral-text-muted">No teams match this search.</p>}
+        {listLoading && <p className="py-12 text-center text-sm text-neutral-text-muted">Loading teams…</p>}
+        <TablePagination
+          page={listMeta.page}
+          totalPages={listMeta.totalPages}
+          total={listMeta.total}
+          limit={listMeta.limit ?? TABLE_PAGE_SIZE}
+          rowLabel="teams"
+          loading={listLoading}
+          onPrevious={() => setListParams({ page: Math.max(1, page - 1) })}
+          onNext={() => setListParams({ page: page + 1 })}
+        />
       </div>
 
       <TeamFormDialog
@@ -112,9 +231,10 @@ export function TeamManagement() {
         onClose={() => setFormOpen(false)}
         team={editing}
         existingTeams={teams}
-        onSave={(t) => {
-          saveTeam(t);
+        onSave={async (t) => {
+          await saveTeam(t);
           addToast({ type: 'success', message: editing ? `${t.name} updated` : `${t.name} created` });
+          bumpReload();
         }}
       />
 
@@ -146,9 +266,30 @@ export function TeamManagement() {
                 <Button variant="secondary" className="flex-1" leftIcon={<PencilIcon className="h-4 w-4" />} onClick={() => { const t = viewing; setViewingId(null); openEdit(t); }}>Edit team</Button>
                 <Button className="flex-1" leftIcon={<NavigationIcon className="h-4 w-4" />} onClick={() => navigate(`/responders?team=${viewing.id}`)}>Track responders</Button>
               </div>
+              {!viewing.assignedIncidentId && !isArchivedView && (
+                <Button variant="secondary" className="w-full text-alert-critical-text" leftIcon={<TrashIcon className="h-4 w-4" />} onClick={() => setDeleteTeamId(viewing.id)}>
+                  Archive team
+                </Button>
+              )}
             </div>
           )
         }
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(deleteTeamId)}
+        onClose={() => setDeleteTeamId(null)}
+        onConfirm={async () => {
+          if (!deleteTeamId) return;
+          await deleteTeam(deleteTeamId);
+          setDeleteTeamId(null);
+          setViewingId(null);
+          bumpReload();
+        }}
+        title="Archive team?"
+        description="The team will be archived and hidden from active rosters. Teams with active assignments cannot be archived."
+        confirmLabel="Archive team"
+        destructive
       />
     </div>
   );

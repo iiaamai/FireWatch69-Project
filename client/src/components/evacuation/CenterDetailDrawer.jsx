@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { UploadIcon, TrashIcon, PencilIcon, MapIcon, PhoneIcon, ImageOffIcon, MapPinIcon } from 'lucide-react';
+import { UploadIcon, TrashIcon, PencilIcon, MapIcon, PhoneIcon, ImageOffIcon, MapPinIcon, RotateCcwIcon } from 'lucide-react';
 import { Drawer } from '../Drawer.jsx';
 import { Button } from '../Button.jsx';
 import { ConfirmDialog } from '../ConfirmDialog.jsx';
@@ -8,9 +8,10 @@ import { centerStatusMeta } from '../../utils/status.js';
 import { formatDateTime } from '../../utils/time.js';
 import { formatMeters } from '../../utils/geo.js';
 
-export function CenterDetailDrawer({ center, nearestFireUnits, onClose, onEdit, onViewOnMap, onStatus, onSave }) {
+export function CenterDetailDrawer({ center, nearestFireUnits, onClose, onEdit, onViewOnMap, onStatus, onSave, onDelete, onRestore, readOnly = false }) {
   const fileRef = useRef(null);
   const [deleteIndex, setDeleteIndex] = useState(null);
+  const [deleteCenterOpen, setDeleteCenterOpen] = useState(false);
   const [active, setActive] = useState(0);
 
   const upload = (files) => {
@@ -97,10 +98,48 @@ export function CenterDetailDrawer({ center, nearestFireUnits, onClose, onEdit, 
               )}
             </div>
           </div>
-          <div className="flex gap-2 border-t border-neutral-border p-4">
-            <Button variant="secondary" className="flex-1" leftIcon={<MapIcon className="h-4 w-4" />} onClick={onViewOnMap}>View on map</Button>
-            <Button className="flex-1" leftIcon={<PencilIcon className="h-4 w-4" />} onClick={onEdit}>Edit center</Button>
+          <div className="flex flex-col gap-2 border-t border-neutral-border p-4">
+            <div className="flex gap-2">
+              <Button variant="secondary" className="flex-1" leftIcon={<MapIcon className="h-4 w-4" />} onClick={onViewOnMap}>View on map</Button>
+              {!readOnly && (
+                <Button className="flex-1" leftIcon={<PencilIcon className="h-4 w-4" />} onClick={onEdit}>Edit center</Button>
+              )}
+            </div>
+            {onRestore && (
+              <Button
+                variant="secondary"
+                className="w-full"
+                leftIcon={<RotateCcwIcon className="h-4 w-4" />}
+                onClick={async () => {
+                  if (!center) return;
+                  await onRestore(center.id);
+                  onClose();
+                }}
+              >
+                Restore center
+              </Button>
+            )}
+            {onDelete && !readOnly && (
+              <Button variant="secondary" className="w-full text-alert-critical-text" leftIcon={<TrashIcon className="h-4 w-4" />} onClick={() => setDeleteCenterOpen(true)}>
+                Archive center
+              </Button>
+            )}
           </div>
+
+          <ConfirmDialog
+            isOpen={deleteCenterOpen}
+            onClose={() => setDeleteCenterOpen(false)}
+            onConfirm={async () => {
+              if (!center) return;
+              await onDelete(center.id);
+              setDeleteCenterOpen(false);
+              onClose();
+            }}
+            title="Archive evacuation center?"
+            description={`Archive ${center?.name}. It will be hidden from active lists until restored.`}
+            confirmLabel="Archive center"
+            destructive
+          />
 
           <ConfirmDialog
             isOpen={deleteIndex !== null}

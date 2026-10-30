@@ -1,0 +1,53 @@
+FIREWATCH 69 — IMPLEMENTATION BACKLOG (Layer C+)
+================================================
+Source: Layer C clarify session (MVP E2E, REST-only, server-side pagination on lists).
+
+CONSTRAINTS (all slices)
+------------------------
+- REST only this initiative: no Socket.IO, FCM, Mapbox, binary media upload.
+- List endpoints: server-side pagination (page + limit, capped; meta with total/totalPages).
+- Authorization enforced on server; UI visibility is not security.
+- Keep mock/fixture paths where useful (client VITE_USE_MOCK; Flutter mock services).
+- Out of scope this pass: blotter, hydrant admin, guest abuse/rate limits, Layer D services.
+
+DEFINITION OF DONE (MVP E2E)
+----------------------------
+Live API path: resident report → officials review/assign/dispatch → responder status updates,
+with append-only incident events as audit trail. Officials web modules below on same API.
+
+BUILD ORDER
+-----------
+
+Phase 0 — Prerequisites (per slice)
+  - Layer A on server/ (models, validators, routes, tests, seed aligned with FW69-2026-* where useful)
+  - Layer C on client/ (HTTP service + wire screens; VITE_USE_MOCK=false for that slice)
+  - Then mobile Layer C after web incident core (see Phase 4–5)
+
+Phase 1 — Sprint 1 (START HERE)
+  1.1 Server: Incident + IncidentEvent (+ assignments as needed for dispatch) — DONE (REST + pagination + seed:incidents)
+      - Paginated GET /incidents (filters)
+      - GET detail, staff transitions, append events
+  1.2 Client: Manage Incidents (queue, detail, staff actions) on live API — DONE (VITE_USE_MOCK=false; status updates + paginated list)
+  1.3 Auth: officials login with VITE_USE_MOCK=false (existing /auth) — DONE (live API default; demo login removed)
+
+Phase 2 — Officials web + server (lifecycle-first, same initiative)
+  2.1 Teams + assignments (dispatch support) — DONE (teams CRUD, assign API, client /teams /incidents /responders / dashboard teams)
+  2.2 Users / roles (extend existing /users admin CRUD, paginated lists) — DONE
+  2.3 Evacuation centers — DONE (POST/PATCH/DELETE + client create/edit/delete + status)
+  2.4 Activity logs + persisted in-app notifications (paginated lists) — DONE (POST from client after official actions)
+  2.5 Incident history (search/filter, paginated) — DONE (staff-encoded POST /incidents + paginated closed list)
+  2.6 Analytics + heatmap (read-only aggregates from DB; paginated/h bounded queries as needed) — DONE (GET /analytics/summary)
+
+Phase 3 — Mobile Layer C (after web incident core stable)
+  3.1 resident_mobile: report + own history (paginated lists)
+  3.2 responder_mobile: assignments, detail, status updates, reinforcement fields on API
+      (no real GPS/map; placeholders remain)
+
+Phase 4 — Follow-ups (separate backlog items)
+  - Blotter, hydrant admin, guest limits, Socket.IO, FCM, Mapbox, media storage (Layer D / later phases)
+
+NOTES
+-----
+- Module order: incidents → teams → users → evacuation → logs/notifications → history → analytics.
+- Mobile order: resident after web core, then responder.
+- Align models with docs/model/*.txt, lifecycle with docs/lifecycle.txt, permissions with docs/permissions_matrix.txt.

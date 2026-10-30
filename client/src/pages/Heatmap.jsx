@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { MapPinIcon, ImageIcon } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader.jsx';
 import { IncidentMap } from '../components/map/IncidentMap.jsx';
@@ -8,21 +8,53 @@ import { Select } from '../components/Select.jsx';
 import { useAppData } from '../contexts/AppDataContext.jsx';
 import { countBy, filterByRange, rangeBounds, rangeLabels, toRecords } from '../utils/analytics.js';
 import { isActiveIncident, severityMeta } from '../utils/status.js';
+import { TablePagination } from '../components/TablePagination.jsx';
+import { TABLE_PAGE_SIZE } from '../constants/pagination.js';
+import { slicePage } from '../utils/clientPagination.js';
+import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.js';
+import { fetchAnalyticsSummary } from '../services/analyticsService.js';
+import { format } from 'date-fns';
 
 const severityWeight = { critical: 1.6, high: 1.25, moderate: 1, low: 0.7 };
 
 export function Heatmap() {
-  const { history, incidents, teams } = useAppData();
+  const { history, incidents, teams, useMockData } = useAppData();
   const [range, setRange] = useState('quarter');
   const [severities, setSeverities] = useState(['critical', 'high', 'moderate', 'low']);
   const [mediaWeighting, setMediaWeighting] = useState(false);
   const [showActive, setShowActive] = useState(true);
   const [focus, setFocus] = useState(null);
+  const [params, setParams] = useListQueryParams({
+    page: { key: 'hotspotPage', default: 1, parse: parsePageParam },
+  });
+  const [liveRecords, setLiveRecords] = useState(null);
+  const mapColRef = useRef(null);
+  const filtersRef = useRef(null);
+  const [hotspotsPanelMaxHeight, setHotspotsPanelMaxHeight] = useState(null);
 
-  const records = useMemo(
-    () => filterByRange(toRecords(history, incidents, teams), rangeBounds(range)).filter((r) => severities.includes(r.severity)),
-    [history, incidents, teams, range, severities],
-  );
+  const bounds = rangeBounds(range);
+  const fromParam = format(bounds[0], 'yyyy-MM-dd');
+  const toParam = format(new Date(bounds[1].getTime() - 86400000), 'yyyy-MM-dd');
+
+  useEffect(() => {
+    if (useMockData) return;
+    let cancelled = false;
+    fetchAnalyticsSummary({ from: fromParam, to: toParam })
+      .then((result) => {
+        if (!cancelled) setLiveRecords(result.records);
+      })
+      .catch(() => {
+        if (!cancelled) setLiveRecords([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [useMockData, fromParam, toParam, range]);
+
+  const records = useMemo(() => {
+    const base = !useMockData && liveRecords ? liveRecords : filterByRange(toRecords(history, incidents, teams), bounds);
+    return base.filter((r) => severities.includes(r.severity));
+  }, [useMockData, liveRecords, history, incidents, teams, bounds, severities, range]);
 
   const heatPoints = records.map((r) => ({
     position: r.position,
@@ -30,26 +62,61 @@ export function Heatmap() {
     weight: mediaWeighting ? 0.4 + r.verifiedMedia * 0.35 : severityWeight[r.severity],
   }));
 
-  const hotspots = countBy(records, (r) => r.location).slice(0, 6);
-  const maxCount = hotspots[0]?.value ?? 1;
+  const hotspotsAll = countBy(records, (r) => r.location);
+  const hotspotsPage = useMemo(() => slicePage(hotspotsAll, params.page, TABLE_PAGE_SIZE), [hotspotsAll, params.page]);
+  const hotspots = hotspotsPage.rows;
+  const maxCount = hotspotsAll[0]?.value ?? 1;
   const active = incidents.filter((i) => isActiveIncident(i.status) && severities.includes(i.severity));
   const mediaTotal = records.reduce((s, r) => s + r.verifiedMedia, 0);
 
   const toggleSeverity = (s) => setSeverities((prev) => (prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]));
 
+  useEffect(() => {
+    const mapEl = mapColRef.current;
+    const filtersEl = filtersRef.current;
+    if (!mapEl || !filtersEl) return undefined;
+
+    const xlQuery = window.matchMedia('(min-width: 1280px)');
+
+    const syncHeight = () => {
+      if (!xlQuery.matches) {
+        setHotspotsPanelMaxHeight(null);
+        return;
+      }
+      const gap = 16;
+      const next = mapEl.offsetHeight - filtersEl.offsetHeight - gap;
+      setHotspotsPanelMaxHeight(Math.max(160, next));
+    };
+
+    syncHeight();
+    const ro = new ResizeObserver(syncHeight);
+    ro.observe(mapEl);
+    ro.observe(filtersEl);
+    xlQuery.addEventListener('change', syncHeight);
+    window.addEventListener('resize', syncHeight);
+
+    return () => {
+      ro.disconnect();
+      xlQuery.removeEventListener('change', syncHeight);
+      window.removeEventListener('resize', syncHeight);
+    };
+  }, [range, severities.length, mediaWeighting, showActive, mediaTotal, records.length, params.page]);
+
   return (
     <div>
       <PageHeader title="Fire Incident Heatmap" description="Fire incident density, recurring hotspots, and severity concentration across Barangay 69." />
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_320px]">
-        <IncidentMap
-          className="h-[520px] xl:h-[calc(100vh-12rem)]"
-          heatPoints={heatPoints}
-          incidents={showActive ? active : []}
-          focus={focus}
-          ariaLabel="Fire incident density heatmap of Barangay 69"
-        />
-        <aside className="space-y-4">
-          <section className="panel space-y-4 p-4" aria-label="Heatmap filters">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_320px] xl:items-start">
+        <div ref={mapColRef} className="min-h-0">
+          <IncidentMap
+            className="h-[520px] xl:h-[calc(100vh-12rem)]"
+            heatPoints={heatPoints}
+            incidents={showActive ? active : []}
+            focus={focus}
+            ariaLabel="Fire incident density heatmap of Barangay 69"
+          />
+        </div>
+        <aside className="space-y-4 xl:min-h-0">
+          <section ref={filtersRef} className="panel shrink-0 space-y-4 p-4" aria-label="Heatmap filters">
             <Select
               label="Date range"
               value={range}
@@ -82,13 +149,17 @@ export function Heatmap() {
             </div>
           </section>
 
-          <section className="panel p-4" aria-labelledby="hotspots-title">
-            <div className="mb-3 flex items-baseline justify-between">
+          <section
+            className="panel flex min-h-0 flex-col p-4"
+            style={hotspotsPanelMaxHeight != null ? { height: hotspotsPanelMaxHeight, maxHeight: hotspotsPanelMaxHeight } : undefined}
+            aria-labelledby="hotspots-title"
+          >
+            <div className="mb-3 flex shrink-0 items-baseline justify-between">
               <h2 id="hotspots-title" className="text-sm font-bold text-neutral-text">High-frequency locations</h2>
               <span className="font-mono text-[11px] text-neutral-text-muted">{records.length} incidents</span>
             </div>
             {hotspots.length ? (
-              <ol className="space-y-2.5">
+              <ol className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain">
                 {hotspots.map((h, i) => {
                   const first = records.find((r) => r.location === h.name);
                   return (
@@ -107,8 +178,18 @@ export function Heatmap() {
                 })}
               </ol>
             ) : (
-              <p className="text-sm text-neutral-text-muted">No fire incidents for these filters.</p>
+              <p className="min-h-0 flex-1 text-sm text-neutral-text-muted">No fire incidents for these filters.</p>
             )}
+            <TablePagination
+              className="mt-3 shrink-0 rounded-md border border-neutral-border"
+              page={hotspotsPage.meta.page}
+              totalPages={hotspotsPage.meta.totalPages}
+              total={hotspotsPage.meta.total}
+              limit={TABLE_PAGE_SIZE}
+              rowLabel="locations"
+              onPrevious={() => setParams({ page: Math.max(1, params.page - 1) })}
+              onNext={() => setParams({ page: params.page + 1 })}
+            />
           </section>
         </aside>
       </div>

@@ -40,7 +40,7 @@ export function Avatar({ name = '', alt, src, size = 'md', status }) {
       )}
       {status === 'online' && (
         <span
-          className="absolute bottom-0 right-0 h-2 w-2 rounded-full border border-white bg-neutral-active"
+          className="absolute bottom-0 right-0 h-2 w-2 rounded-full border border-white bg-team-available-text"
           aria-hidden="true"
         />
       )}

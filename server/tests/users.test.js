@@ -116,6 +116,34 @@ test('create user validation rejects a short password', async () => {
   assert.equal(res.status, 400);
 });
 
+test('create user validation rejects password missing special character', async () => {
+  const token = await loginAs({
+    email: 'admin@example.com',
+    role: ROLES.SYSTEM_ADMIN,
+  });
+  const res = await request(app)
+    .post('/api/users')
+    .set('Authorization', `Bearer ${token}`)
+    .send({
+      fullName: 'Weak Pw',
+      email: 'weak@example.com',
+      password: 'Password1',
+      role: ROLES.RESPONDER,
+    });
+  assert.equal(res.status, 400);
+});
+
+test('a barangay official cannot list users', async () => {
+  const token = await loginAs({
+    email: 'official@example.com',
+    role: ROLES.BARANGAY_OFFICIAL,
+  });
+  const res = await request(app)
+    .get('/api/users')
+    .set('Authorization', `Bearer ${token}`);
+  assert.equal(res.status, 403);
+});
+
 test('an admin can list users', async () => {
   const token = await loginAs({
     email: 'admin@example.com',
@@ -127,4 +155,47 @@ test('an admin can list users', async () => {
   assert.equal(res.status, 200);
   assert.ok(Array.isArray(res.body.data.users));
   assert.equal(res.body.data.users.length, 1);
+  assert.equal(res.body.meta.total, 1);
+});
+
+test('DELETE archives a user and restore brings them back', async () => {
+  const token = await loginAs({
+    email: 'admin@example.com',
+    role: ROLES.SYSTEM_ADMIN,
+  });
+  const create = await request(app)
+    .post('/api/users')
+    .set('Authorization', `Bearer ${token}`)
+    .send({
+      fullName: 'Archive Me',
+      email: 'archive@example.com',
+      password: 'Password123!',
+      role: ROLES.RESPONDER,
+    });
+  assert.equal(create.status, 201);
+  const userId = create.body.data.user.id;
+
+  const del = await request(app)
+    .delete(`/api/users/${userId}`)
+    .set('Authorization', `Bearer ${token}`);
+  assert.equal(del.status, 200);
+  assert.equal(del.body.data.archived, true);
+
+  const activeList = await request(app)
+    .get('/api/users')
+    .set('Authorization', `Bearer ${token}`);
+  assert.equal(activeList.body.meta.total, 1);
+
+  const archivedList = await request(app)
+    .get('/api/users?view=archived')
+    .set('Authorization', `Bearer ${token}`);
+  assert.equal(archivedList.status, 200);
+  assert.equal(archivedList.body.meta.total, 1);
+  assert.equal(archivedList.body.data.users[0].accountStatus, 'archived');
+
+  const restore = await request(app)
+    .post(`/api/users/${userId}/restore`)
+    .set('Authorization', `Bearer ${token}`);
+  assert.equal(restore.status, 200);
+  assert.equal(restore.body.data.user.accountStatus, 'active');
 });

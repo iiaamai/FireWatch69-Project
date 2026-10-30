@@ -1,0 +1,23 @@
+import { SEED_ID } from './seedIds.js';
+import { SEED_INCIDENT_IDS } from './incidentsSeedData.js';
+import { EVACUATION_CENTER_IDS } from './evacuationCentersSeedData.js';
+
+export const activityLogsSeedData = [
+  { _id: '671f00060000000000000120', actor: SEED_ID.userLeonora, action: 'Dispatched team', entityType: 'Incident', entityId: SEED_INCIDENT_IDS.inc142, summary: 'Dispatched Engine 7 as backup to FW69-2026-0142.', occurredAt: new Date('2026-09-29T14:27:00.000Z') },
+  { _id: '671f00060000000000000119', actor: null, action: 'Dispatch failed', entityType: 'Incident', entityId: SEED_INCIDENT_IDS.inc144, summary: 'Engine 6 unavailable — dispatch to FW69-2026-0144 failed.', occurredAt: new Date('2026-09-29T14:24:00.000Z') },
+  { _id: '671f00060000000000000118', actor: SEED_ID.userLeonora, action: 'Verified incident', entityType: 'Incident', entityId: SEED_INCIDENT_IDS.inc144, summary: 'Verified report from Brgy. Tanod A. Reyes.', occurredAt: new Date('2026-09-29T14:23:00.000Z') },
+  { _id: '671f00060000000000000117', actor: SEED_ID.userLeonora, action: 'Changed severity', entityType: 'Incident', entityId: SEED_INCIDENT_IDS.inc142, summary: 'Severity changed from High to Critical.', occurredAt: new Date('2026-09-29T14:22:00.000Z') },
+  { _id: '671f00060000000000000116', actor: SEED_ID.userTeresa, action: 'Updated occupancy', entityType: 'EvacuationCenter', entityId: EVACUATION_CENTER_IDS.ecCoveredCourt, summary: 'Barangay 69 Covered Court occupancy updated to 186.', occurredAt: new Date('2026-09-29T14:20:00.000Z') },
+  { _id: '671f00060000000000000115', actor: SEED_ID.userMarco, action: 'Accepted assignment', entityType: 'Assignment', entityId: SEED_ID.asg142E1, summary: 'Engine 1 accepted dispatch and is en route.', occurredAt: new Date('2026-09-29T14:14:00.000Z') },
+  { _id: '671f00060000000000000114', actor: SEED_ID.userLeonora, action: 'Dispatched team', entityType: 'Incident', entityId: SEED_INCIDENT_IDS.inc142, summary: 'Dispatched Engine 1 to FW69-2026-0142.', occurredAt: new Date('2026-09-29T14:11:00.000Z') },
+  { _id: '671f00060000000000000113', actor: SEED_ID.userTeresa, action: 'Changed status', entityType: 'EvacuationCenter', entityId: EVACUATION_CENTER_IDS.ecParishHall, summary: 'Sto. Niño Parish Hall marked as Full.', occurredAt: new Date('2026-09-29T13:50:00.000Z') },
+  { _id: '671f00060000000000000112', actor: SEED_ID.userEduardo, action: 'Changed status', entityType: 'Incident', entityId: SEED_INCIDENT_IDS.inc141, summary: 'FW69-2026-0141 note: fire contained, overhaul ongoing.', occurredAt: new Date('2026-09-29T13:40:00.000Z') },
+  { _id: '671f00060000000000000111', actor: SEED_ID.userJomar, action: 'Arrived on scene', entityType: 'Assignment', entityId: SEED_ID.asg143R2, summary: 'Rescue 2 arrived at Pritil Public Market.', occurredAt: new Date('2026-09-29T13:51:00.000Z') },
+  { _id: '671f00060000000000000110', actor: SEED_ID.userErnesto, action: 'Created user', entityType: 'User', entityId: SEED_ID.userArnold, summary: 'Created account for Arnold Sy (pending).', occurredAt: new Date('2026-09-29T11:05:00.000Z') },
+  { _id: '671f00060000000000000109', actor: SEED_ID.userLeonora, action: 'Resolved incident', entityType: 'Incident', entityId: SEED_INCIDENT_IDS.inc140, summary: 'FW69-2026-0140 marked as closed after confirmation.', occurredAt: new Date('2026-09-29T09:58:00.000Z') },
+  { _id: '671f00060000000000000108', actor: SEED_ID.userRamona, action: 'Exported report', entityType: 'Report', entityId: 'report-sep-2026', summary: 'Exported September fire incident report (PDF).', occurredAt: new Date('2026-09-28T17:30:00.000Z') },
+  { _id: '671f00060000000000000107', actor: SEED_ID.userErnesto, action: 'Suspended user', entityType: 'User', entityId: SEED_ID.userAlfredo, summary: 'Suspended account of Brgy. Tanod Alfredo Reyes.', occurredAt: new Date('2026-09-28T16:02:00.000Z') },
+  { _id: '671f00060000000000000106', actor: SEED_ID.userLeonora, action: 'Signed in', entityType: 'Auth', entityId: SEED_ID.userLeonora, summary: 'Signed in from Barangay Command Post.', occurredAt: new Date('2026-09-28T07:58:00.000Z') },
+  { _id: '671f00060000000000000105', actor: SEED_ID.userTeresa, action: 'Created team', entityType: 'Team', entityId: SEED_ID.teamTanker5, summary: 'Created team Water Tanker 5.', occurredAt: new Date('2026-09-27T15:20:00.000Z') },
+  { _id: '671f00060000000000000104', actor: SEED_ID.userLeonora, action: 'Created incident', entityType: 'Incident', entityId: SEED_INCIDENT_IDS.inc140, summary: 'Encoded historical incident from paper logbook.', occurredAt: new Date('2026-09-26T10:10:00.000Z') },
+];

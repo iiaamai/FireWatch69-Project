@@ -23,7 +23,7 @@ export const navItems = [
   { path: '/analytics', label: 'Analytics & Reports', icon: BarChart3Icon, group: 'Insights' },
   { path: '/heatmap', label: 'Fire Incident Heatmap', icon: MapIcon, group: 'Insights' },
   { path: '/notifications', label: 'Notifications', icon: BellIcon, group: 'System', badge: 'unread' },
-  { path: '/logs', label: 'Activity Logs', icon: ScrollTextIcon, group: 'System' },
-  { path: '/users', label: 'Manage Users', icon: UserCogIcon, group: 'System' },
+  { path: '/logs', label: 'Activity Logs', icon: ScrollTextIcon, group: 'System', adminOnly: true },
+  { path: '/users', label: 'Manage Users', icon: UserCogIcon, group: 'System', adminOnly: true },
   { path: '/account', label: 'Account', icon: CircleUserIcon, group: 'System' },
 ];

@@ -18,6 +18,7 @@ import {
   XCircleIcon,
   PauseCircleIcon,
 } from 'lucide-react';
+import { INCIDENT_STATUS_TO_UI } from './incidentApiMap.js';
 
 const alertCritical = 'bg-alert-critical-bg text-alert-critical-text border-alert-critical-border';
 const alertHigh = 'bg-alert-high-bg text-alert-high-text border-alert-high-border';
@@ -59,6 +60,15 @@ export const incidentStatusMeta = {
   resolved: { label: 'Resolved', icon: CheckCircle2Icon, className: toneNeutral, dot: 'bg-neutral-active', hex: '#111827' },
 };
 
+/** Muted chip for rejected / false-alarm history rows. */
+export const falseAlarmStatusMeta = {
+  label: 'False alarm',
+  icon: XCircleIcon,
+  className: 'bg-neutral-bg text-neutral-text-muted border-neutral-border',
+  dot: 'bg-neutral-text-muted',
+  hex: '#374151',
+};
+
 export const teamStatusMeta = {
   available: { label: 'Available', icon: CircleCheckIcon, className: teamAvailable, dot: 'bg-team-available-text', hex: '#065f46' },
   dispatched: { label: 'Dispatched', icon: SendIcon, className: teamDispatched, dot: 'bg-team-dispatched-text', hex: '#075985' },
@@ -68,7 +78,7 @@ export const teamStatusMeta = {
 };
 
 export const centerStatusMeta = {
-  available: { label: 'Available', icon: CircleCheckIcon, className: toneNeutral, dot: 'bg-neutral-active', hex: '#111827' },
+  available: { label: 'Available', icon: CircleCheckIcon, className: teamAvailable, dot: 'bg-team-available-text', hex: '#065f46' },
   near_capacity: { label: 'Near Capacity', icon: UsersIcon, className: alertMedium, dot: 'bg-alert-medium-text', hex: '#95400e' },
   full: { label: 'Full', icon: XCircleIcon, className: alertCritical, dot: 'bg-primary', hex: '#991b1b' },
   unavailable: { label: 'Temporarily Unavailable', icon: PauseCircleIcon, className: alertLow, dot: 'bg-neutral-text-muted', hex: '#374151' },
@@ -84,6 +94,7 @@ export const accountStatusMeta = {
   active: { label: 'Active', icon: CircleCheckIcon, className: teamAvailable, dot: 'bg-team-available-text', hex: '#065f46' },
   pending: { label: 'Pending', icon: ClockIcon, className: alertMedium, dot: 'bg-alert-medium-text', hex: '#95400e' },
   suspended: { label: 'Suspended', icon: BanIcon, className: alertLow, dot: 'bg-neutral-text-muted', hex: '#374151' },
+  archived: { label: 'Archived', icon: XCircleIcon, className: alertLow, dot: 'bg-neutral-text-muted', hex: '#374151' },
 };
 
 export function centerStatusFromOccupancy(occupants, capacity) {
@@ -99,3 +110,42 @@ export function isActiveIncident(status) {
 }
 
 export const severityOrder = { critical: 0, high: 1, medium: 2, moderate: 2, low: 3 };
+
+export function incidentStatusMetaForUiStage(uiStage) {
+  if (uiStage === 'false_alarm') return falseAlarmStatusMeta;
+  return incidentStatusMeta[uiStage] ?? incidentStatusMeta.reported;
+}
+
+export function incidentStatusMetaFromApiStatus(apiStatus) {
+  if (apiStatus === 'rejected') return falseAlarmStatusMeta;
+  const uiStage = INCIDENT_STATUS_TO_UI[apiStatus] ?? apiStatus;
+  return incidentStatusMetaForUiStage(uiStage);
+}
+
+/** History / analytics rows with finalStatus, apiStatus, or status fields. */
+export function incidentStatusMetaForHistoryRow(row) {
+  if (row?.finalStatus === 'false_alarm' || row?.apiStatus === 'rejected') {
+    return falseAlarmStatusMeta;
+  }
+  if (row?.finalStatus && incidentStatusMeta[row.finalStatus]) {
+    return incidentStatusMetaForUiStage(row.finalStatus);
+  }
+  if (row?.apiStatus) {
+    return incidentStatusMetaFromApiStatus(row.apiStatus);
+  }
+  if (row?.status) {
+    return incidentStatusMetaForRecord(row);
+  }
+  return incidentStatusMeta.reported;
+}
+
+export function incidentStatusMetaForRecord(record) {
+  if (record.status === 'false_alarm') return falseAlarmStatusMeta;
+  if (incidentStatusMeta[record.status]) {
+    return incidentStatusMetaForUiStage(record.status);
+  }
+  if (typeof record.status === 'string') {
+    return incidentStatusMetaFromApiStatus(record.status);
+  }
+  return incidentStatusMeta.reported;
+}

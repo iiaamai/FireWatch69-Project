@@ -1,0 +1,44 @@
+import { z } from 'zod';
+import { TEAM_AVAILABILITY_VALUES } from '../constants/teams.js';
+
+const geoPointSchema = z.object({
+  type: z.literal('Point'),
+  coordinates: z.tuple([z.number(), z.number()]),
+});
+
+export const listTeamsQuerySchema = z.object({
+  page: z.string().optional(),
+  limit: z.string().optional(),
+  search: z.string().trim().optional(),
+  availability: z.enum(TEAM_AVAILABILITY_VALUES).optional(),
+});
+
+export const teamIdParamSchema = z.object({
+  id: z.string().trim().min(1),
+});
+
+export const createTeamSchema = z.object({
+  teamName: z.string().trim().min(1),
+  teamCode: z.string().trim().optional(),
+  department: z.string().trim().optional(),
+  leader: z.string().trim().optional().nullable(),
+  members: z.array(z.string().trim()).optional(),
+  availability: z.enum(TEAM_AVAILABILITY_VALUES).optional(),
+  stationLocation: geoPointSchema.optional().nullable(),
+  contactPhone: z.string().trim().optional(),
+  vehicleLabel: z.string().trim().optional(),
+});
+
+export const updateTeamSchema = createTeamSchema.partial();
+
+export const assignTeamSchema = z.object({
+  teamId: z.string().trim().min(1),
+});
+
+export const listAssignmentsQuerySchema = z.object({
+  page: z.string().optional(),
+  limit: z.string().optional(),
+  teamId: z.string().trim().optional(),
+  incidentId: z.string().trim().optional(),
+  status: z.string().trim().optional(),
+});

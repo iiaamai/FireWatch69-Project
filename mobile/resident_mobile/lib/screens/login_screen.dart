@@ -4,7 +4,11 @@ import '../fw_screen.dart';
 
 
 import '../constants.dart';
+import '../password_policy.dart';
 import '../state/resident_app_state.dart';
+import '../widgets/password_requirements_list.dart';
+
+enum _ResetStep { closed, request, setPassword }
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -16,17 +20,23 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _email = TextEditingController(text: 'maricel.dizon@example.invalid');
   final _password = TextEditingController();
+  final _resetNew = TextEditingController();
+  final _resetConfirm = TextEditingController();
   bool _showPassword = false;
   bool _loading = false;
   String? _error;
-  bool _resetOpen = false;
+  _ResetStep _resetStep = _ResetStep.closed;
 
   @override
   void dispose() {
     _email.dispose();
     _password.dispose();
+    _resetNew.dispose();
+    _resetConfirm.dispose();
     super.dispose();
   }
+
+  bool get _resetReady => passwordFormReady(_resetNew.text, confirmPassword: _resetConfirm.text, requireConfirm: true);
 
   bool get _emailLooksValid {
     final v = _email.text.trim();
@@ -60,9 +70,11 @@ class _LoginScreenState extends State<LoginScreen> {
     final app = ResidentScope.of(context);
     return Scaffold(
       backgroundColor: Fw69Colors.neutralActive,
-      body: SafeArea(
-        child: Column(
-          children: [
+      body: Stack(
+        children: [
+          SafeArea(
+            child: Column(
+              children: [
             Padding(
               padding: EdgeInsets.fromLTRB(24.w, 32.h, 24.w, 40.h),
               child: Column(
@@ -132,7 +144,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       children: [
                         Expanded(child: Text('Password', style: TextStyle(fontWeight: FontWeight.w600))),
                         TextButton(
-                          onPressed: () => setState(() => _resetOpen = true),
+                          onPressed: () => setState(() => _resetStep = _ResetStep.request),
                           child: Text('Forgot password?'),
                         ),
                       ],
@@ -198,30 +210,92 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
             ),
-            if (_resetOpen)
-              Material(
-                color: Fw69Colors.neutralSurface,
-                child: Padding(
-                  padding: EdgeInsets.all(24.w),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text('Reset your password', style: TextStyle(fontSize: 18.sp, fontWeight: FontWeight.bold)),
-                      SizedBox(height: 8.h),
-                      Text('We will send a mock reset notice to ${_email.text.isEmpty ? 'your email' : _email.text}. If you see a fire now, you can still report as a guest.'),
-                      SizedBox(height: 16.h),
-                      FilledButton(
-                        style: FilledButton.styleFrom(backgroundColor: Fw69Colors.neutralActive),
-                        onPressed: () => setState(() => _resetOpen = false),
-                        child: Text('Send reset link'),
+              ],
+            ),
+          ),
+          if (_resetStep != _ResetStep.closed)
+            Positioned.fill(
+              child: Material(
+                color: Colors.black54,
+                child: Center(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.all(24.w),
+                    child: Material(
+                      borderRadius: BorderRadius.circular(12.r),
+                      color: Fw69Colors.neutralSurface,
+                      child: Padding(
+                        padding: EdgeInsets.all(24.w),
+                        child: _resetStep == _ResetStep.request ? _buildResetRequest() : _buildResetSetPassword(),
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
+    );
+  }
+
+  Widget _buildResetRequest() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text('Reset your password', style: TextStyle(fontSize: 18.sp, fontWeight: FontWeight.bold)),
+        SizedBox(height: 8.h),
+        Text('We will send a mock reset notice to ${_email.text.isEmpty ? 'your email' : _email.text}. If you see a fire now, you can still report as a guest.'),
+        SizedBox(height: 16.h),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: Fw69Colors.neutralActive),
+          onPressed: () => setState(() => _resetStep = _ResetStep.setPassword),
+          child: Text('Continue (demo)'),
+        ),
+        TextButton(onPressed: () => setState(() => _resetStep = _ResetStep.closed), child: Text('Cancel')),
+      ],
+    );
+  }
+
+  Widget _buildResetSetPassword() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text('Choose a new password', style: TextStyle(fontSize: 18.sp, fontWeight: FontWeight.bold)),
+        SizedBox(height: 12.h),
+        TextField(
+          controller: _resetNew,
+          obscureText: true,
+          decoration: const InputDecoration(labelText: 'New password'),
+          onChanged: (_) => setState(() {}),
+        ),
+        PasswordRequirementsList(password: _resetNew.text, confirmPassword: _resetConfirm.text),
+        SizedBox(height: 8.h),
+        TextField(
+          controller: _resetConfirm,
+          obscureText: true,
+          decoration: const InputDecoration(labelText: 'Confirm new password'),
+          onChanged: (_) => setState(() {}),
+        ),
+        SizedBox(height: 16.h),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: Fw69Colors.neutralActive),
+          onPressed: _resetReady
+              ? () {
+                  setState(() {
+                    _resetStep = _ResetStep.closed;
+                    _resetNew.clear();
+                    _resetConfirm.clear();
+                  });
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Password updated (demo)')),
+                  );
+                }
+              : null,
+          child: Text('Save new password'),
+        ),
+        TextButton(onPressed: () => setState(() => _resetStep = _ResetStep.closed), child: Text('Cancel')),
+      ],
     );
   }
 }

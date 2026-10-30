@@ -11,26 +11,45 @@ import { useAppData } from '../contexts/AppDataContext.jsx';
 import { isActiveIncident, severityMeta, teamStatusMeta } from '../utils/status.js';
 import { nearestStreet, formatMeters, routeLength } from '../utils/geo.js';
 import { formatTime, timeAgo } from '../utils/time.js';
+import { TABLE_PAGE_SIZE } from '../constants/pagination.js';
+import { slicePage } from '../utils/clientPagination.js';
+import { TablePagination } from '../components/TablePagination.jsx';
+import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.js';
 
 const feedTypes = ['dispatched', 'accepted', 'arrived', 'route_changed', 'gps_update', 'status_changed', 'contained', 'resolved'];
 
+const RESPONDER_LIST_QUERY = {
+  page: { key: 'page', default: 1, parse: parsePageParam },
+  filter: { key: 'teamStatus', default: 'all' },
+};
+
 export function TrackResponders() {
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [listParams, setListParams] = useListQueryParams(RESPONDER_LIST_QUERY);
+  const { page: listPage, filter } = listParams;
   const { teams, incidents, centers, notifications, markRead } = useAppData();
-  const [filter, setFilter] = useState('all');
   const [routeFocus, setRouteFocus] = useState(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const screenInit = useScreenInit();
 
   useEffect(() => {
-    if (screenInit.teamId && !params.get('team') && !params.get('incident')) setParams({ team: screenInit.teamId }, { replace: true });
+    if (screenInit.teamId && !searchParams.get('team') && !searchParams.get('incident')) {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set('team', screenInit.teamId);
+          return next;
+        },
+        { replace: true },
+      );
+    }
     // Magic Pattern canvas deep-link; apply once on mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const selectedTeamId = params.get('team');
-  const incidentParam = params.get('incident');
+  const selectedTeamId = searchParams.get('team');
+  const incidentParam = searchParams.get('incident');
   const selected = teams.find((t) => t.id === selectedTeamId) ?? null;
   const assigned = incidents.find((i) => i.id === selected?.assignedIncidentId);
   const incidentFocus = incidents.find((i) => i.id === incidentParam);
@@ -51,7 +70,12 @@ export function TrackResponders() {
 
   const selectTeam = (id) => {
     setRouteFocus(null);
-    setParams(id ? { team: id } : {});
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (id) next.set('team', id);
+      else next.delete('team');
+      return next;
+    });
   };
 
   const viewRoute = () => {
@@ -70,6 +94,9 @@ export function TrackResponders() {
   const statuses = ['all', 'en_route', 'dispatched', 'on_scene', 'available', 'unavailable'];
   const listed = teams.filter((t) => filter === 'all' || t.status === filter);
 
+  const teamListPage = useMemo(() => slicePage(listed, listPage, TABLE_PAGE_SIZE), [listed, listPage]);
+  const pagedListed = teamListPage.rows;
+
   return (
     <div className="grid gap-4 xl:h-[calc(100vh-7rem)] xl:grid-cols-[300px_1fr_320px]">
       <section className="panel flex min-h-0 flex-col" aria-labelledby="teams-title">
@@ -78,7 +105,7 @@ export function TrackResponders() {
           <p className="text-xs text-neutral-text-muted">Select a team to track its live location and route.</p>
           <div className="mt-3 flex flex-wrap gap-1" role="group" aria-label="Filter teams by status">
             {statuses.map((s) => (
-              <button key={s} type="button" aria-pressed={filter === s} onClick={() => setFilter(s)} className={`chip py-1 ${filter === s ? 'border-neutral-active bg-neutral-active text-neutral-on-dark' : 'border-neutral-border bg-neutral-surface text-neutral-text-muted hover:bg-neutral-bg'}`}>
+              <button key={s} type="button" aria-pressed={filter === s} onClick={() => setListParams({ filter: s, page: 1 })} className={`chip py-1 ${filter === s ? 'border-neutral-active bg-neutral-active text-neutral-on-dark' : 'border-neutral-border bg-neutral-surface text-neutral-text-muted hover:bg-neutral-bg'}`}>
                 {s === 'all' ? 'All' : teamStatusMeta[s].label}
                 <span className="font-mono opacity-70">{s === 'all' ? teams.length : teams.filter((t) => t.status === s).length}</span>
               </button>
@@ -86,7 +113,7 @@ export function TrackResponders() {
           </div>
         </div>
         <ul className="min-h-0 flex-1 divide-y divide-neutral-border overflow-y-auto">
-          {listed.map((t) => (
+          {pagedListed.map((t) => (
             <li key={t.id}>
               <button type="button" onClick={() => selectTeam(t.id)} aria-pressed={t.id === selectedTeamId} className={`w-full px-4 py-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-neutral-border ${t.id === selectedTeamId ? 'bg-neutral-bg' : 'hover:bg-neutral-bg'}`}>
                 <div className="flex items-center justify-between gap-2">
@@ -103,6 +130,15 @@ export function TrackResponders() {
             </li>
           ))}
         </ul>
+        <TablePagination
+          page={teamListPage.meta.page}
+          totalPages={teamListPage.meta.totalPages}
+          total={teamListPage.meta.total}
+          limit={TABLE_PAGE_SIZE}
+          rowLabel="teams"
+          onPrevious={() => setListParams({ page: Math.max(1, listPage - 1) })}
+          onNext={() => setListParams({ page: listPage + 1 })}
+        />
       </section>
 
       <section className="relative min-h-[520px]" aria-label="Live responder map">

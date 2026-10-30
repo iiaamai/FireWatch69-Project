@@ -1,0 +1,312 @@
+import mongoose from 'mongoose';
+import { AppError } from '../utils/AppError.js';
+import { Incident } from '../models/Incident.js';
+import { IncidentEvent } from '../models/IncidentEvent.js';
+import { Assignment } from '../models/Assignment.js';
+import {
+  INCIDENT_EVENT_TYPE,
+  INCIDENT_STATUS,
+  INCIDENT_STATUS_VALUES,
+} from '../constants/incidents.js';
+import { ASSIGNMENT_STATUS } from '../constants/teams.js';
+import { parsePagination, paginationMeta } from '../utils/pagination.js';
+import { enrichIncidentsPublicJson, enrichIncidentPublicJson } from './incidentEnrichment.js';
+import { applyRecordStatusListFilter, assertNotArchivedRecord, markRecordArchived, markRecordRestored } from '../utils/recordArchive.js';
+import { RECORD_STATUS } from '../constants/archive.js';
+import { Team } from '../models/Team.js';
+import { getActiveAssignmentForTeam } from './teamService.js';
+import { TEAM_AVAILABILITY } from '../constants/teams.js';
+
+const ACTIVE_ASSIGNMENT_STATUSES = [
+  ASSIGNMENT_STATUS.ASSIGNED,
+  ASSIGNMENT_STATUS.ACCEPTED,
+  ASSIGNMENT_STATUS.EN_ROUTE,
+  ASSIGNMENT_STATUS.ON_SCENE,
+];
+
+function buildListFilter(query) {
+  const filter = {};
+  applyRecordStatusListFilter(filter, query);
+  const statusesRaw = typeof query.statuses === 'string' ? query.statuses : '';
+  if (statusesRaw.trim()) {
+    const parts = statusesRaw
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => INCIDENT_STATUS_VALUES.includes(s));
+    if (parts.length) {
+      filter.status = { $in: parts };
+    }
+  } else if (query.status) {
+    filter.status = query.status;
+  }
+  if (query.severity) {
+    filter.severity = query.severity;
+  }
+  const search = typeof query.search === 'string' ? query.search.trim() : '';
+  if (search) {
+    const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(escaped, 'i');
+    filter.$or = [{ incidentCode: regex }, { addressText: regex }, { description: regex }];
+  }
+  if (query.from) {
+    const fromDate = new Date(query.from);
+    if (!Number.isNaN(fromDate.getTime())) {
+      filter.reportedAt = { ...(filter.reportedAt ?? {}), $gte: fromDate };
+    }
+  }
+  if (query.to) {
+    const toDate = new Date(`${query.to}T23:59:59.999Z`);
+    if (!Number.isNaN(toDate.getTime())) {
+      filter.reportedAt = { ...(filter.reportedAt ?? {}), $lte: toDate };
+    }
+  }
+  return filter;
+}
+
+async function applyTeamFilter(filter, teamId) {
+  if (!teamId) return filter;
+  const assignments = await Assignment.find({ team: teamId }).select('incident');
+  const incidentIds = [...new Set(assignments.map((a) => a.incident.toString()))];
+  if (!incidentIds.length) {
+    return { ...filter, _id: { $in: [] } };
+  }
+  return { ...filter, _id: { $in: incidentIds } };
+}
+
+async function appendEvent({
+  incidentId,
+  eventType,
+  actorId,
+  previousValue = null,
+  newValue = null,
+  note = null,
+  assignment = null,
+  occurredAt = new Date(),
+}) {
+  return IncidentEvent.create({
+    incident: incidentId,
+    eventType,
+    actor: actorId,
+    previousValue,
+    newValue,
+    note,
+    assignment,
+    occurredAt,
+  });
+}
+
+export async function listIncidents(query) {
+  const { page, limit, skip } = parsePagination(query);
+  let filter = buildListFilter(query);
+  filter = await applyTeamFilter(filter, query.teamId);
+  const [total, rows] = await Promise.all([
+    Incident.countDocuments(filter),
+    Incident.find(filter).sort({ reportedAt: -1, createdAt: -1 }).skip(skip).limit(limit),
+  ]);
+  return {
+    incidents: await enrichIncidentsPublicJson(rows),
+    meta: paginationMeta(page, limit, total),
+  };
+}
+
+export async function getIncidentById(id) {
+  const incident = await Incident.findById(id);
+  if (!incident) {
+    throw new AppError('Incident not found', 404);
+  }
+  return enrichIncidentPublicJson(incident);
+}
+
+export async function listIncidentEvents(incidentId, query) {
+  const incident = await Incident.findById(incidentId).select('_id');
+  if (!incident) {
+    throw new AppError('Incident not found', 404);
+  }
+  const { page, limit, skip } = parsePagination(query);
+  const filter = { incident: incidentId };
+  applyRecordStatusListFilter(filter, query);
+  const [total, rows] = await Promise.all([
+    IncidentEvent.countDocuments(filter),
+    IncidentEvent.find(filter).sort({ occurredAt: -1, createdAt: -1 }).skip(skip).limit(limit),
+  ]);
+  return {
+    events: rows.map((row) => row.toPublicJSON()),
+    meta: paginationMeta(page, limit, total),
+  };
+}
+
+export async function createIncident(payload, actorId) {
+  const {
+    assignedTeamId,
+    responseTimeMinutes,
+    resolutionTimeMinutes,
+    resolvedAt: resolvedAtRaw,
+    ...rest
+  } = payload;
+
+  const reportedAt = rest.reportedAt ? new Date(rest.reportedAt) : new Date();
+  let resolvedAt = resolvedAtRaw ? new Date(resolvedAtRaw) : null;
+  if (!resolvedAt && resolutionTimeMinutes != null) {
+    resolvedAt = new Date(reportedAt.getTime() + resolutionTimeMinutes * 60000);
+  }
+
+  const status = rest.status ?? INCIDENT_STATUS.SUBMITTED;
+  const incident = await Incident.create({
+    incidentCode: rest.incidentCode,
+    reportSource: rest.reportSource,
+    reportedBy: rest.reportedBy ?? actorId,
+    incidentType: rest.incidentType,
+    description: rest.description,
+    severity: rest.severity,
+    status,
+    location: rest.location,
+    addressText: rest.addressText,
+    landmark: rest.landmark,
+    peopleAffectedCount: rest.peopleAffectedCount,
+    impact: rest.impact,
+    reporterGuest: rest.reporterGuest,
+    reportedAt,
+    resolvedAt,
+    dispatchFailed: rest.dispatchFailed,
+  });
+
+  await appendEvent({
+    incidentId: incident._id,
+    eventType: INCIDENT_EVENT_TYPE.SUBMITTED,
+    actorId,
+    newValue: { status: incident.status, severity: incident.severity },
+    note: 'Incident record created',
+    occurredAt: reportedAt,
+  });
+
+  if (assignedTeamId && mongoose.Types.ObjectId.isValid(assignedTeamId)) {
+    const assignedAt =
+      responseTimeMinutes != null
+        ? new Date(reportedAt.getTime() + responseTimeMinutes * 60000)
+        : reportedAt;
+    const assignment = await Assignment.create({
+      incident: incident._id,
+      team: assignedTeamId,
+      assignedBy: actorId,
+      status: ASSIGNMENT_STATUS.COMPLETED,
+      assignedAt,
+    });
+    incident.currentAssignment = assignment._id.toString();
+    await incident.save();
+  }
+
+  return enrichIncidentPublicJson(incident);
+}
+
+export async function updateIncidentStatus(incidentId, { status, note, rejectionReason }, actorId) {
+  const incident = await Incident.findById(incidentId);
+  if (!incident) {
+    throw new AppError('Incident not found', 404);
+  }
+  assertNotArchivedRecord(incident, 'Incident');
+
+  if (incident.status === status) {
+    throw new AppError('Incident is already in that status', 400);
+  }
+
+  const previousStatus = incident.status;
+  incident.status = status;
+
+  if (status === INCIDENT_STATUS.REJECTED) {
+    incident.rejectionReason = rejectionReason ?? note ?? incident.rejectionReason;
+  }
+
+  if (status === INCIDENT_STATUS.RESOLVED || status === INCIDENT_STATUS.CLOSED) {
+    incident.resolvedAt = incident.resolvedAt ?? new Date();
+  }
+
+  await incident.save();
+
+  await appendEvent({
+    incidentId: incident._id,
+    eventType: INCIDENT_EVENT_TYPE.STATUS_CHANGED,
+    actorId,
+    previousValue: { status: previousStatus },
+    newValue: { status },
+    note: note ?? null,
+  });
+
+  return enrichIncidentPublicJson(incident);
+}
+
+export async function generateIncidentCode() {
+  const year = new Date().getFullYear();
+  const prefix = `FW69-${year}-`;
+  const latest = await Incident.findOne({ incidentCode: new RegExp(`^${prefix}`) })
+    .sort({ incidentCode: -1 })
+    .select('incidentCode')
+    .lean();
+
+  let seq = 1;
+  if (latest?.incidentCode) {
+    const tail = latest.incidentCode.slice(prefix.length);
+    const parsed = Number.parseInt(tail, 10);
+    if (Number.isFinite(parsed)) {
+      seq = parsed + 1;
+    }
+  }
+
+  return `${prefix}${String(seq).padStart(4, '0')}`;
+}
+
+async function releaseTeamsAfterAssignmentCancel(teamIds) {
+  await Promise.all(
+    teamIds.map(async (teamId) => {
+      const team = await Team.findById(teamId);
+      if (!team) return;
+      const otherActive = await getActiveAssignmentForTeam(team._id);
+      if (!otherActive) {
+        team.availability = TEAM_AVAILABILITY.AVAILABLE;
+        await team.save();
+      }
+    }),
+  );
+}
+
+export async function archiveIncidentById(id, actorId) {
+  const incident = await Incident.findById(id);
+  if (!incident) throw new AppError('Incident not found', 404);
+  if (incident.recordStatus === RECORD_STATUS.ARCHIVED) {
+    throw new AppError('Incident is already archived', 400);
+  }
+
+  const activeAssignments = await Assignment.find({
+    incident: incident._id,
+    status: { $in: ACTIVE_ASSIGNMENT_STATUSES },
+    recordStatus: { $ne: RECORD_STATUS.ARCHIVED },
+  });
+
+  const teamIds = [...new Set(activeAssignments.map((a) => a.team.toString()))];
+
+  await Promise.all(
+    activeAssignments.map(async (assignment) => {
+      assignment.status = ASSIGNMENT_STATUS.CANCELLED;
+      await assignment.save();
+    }),
+  );
+
+  await releaseTeamsAfterAssignmentCancel(teamIds);
+
+  incident.currentAssignment = null;
+  incident.dispatchFailed = false;
+  markRecordArchived(incident, actorId);
+  await incident.save();
+
+  return { id: incident._id.toString(), archived: true };
+}
+
+export async function restoreIncidentById(id) {
+  const incident = await Incident.findById(id);
+  if (!incident) throw new AppError('Incident not found', 404);
+  if (incident.recordStatus !== RECORD_STATUS.ARCHIVED) {
+    throw new AppError('Incident is not archived', 400);
+  }
+  markRecordRestored(incident);
+  await incident.save();
+  return enrichIncidentPublicJson(incident);
+}

@@ -232,9 +232,9 @@ class _StatusTile extends StatelessWidget {
     final active = count > 0;
     final (bg, border, fg) = switch (status) {
       MemberStatus.available => (
-          active ? Fw69Colors.teamAvailableBg : Fw69Colors.neutralSurface,
-          active ? Fw69Colors.teamAvailableBorder : Fw69Colors.neutralBorder,
-          active ? Fw69Colors.teamAvailableText : Fw69Colors.neutralTextMuted,
+          Fw69Colors.teamAvailableBg,
+          Fw69Colors.teamAvailableBorder,
+          Fw69Colors.teamAvailableText,
         ),
       MemberStatus.dispatched => (
           active ? Fw69Colors.teamDispatchedBg : Fw69Colors.neutralSurface,

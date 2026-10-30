@@ -51,6 +51,14 @@ const userSchema = new mongoose.Schema(
       type: Object,
       default: {},
     },
+    statusBeforeArchive: {
+      type: String,
+      enum: ACCOUNT_STATUS_VALUES,
+      default: null,
+    },
+    archivedAt: { type: Date, default: null },
+    archivedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    archiveReason: { type: String, trim: true, default: null },
   },
   { timestamps: true }
 );
@@ -63,6 +71,8 @@ userSchema.methods.toSafeJSON = function toSafeJSON() {
     phoneNumber: this.phoneNumber,
     role: this.role,
     accountStatus: this.accountStatus,
+    statusBeforeArchive: this.statusBeforeArchive,
+    archivedAt: this.archivedAt ? this.archivedAt.toISOString() : null,
     departmentOrTeam: this.departmentOrTeam,
     profilePhotoUrl: this.profilePhotoUrl,
     notificationPreferences: this.notificationPreferences,

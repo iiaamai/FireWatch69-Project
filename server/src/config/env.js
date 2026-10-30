@@ -20,7 +20,10 @@ export function getEnv() {
     isProd,
     isTest: nodeEnv === 'test',
     port: Number.isFinite(port) && port > 0 ? port : 3000,
-    mongoUri: process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/firewatch69',
+    mongoUri:
+      process.env.MONGODB_URI ||
+      process.env.MONGO_URI ||
+      'mongodb://127.0.0.1:27017/firewatch69',
     jwtAccessSecret,
     jwtAccessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '1h',
     webOrigin,

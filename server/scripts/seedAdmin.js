@@ -4,14 +4,10 @@ import { getEnv } from '../src/config/env.js';
 import { User } from '../src/models/User.js';
 import { hashPassword } from '../src/utils/password.js';
 import { ROLES, ACCOUNT_STATUS } from '../src/constants/roles.js';
+import { assertSeedAllowed } from './seedGuard.js';
 
-// Development-only bootstrap for the first system_admin (docs/seed_plan.txt).
-// Idempotent: upserts by email. Do not run against production data.
 async function seedAdmin() {
-  const { isProd } = getEnv();
-  if (isProd && process.env.ALLOW_PROD_SEED !== 'true') {
-    throw new Error('Refusing to seed in production without ALLOW_PROD_SEED=true');
-  }
+  assertSeedAllowed();
 
   const email = (process.env.SEED_ADMIN_EMAIL || 'admin@firewatch69.local').toLowerCase();
   const password = process.env.SEED_ADMIN_PASSWORD || 'ChangeMe123!';

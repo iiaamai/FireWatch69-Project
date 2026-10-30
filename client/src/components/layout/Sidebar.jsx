@@ -5,13 +5,15 @@ import { ErrsLogo } from './ErrsLogo.jsx';
 import { navItems } from '../../data/navigation.js';
 import { useAppData } from '../../contexts/AppDataContext.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
+import { navItemVisible } from '../../utils/rbac.js';
 import { isActiveIncident } from '../../utils/status.js';
 
 const groups = ['Operations', 'Resources', 'Insights', 'System'];
 
 export function Sidebar({ collapsed, onToggleCollapse, onNavigate }) {
   const { incidents, unreadCount, currentUser } = useAppData();
-  const { signOut } = useAuth();
+  const { signOut, user: authUser } = useAuth();
+  const role = authUser?.role ?? currentUser.roleKey;
   const activeCount = incidents.filter((i) => isActiveIncident(i.status)).length;
 
   return (
@@ -31,7 +33,7 @@ export function Sidebar({ collapsed, onToggleCollapse, onNavigate }) {
             {!collapsed ? <p className="eyebrow mb-1.5 px-2.5">{group}</p> : <div className="mx-auto mb-2 h-px w-6 bg-neutral-border" />}
             <ul className="space-y-0.5">
               {navItems
-                .filter((n) => n.group === group)
+                .filter((n) => n.group === group && navItemVisible(role, n))
                 .map((item) => {
                   const Icon = item.icon;
                   const badge = item.badge === 'activeIncidents' ? activeCount : item.badge === 'unread' ? unreadCount : 0;
@@ -80,8 +82,8 @@ export function Sidebar({ collapsed, onToggleCollapse, onNavigate }) {
           <div className="mb-3 rounded-md border border-neutral-border bg-neutral-bg px-3 py-2">
             <div className="flex items-center gap-2 text-xs font-medium text-neutral-text">
               <span className="relative flex h-2 w-2" aria-hidden="true">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-neutral-surface0 opacity-60" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-neutral-active" />
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-team-available-text opacity-60" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-team-available-text" />
               </span>
               All systems online
             </div>

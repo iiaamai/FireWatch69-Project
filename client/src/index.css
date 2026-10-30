@@ -160,6 +160,46 @@ body {
   }
 }
 
+@keyframes fw69-loading-wiggle {
+  from {
+    transform: rotate(-10deg);
+  }
+  to {
+    transform: rotate(10deg);
+  }
+}
+
+.loading-logo-wiggle {
+  animation: fw69-loading-wiggle 0.85s ease-in-out infinite alternate;
+}
+
+@keyframes fw69-loading-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+.loading-dot {
+  animation: fw69-loading-dot 1.2s ease-in-out infinite;
+}
+
+.loading-dot-1 {
+  animation-delay: 0s;
+}
+
+.loading-dot-2 {
+  animation-delay: 0.15s;
+}
+
+.loading-dot-3 {
+  animation-delay: 0.3s;
+}
+
 @media print {
   body * {
     visibility: hidden;

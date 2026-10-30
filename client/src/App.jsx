@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ToastProvider } from './components/ToastProvider.jsx';
+import { LoadingOverlay } from './components/LoadingOverlay.jsx';
 import { AuthProvider, useAuth } from './contexts/AuthContext.jsx';
 import { AppDataProvider } from './contexts/AppDataContext.jsx';
 import { AppDataErrorBoundary } from './components/AppDataErrorBoundary.jsx';
@@ -17,15 +18,12 @@ import { Notifications } from './pages/Notifications.jsx';
 import { ActivityLogs } from './pages/ActivityLogs.jsx';
 import { ManageUsers } from './pages/ManageUsers.jsx';
 import { Account } from './pages/Account.jsx';
+import { RequireSystemAdmin } from './components/RequireSystemAdmin.jsx';
 
 function AuthGate({ children }) {
   const { loading } = useAuth();
   if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-canvas text-sm text-neutral-text-muted">
-        Checking session…
-      </div>
-    );
+    return <div className="min-h-screen bg-canvas" aria-busy="true" />;
   }
   return children;
 }
@@ -51,6 +49,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <ToastProvider>
+        <LoadingOverlay />
         <AuthProvider>
           <AuthGate>
             <Routes>
@@ -65,8 +64,22 @@ export default function App() {
                 <Route path="/analytics" element={<Analytics />} />
                 <Route path="/heatmap" element={<Heatmap />} />
                 <Route path="/notifications" element={<Notifications />} />
-                <Route path="/logs" element={<ActivityLogs />} />
-                <Route path="/users" element={<ManageUsers />} />
+                <Route
+                  path="/logs"
+                  element={
+                    <RequireSystemAdmin>
+                      <ActivityLogs />
+                    </RequireSystemAdmin>
+                  }
+                />
+                <Route
+                  path="/users"
+                  element={
+                    <RequireSystemAdmin>
+                      <ManageUsers />
+                    </RequireSystemAdmin>
+                  }
+                />
                 <Route path="/account" element={<Account />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />

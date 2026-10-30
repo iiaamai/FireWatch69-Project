@@ -1,10 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CheckCheckIcon, BellOffIcon } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader.jsx';
 import { Button } from '../components/Button.jsx';
 import { NotificationItem } from '../components/NotificationItem.jsx';
+import { TablePagination } from '../components/TablePagination.jsx';
 import { useAppData } from '../contexts/AppDataContext.jsx';
+import { TABLE_PAGE_SIZE } from '../constants/pagination.js';
+import { paginationMetaFromTotal, slicePage } from '../utils/clientPagination.js';
+import { fetchNotificationsPage } from '../services/notificationService.js';
+import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.js';
 
 const groups = {
   incidents: ['new_incident', 'verified', 'status_changed', 'contained', 'resolved'],
@@ -14,14 +19,58 @@ const groups = {
 
 const labels = { all: 'All', unread: 'Unread', incidents: 'Fire incidents', responders: 'Responders', evacuation: 'Evacuation centers' };
 
+const QUERY_DEFS = {
+  page: { key: 'page', default: 1, parse: parsePageParam },
+  filter: { key: 'filter', default: 'all' },
+};
+
 export function Notifications() {
   const navigate = useNavigate();
-  const { notifications, unreadCount, markRead, markAllRead } = useAppData();
-  const [filter, setFilter] = useState('all');
+  const { notifications: contextNotifications, unreadCount, markRead, markAllRead, useMockData } = useAppData();
+  const [params, setParams] = useListQueryParams(QUERY_DEFS);
+  const [liveRows, setLiveRows] = useState([]);
+  const [liveMeta, setLiveMeta] = useState(paginationMetaFromTotal(0, 1, TABLE_PAGE_SIZE));
+  const [liveLoading, setLiveLoading] = useState(false);
+  const [liveError, setLiveError] = useState(null);
 
   const match = (type, read, f) =>
     f === 'all' ? true : f === 'unread' ? !read : groups[f].includes(type);
-  const list = notifications.filter((n) => match(n.type, n.read, filter));
+
+  useEffect(() => {
+    if (useMockData) return;
+    let cancelled = false;
+    setLiveLoading(true);
+    setLiveError(null);
+    fetchNotificationsPage({
+      page: params.page,
+      limit: TABLE_PAGE_SIZE,
+      filter: params.filter,
+    })
+      .then((result) => {
+        if (cancelled) return;
+        setLiveRows(result.notifications);
+        setLiveMeta(result.meta);
+      })
+      .catch((err) => {
+        if (!cancelled) setLiveError(err.message || 'Failed to load notifications');
+      })
+      .finally(() => {
+        if (!cancelled) setLiveLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [useMockData, params.page, params.filter]);
+
+  const mockFiltered = useMemo(
+    () => contextNotifications.filter((n) => match(n.type, n.read, params.filter)),
+    [contextNotifications, params.filter],
+  );
+  const mockPage = useMemo(() => slicePage(mockFiltered, params.page, TABLE_PAGE_SIZE), [mockFiltered, params.page]);
+
+  const list = useMockData ? mockPage.rows : liveRows;
+  const listMeta = useMockData ? mockPage.meta : liveMeta;
+  const listTotal = useMockData ? mockFiltered.length : listMeta.total;
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -30,11 +79,20 @@ export function Notifications() {
         description="Real-time alerts for fire incidents, responder movement, and evacuation centers."
         actions={<Button variant="secondary" leftIcon={<CheckCheckIcon className="h-4 w-4" />} disabled={!unreadCount} onClick={markAllRead}>Mark all as read</Button>}
       />
+      {liveError && <p className="mb-3 text-sm text-alert-critical-text">{liveError}</p>}
       <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Filter notifications">
         {Object.keys(labels).map((f) => (
-          <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} className={`chip ${filter === f ? 'border-neutral-active bg-neutral-active text-neutral-on-dark' : 'border-neutral-border bg-neutral-surface text-neutral-text-muted hover:bg-neutral-bg'}`}>
+          <button
+            key={f}
+            type="button"
+            aria-pressed={params.filter === f}
+            onClick={() => setParams({ filter: f, page: 1 })}
+            className={`chip ${params.filter === f ? 'border-neutral-active bg-neutral-active text-neutral-on-dark' : 'border-neutral-border bg-neutral-surface text-neutral-text-muted hover:bg-neutral-bg'}`}
+          >
             {labels[f]}
-            <span className="font-mono opacity-70">{notifications.filter((n) => match(n.type, n.read, f)).length}</span>
+            <span className="font-mono opacity-70">
+              {useMockData ? contextNotifications.filter((n) => match(n.type, n.read, f)).length : params.filter === f ? listTotal : '—'}
+            </span>
           </button>
         ))}
       </div>
@@ -61,6 +119,16 @@ export function Notifications() {
             <p className="text-xs text-neutral-text-muted">New fire alerts will appear here in real time.</p>
           </div>
         )}
+        <TablePagination
+          page={listMeta.page}
+          totalPages={listMeta.totalPages}
+          total={listMeta.total}
+          limit={TABLE_PAGE_SIZE}
+          rowLabel="notifications"
+          loading={liveLoading}
+          onPrevious={() => setParams({ page: Math.max(1, params.page - 1) })}
+          onNext={() => setParams({ page: params.page + 1 })}
+        />
       </div>
     </div>
   );

@@ -1,47 +1,280 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useToast } from '../components/ToastProvider.jsx';
-import { createInitialMockStore } from '../data/buildMockStore.js';
+import { createInitialMockStore, ROLE_LABELS } from '../data/buildMockStore.js';
 import { buildRoute, distance, routeLength } from '../utils/geo.js';
 import { nowIso } from '../utils/time.js';
 import { incidentStatusMeta } from '../utils/status.js';
+import { getClientEnv } from '../config/env.js';
+import { useAuth } from '../contexts/AuthContext.jsx';
+import {
+  fetchIncidentsPage,
+  fetchHistoryIncidentsPage,
+  loadIncidentWithTimeline,
+  patchIncidentStatus,
+  createStaffEncodedIncidentApi,
+  archiveIncidentApi,
+  restoreIncidentApi,
+} from '../services/incidentService.js';
+import {
+  assignTeamToIncidentApi,
+  createTeamApi,
+  deleteTeamApi,
+  fetchTeamsPage,
+  restoreTeamApi,
+  updateTeamApi,
+} from '../services/teamService.js';
+import {
+  createUserApi,
+  deleteUserApi,
+  fetchUsersPage,
+  patchUserStatusApi,
+  restoreUserApi,
+  updateUserApi,
+} from '../services/userService.js';
+import {
+  fetchEvacuationCentersPage,
+  patchEvacuationCenterApi,
+  createEvacuationCenterApi,
+  updateEvacuationCenterApi,
+  deleteEvacuationCenterApi,
+  restoreEvacuationCenterApi,
+} from '../services/evacuationService.js';
+import {
+  fetchNotificationsPage,
+  markAllNotificationsReadApi,
+  markNotificationReadApi,
+  postNotificationApi,
+} from '../services/notificationService.js';
+import { postActivityLogApi } from '../services/activityLogService.js';
+import { mapUiUserToCreatePayload, mapUiUserToUpdatePayload } from '../utils/userApiMap.js';
+import { uiCenterStatusToAvailability } from '../utils/evacuationApiMap.js';
+import { mapUiStatusToApi } from '../utils/incidentApiMap.js';
+import {
+  enrichTeamsWithIncidentPositions,
+  mapUiStatusToAvailability,
+  mapUiTeamToApiPayload,
+} from '../utils/teamApiMap.js';
 
 const AppDataContext = createContext(null);
 
+const LIVE_STUB_USER = {
+  id: '',
+  name: 'Official',
+  email: '',
+  phone: '',
+  status: 'active',
+  department: '',
+  role: 'Barangay official',
+  roleKey: 'barangay_official',
+  lastActivity: null,
+};
+
+function createEmptyLiveSeed() {
+  return {
+    incidents: [],
+    teams: [],
+    centers: [],
+    users: [],
+    logs: [],
+    notifications: [],
+    history: [],
+    currentUser: null,
+  };
+}
+
+function authUserToUi(user) {
+  return {
+    id: user.id,
+    name: user.fullName,
+    email: user.email,
+    phone: user.phoneNumber ?? '',
+    status: user.accountStatus,
+    department: user.departmentOrTeam ?? '',
+    role: ROLE_LABELS[user.role] ?? user.role,
+    roleKey: user.role,
+    lastActivity: user.updatedAt,
+  };
+}
+
 export function AppDataProvider({ children }) {
   const { addToast } = useToast();
-  const initialStore = useMemo(() => createInitialMockStore(), []);
-  const [incidents, setIncidents] = useState(initialStore.incidents);
-  const [teams, setTeams] = useState(initialStore.teams);
-  const [centers, setCenters] = useState(initialStore.centers);
-  const [users, setUsers] = useState(initialStore.users);
-  const [logs, setLogs] = useState(initialStore.logs);
-  const [notifications, setNotifications] = useState(initialStore.notifications);
-  const [history, setHistory] = useState(initialStore.history);
-  const counter = useRef(200);
+  const { user: authUser } = useAuth();
+  const useMockData = getClientEnv().useMock;
+  const mockStore = useMemo(() => (useMockData ? createInitialMockStore() : null), [useMockData]);
+  const liveSeed = useMemo(() => createEmptyLiveSeed(), []);
+  const seed = mockStore ?? liveSeed;
 
-  const sessionUserId = initialStore.currentUser.id;
-  const currentUser = users.find((u) => u.id === sessionUserId) ?? users[0];
+  const [incidents, setIncidents] = useState(() => seed.incidents);
+  const [teams, setTeams] = useState(() => seed.teams);
+  const [centers, setCenters] = useState(() => seed.centers);
+  const [users, setUsers] = useState(() => seed.users);
+  const [logs, setLogs] = useState(() => seed.logs);
+  const [notifications, setNotifications] = useState(() => seed.notifications);
+  const [history, setHistory] = useState(() => seed.history);
+  const [incidentsLoading, setIncidentsLoading] = useState(false);
+  const [incidentsError, setIncidentsError] = useState(null);
+  const [incidentsMeta, setIncidentsMeta] = useState({
+    page: 1,
+    limit: 25,
+    total: 0,
+    totalPages: 0,
+  });
+  const [usersLoading, setUsersLoading] = useState(false);
+  const [usersError, setUsersError] = useState(null);
+  const counter = useRef(200);
+  const lastIncidentQuery = useRef({ page: 1, limit: 100 });
+
+  const sessionUserId = mockStore?.currentUser?.id;
+  const mockCurrentUser =
+    useMockData && sessionUserId
+      ? users.find((u) => u.id === sessionUserId) ?? mockStore?.currentUser ?? users[0]
+      : null;
+  const currentUser = useMockData
+    ? mockCurrentUser ?? LIVE_STUB_USER
+    : authUser
+      ? authUserToUi(authUser)
+      : LIVE_STUB_USER;
+
   const nextId = (prefix) => `${prefix}-${++counter.current}`;
 
-  const addLog = useCallback((action, module, description, incidentId = null) => {
-    setLogs((prev) => [
-      {
-        id: nextId('L'),
-        userName: currentUser?.name ?? 'Unknown',
+  const addLog = useCallback(
+    (action, module, description, incidentId = null, entityId = null) => {
+      if (useMockData) {
+        setLogs((prev) => [
+          {
+            id: nextId('L'),
+            userName: currentUser?.name ?? 'Unknown',
+            action,
+            module,
+            timestamp: nowIso(),
+            incidentId,
+            description,
+          },
+          ...prev,
+        ]);
+        return;
+      }
+      if (authUser?.role !== 'system_admin') return;
+      postActivityLogApi({
         action,
         module,
-        timestamp: nowIso(),
-        incidentId,
         description,
-      },
-      ...prev,
-    ]);
-  }, [currentUser?.name]);
+        incidentId: incidentId ?? undefined,
+        entityId: entityId ?? undefined,
+      }).catch(() => {});
+    },
+    [currentUser?.name, useMockData, authUser?.role],
+  );
 
-  const pushNotification = useCallback((n) => {
-    setNotifications((prev) => [{ ...n, id: nextId('N'), timestamp: nowIso(), read: false }, ...prev]);
+  const pushNotification = useCallback(
+    (n) => {
+      if (useMockData) {
+        setNotifications((prev) => [{ ...n, id: nextId('N'), timestamp: nowIso(), read: false }, ...prev]);
+        return;
+      }
+      postNotificationApi(n)
+        .then((created) => {
+          setNotifications((prev) => [created, ...prev]);
+        })
+        .catch(() => {});
+    },
+    [useMockData],
+  );
+
+  const refreshIncidents = useCallback(
+    async (query = {}) => {
+      if (useMockData) return;
+      setIncidentsLoading(true);
+      setIncidentsError(null);
+      try {
+        const q = { ...lastIncidentQuery.current, ...query };
+        lastIncidentQuery.current = q;
+        const result = await fetchIncidentsPage(q);
+        setIncidents(result.incidents);
+        setIncidentsMeta(result.meta);
+      } catch (err) {
+        setIncidentsError(err.message || 'Failed to load incidents');
+      } finally {
+        setIncidentsLoading(false);
+      }
+    },
+    [useMockData],
+  );
+
+  const hydrateIncident = useCallback(async (id) => {
+    const ui = await loadIncidentWithTimeline(id);
+    setIncidents((prev) => {
+      if (prev.some((i) => i.id === id)) {
+        return prev.map((i) => (i.id === id ? ui : i));
+      }
+      return [ui, ...prev];
+    });
+    return ui;
   }, []);
+
+  const refreshTeams = useCallback(async () => {
+    if (useMockData) return;
+    const result = await fetchTeamsPage({ page: 1, limit: 100 });
+    setTeams(result.teams);
+  }, [useMockData]);
+
+  const refreshUsers = useCallback(async () => {
+    if (useMockData) return;
+    if (authUser?.role !== 'system_admin') return;
+    setUsersLoading(true);
+    setUsersError(null);
+    try {
+      const result = await fetchUsersPage({ page: 1, limit: 100 });
+      setUsers(result.users);
+    } catch (err) {
+      setUsersError(err.message || 'Failed to load users');
+    } finally {
+      setUsersLoading(false);
+    }
+  }, [useMockData, authUser?.role]);
+
+  const refreshCenters = useCallback(async () => {
+    if (useMockData) return;
+    const result = await fetchEvacuationCentersPage({ page: 1, limit: 100 });
+    setCenters(result.centers);
+  }, [useMockData]);
+
+  const refreshHistory = useCallback(async () => {
+    if (useMockData) return;
+    const result = await fetchHistoryIncidentsPage({ page: 1, limit: 100 });
+    setHistory(result.history);
+  }, [useMockData]);
+
+  const refreshNotifications = useCallback(async () => {
+    if (useMockData) return;
+    const result = await fetchNotificationsPage({ page: 1, limit: 100, filter: 'all' });
+    setNotifications(result.notifications);
+  }, [useMockData]);
+
+  useEffect(() => {
+    if (useMockData || !authUser) return;
+    refreshIncidents({ page: 1, limit: 100 });
+    refreshTeams().catch(() => {});
+    refreshUsers().catch(() => {});
+    refreshCenters().catch(() => {});
+    refreshHistory().catch(() => {});
+    refreshNotifications().catch(() => {});
+  }, [
+    useMockData,
+    authUser,
+    refreshIncidents,
+    refreshTeams,
+    refreshUsers,
+    refreshCenters,
+    refreshHistory,
+    refreshNotifications,
+  ]);
+
+  const teamsForUi = useMemo(
+    () => (useMockData ? teams : enrichTeamsWithIncidentPositions(teams, incidents)),
+    [teams, incidents, useMockData],
+  );
 
   const appendTimeline = (inc, label, actor) => ({
     ...inc,
@@ -49,9 +282,48 @@ export function AppDataProvider({ children }) {
     timeline: [...inc.timeline, { id: nextId('t'), time: nowIso(), label, actor }],
   });
 
-  const setIncidentStatus = (id, status, note) => {
+  const setIncidentStatus = async (id, status, note) => {
     const inc = incidents.find((i) => i.id === id);
     if (!inc) return;
+
+    if (!useMockData) {
+      try {
+        await patchIncidentStatus(id, {
+          status: mapUiStatusToApi(status),
+          note,
+        });
+        await hydrateIncident(id);
+        const type =
+          status === 'resolved'
+            ? 'resolved'
+            : status === 'contained'
+              ? 'contained'
+              : status === 'verified'
+                ? 'verified'
+                : 'status_changed';
+        pushNotification({
+          type,
+          title: `Fire incident ${incidentStatusMeta[status].label.toLowerCase()}`,
+          message: `${inc.incidentCode} · ${inc.location}`,
+          severity: inc.severity,
+          incidentId: id,
+        });
+        addLog(
+          status === 'resolved' ? 'Resolved incident' : 'Changed status',
+          'Incidents',
+          `${inc.incidentCode} marked as ${incidentStatusMeta[status].label}.`,
+          id,
+        );
+        addToast({
+          type: 'success',
+          message: `${inc.incidentCode} marked as ${incidentStatusMeta[status].label}`,
+        });
+      } catch (err) {
+        addToast({ type: 'error', message: err.message || 'Status update failed' });
+      }
+      return;
+    }
+
     const label = `Status updated to ${incidentStatusMeta[status].label}${note ? ` — ${note}` : ''}`;
     setIncidents((prev) => prev.map((i) => (i.id === id ? appendTimeline({ ...i, status }, label, currentUser.name) : i)));
     if (status === 'resolved') {
@@ -73,7 +345,45 @@ export function AppDataProvider({ children }) {
     addToast({ type: 'success', message: `${inc.incidentCode} marked as ${incidentStatusMeta[status].label}` });
   };
 
-  const assignTeam = (incidentId, teamId) => {
+  const assignTeam = async (incidentId, teamId) => {
+    if (!useMockData) {
+      const inc = incidents.find((i) => i.id === incidentId);
+      const team = teamsForUi.find((t) => t.id === teamId);
+      if (!inc || !team) return;
+      try {
+        const result = await assignTeamToIncidentApi(incidentId, teamId);
+        await refreshTeams();
+        setIncidents((prev) =>
+          prev.map((i) =>
+            i.id === incidentId
+              ? {
+                  ...result.incident,
+                  assignedTeamId: teamId,
+                  status: result.incident.status === 'reported' ? 'dispatched' : result.incident.status,
+                }
+              : i,
+          ),
+        );
+        await hydrateIncident(incidentId);
+        pushNotification({
+          type: 'dispatched',
+          title: 'Response team dispatched',
+          message: `${team.name} → ${inc.location}`,
+          severity: inc.severity,
+          incidentId,
+        });
+        addLog(
+          inc.assignedTeamId ? 'Reassigned team' : 'Dispatched team',
+          'Incidents',
+          `${team.name} assigned to ${inc.incidentCode}.`,
+          incidentId,
+        );
+        addToast({ type: 'success', message: `${team.name} dispatched to ${inc.incidentCode}` });
+      } catch (err) {
+        addToast({ type: 'error', message: err.message || 'Dispatch failed' });
+      }
+      return;
+    }
     const inc = incidents.find((i) => i.id === incidentId);
     const team = teams.find((t) => t.id === teamId);
     if (!inc || !team) return;
@@ -112,82 +422,405 @@ export function AppDataProvider({ children }) {
     addToast({ type: 'info', message: `${team.name} dispatched to ${inc.incidentCode}` });
   };
 
-  const retryDispatch = (incidentId) => {
+  const retryDispatch = async (incidentId) => {
     const inc = incidents.find((i) => i.id === incidentId);
     if (!inc) return;
-    const available = teams
+    const available = teamsForUi
       .filter((t) => t.status === 'available')
       .sort((a, b) => distance(a.position, inc.position) - distance(b.position, inc.position));
     if (!available.length) {
       addToast({ type: 'error', message: 'No available teams. Request mutual aid from BFP Manila District.' });
       return;
     }
-    assignTeam(incidentId, available[0].id);
+    await assignTeam(incidentId, available[0].id);
   };
 
   const setMediaStatus = (incidentId, mediaId, status) => {
+    if (!useMockData) {
+      addToast({ type: 'info', message: 'Media review will connect when attachments API is available.' });
+      return;
+    }
     setIncidents((prev) =>
       prev.map((i) => (i.id === incidentId ? { ...i, media: i.media.map((m) => (m.id === mediaId ? { ...m, status } : m)) } : i)),
     );
     addLog(status === 'verified' ? 'Verified media' : 'Rejected media', 'Incidents', `Media ${mediaId} ${status}.`, incidentId);
   };
 
-  const saveTeam = (team) => {
+  const saveTeam = async (team) => {
+    if (!useMockData) {
+      const exists = teams.some((t) => t.id === team.id);
+      try {
+        const payload = mapUiTeamToApiPayload(team);
+        if (exists) {
+          const updated = await updateTeamApi(team.id, payload);
+          setTeams((prev) => prev.map((t) => (t.id === team.id ? updated : t)));
+        } else {
+          const created = await createTeamApi(payload);
+          setTeams((prev) => [...prev, created]);
+        }
+        addLog(
+          exists ? 'Edited team' : 'Created team',
+          'Teams',
+          `${exists ? 'Updated' : 'Created'} team ${team.name}.`,
+          null,
+          team.id,
+        );
+        addToast({ type: 'success', message: `${exists ? 'Updated' : 'Created'} team ${team.name}` });
+      } catch (err) {
+        addToast({ type: 'error', message: err.message || 'Team save failed' });
+      }
+      return;
+    }
     const exists = teams.some((t) => t.id === team.id);
     setTeams((prev) => (exists ? prev.map((t) => (t.id === team.id ? team : t)) : [...prev, team]));
     addLog(exists ? 'Edited team' : 'Created team', 'Teams', `${exists ? 'Updated' : 'Created'} team ${team.name}.`);
   };
 
-  const setTeamStatus = (teamId, status) => {
+  const setTeamStatus = async (teamId, status) => {
+    if (!useMockData) {
+      try {
+        await updateTeamApi(teamId, { availability: mapUiStatusToAvailability(status) });
+        await refreshTeams();
+        const team = teams.find((t) => t.id === teamId);
+        addLog('Updated availability', 'Teams', `${team?.name} set to ${status.replace('_', ' ')}.`, null, teamId);
+        addToast({ type: 'success', message: 'Team availability updated' });
+      } catch (err) {
+        addToast({ type: 'error', message: err.message || 'Update failed' });
+      }
+      return;
+    }
     setTeams((prev) => prev.map((t) => (t.id === teamId ? { ...t, status } : t)));
     const team = teams.find((t) => t.id === teamId);
     addLog('Updated availability', 'Teams', `${team?.name} set to ${status.replace('_', ' ')}.`);
   };
 
-  const saveCenter = (center) => {
+  const deleteTeam = async (teamId) => {
+    if (useMockData) {
+      setTeams((prev) =>
+        prev.map((t) => (t.id === teamId ? { ...t, recordStatus: 'archived', archived: true } : t)),
+      );
+      return;
+    }
+    try {
+      await deleteTeamApi(teamId);
+      setTeams((prev) => prev.filter((t) => t.id !== teamId));
+      addLog('Archived team', 'Teams', `Team archived and hidden from active roster.`, null, teamId);
+      addToast({ type: 'success', message: 'Team archived' });
+    } catch (err) {
+      addToast({ type: 'error', message: err.message || 'Failed to archive team' });
+      throw err;
+    }
+  };
+
+  const restoreTeam = async (teamId) => {
+    if (useMockData) {
+      setTeams((prev) =>
+        prev.map((t) =>
+          t.id === teamId ? { ...t, recordStatus: 'active', archived: false } : t,
+        ),
+      );
+      return;
+    }
+    try {
+      const restored = await restoreTeamApi(teamId);
+      setTeams((prev) => {
+        const without = prev.filter((t) => t.id !== teamId);
+        return [restored, ...without];
+      });
+      addLog('Restored team', 'Teams', `Team restored to active roster.`, null, teamId);
+      addToast({ type: 'success', message: 'Team restored' });
+    } catch (err) {
+      addToast({ type: 'error', message: err.message || 'Failed to restore team' });
+      throw err;
+    }
+  };
+
+  const saveCenter = async (center) => {
+    if (!useMockData) {
+      const exists = centers.some((c) => c.id === center.id);
+      try {
+        if (exists) {
+          const updated = await updateEvacuationCenterApi(center.id, center);
+          setCenters((prev) => prev.map((c) => (c.id === center.id ? updated : c)));
+        } else {
+          const created = await createEvacuationCenterApi(center);
+          setCenters((prev) => [...prev, created]);
+        }
+        addLog(
+          exists ? 'Edited center' : 'Created center',
+          'Evacuation',
+          `${exists ? 'Updated' : 'Created'} ${center.name}.`,
+          null,
+          exists ? center.id : undefined,
+        );
+        addToast({ type: 'success', message: `${center.name} saved` });
+      } catch (err) {
+        addToast({ type: 'error', message: err.message || 'Failed to save center' });
+      }
+      return;
+    }
     const exists = centers.some((c) => c.id === center.id);
     setCenters((prev) => (exists ? prev.map((c) => (c.id === center.id ? center : c)) : [...prev, center]));
     addLog(exists ? 'Edited center' : 'Created center', 'Evacuation', `${exists ? 'Updated' : 'Created'} ${center.name}.`);
   };
 
-  const setCenterStatus = (centerId, status) => {
+  const deleteCenter = async (centerId) => {
+    if (useMockData) {
+      setCenters((prev) =>
+        prev.map((c) => (c.id === centerId ? { ...c, recordStatus: 'archived', archived: true } : c)),
+      );
+      return;
+    }
+    try {
+      await deleteEvacuationCenterApi(centerId);
+      setCenters((prev) => prev.filter((c) => c.id !== centerId));
+      addLog('Archived center', 'Evacuation', 'Evacuation center archived.', null, centerId);
+      addToast({ type: 'success', message: 'Evacuation center archived' });
+    } catch (err) {
+      addToast({ type: 'error', message: err.message || 'Failed to archive center' });
+      throw err;
+    }
+  };
+
+  const restoreCenter = async (centerId) => {
+    if (useMockData) {
+      setCenters((prev) =>
+        prev.map((c) =>
+          c.id === centerId ? { ...c, recordStatus: 'active', archived: false } : c,
+        ),
+      );
+      return;
+    }
+    try {
+      const restored = await restoreEvacuationCenterApi(centerId);
+      setCenters((prev) => {
+        const without = prev.filter((c) => c.id !== centerId);
+        return [restored, ...without];
+      });
+      addLog('Restored center', 'Evacuation', 'Evacuation center restored.', null, centerId);
+      addToast({ type: 'success', message: 'Evacuation center restored' });
+    } catch (err) {
+      addToast({ type: 'error', message: err.message || 'Failed to restore center' });
+      throw err;
+    }
+  };
+
+  const setCenterStatus = async (centerId, status) => {
+    if (!useMockData) {
+      try {
+        await patchEvacuationCenterApi(centerId, {
+          availabilityStatus: uiCenterStatusToAvailability(status),
+          lastVerifiedAt: new Date().toISOString(),
+        });
+        await refreshCenters();
+        const center = centers.find((c) => c.id === centerId);
+        pushNotification({
+          type: 'center_status',
+          title: 'Evacuation center status changed',
+          message: `${center?.name} is now ${status.replace('_', ' ')}.`,
+          severity: 'info',
+          incidentId: null,
+        });
+        addLog('Changed status', 'Evacuation', `${center?.name} status set to ${status.replace('_', ' ')}.`, null, centerId);
+        addToast({ type: 'success', message: 'Evacuation center status updated' });
+      } catch (err) {
+        addToast({ type: 'error', message: err.message || 'Update failed' });
+      }
+      return;
+    }
     const center = centers.find((c) => c.id === centerId);
     setCenters((prev) => prev.map((c) => (c.id === centerId ? { ...c, status, lastUpdated: nowIso() } : c)));
     pushNotification({ type: 'center_status', title: 'Evacuation center status changed', message: `${center?.name} is now ${status.replace('_', ' ')}.`, severity: 'info', incidentId: null });
     addLog('Changed status', 'Evacuation', `${center?.name} status set to ${status.replace('_', ' ')}.`);
   };
 
-  const saveUser = (user) => {
-    const exists = users.some((u) => u.id === user.id);
-    setUsers((prev) => (exists ? prev.map((u) => (u.id === user.id ? user : u)) : [user, ...prev]));
-    addLog(exists ? 'Edited user' : 'Created user', 'Users', `${exists ? 'Updated' : 'Created'} account for ${user.name}.`);
+  const saveUser = async (user) => {
+    if (useMockData) {
+      const exists = users.some((u) => u.id === user.id);
+      setUsers((prev) => (exists ? prev.map((u) => (u.id === user.id ? user : u)) : [user, ...prev]));
+      addLog(exists ? 'Edited user' : 'Created user', 'Users', `${exists ? 'Updated' : 'Created'} account for ${user.name}.`);
+      return;
+    }
+    try {
+      const existsOnServer = users.some((u) => u.id === user.id);
+      if (existsOnServer) {
+        const updated = await updateUserApi(
+          user.id,
+          mapUiUserToUpdatePayload(user, user.password),
+        );
+        setUsers((prev) => prev.map((u) => (u.id === user.id ? updated : u)));
+        addLog('Edited user', 'Users', `Updated account for ${updated.name}.`, null, user.id);
+        addToast({ type: 'success', message: `${updated.name} updated` });
+      } else {
+        const created = await createUserApi(
+          mapUiUserToCreatePayload(user, user.password),
+        );
+        setUsers((prev) => [created, ...prev]);
+        addLog('Created user', 'Users', `Created account for ${created.name}.`, null, created.id);
+        addToast({ type: 'success', message: `${created.name} created` });
+      }
+    } catch (err) {
+      addToast({ type: 'error', message: err.message || 'Failed to save user' });
+      throw err;
+    }
   };
 
-  const deleteUser = (userId) => {
+  const deleteUser = async (userId) => {
+    if (useMockData) {
+      const user = users.find((u) => u.id === userId);
+      setUsers((prev) =>
+        prev.map((u) => (u.id === userId ? { ...u, status: 'archived' } : u)),
+      );
+      addLog('Archived user', 'Users', `Archived account of ${user?.name}.`);
+      return;
+    }
     const user = users.find((u) => u.id === userId);
-    setUsers((prev) => prev.filter((u) => u.id !== userId));
-    addLog('Deleted user', 'Users', `Deleted account of ${user?.name}.`);
+    try {
+      await deleteUserApi(userId);
+      setUsers((prev) => prev.filter((u) => u.id !== userId));
+      addLog('Archived user', 'Users', `Archived account of ${user?.name}.`, null, userId);
+      addToast({ type: 'success', message: 'User archived' });
+    } catch (err) {
+      addToast({ type: 'error', message: err.message || 'Failed to archive user' });
+      throw err;
+    }
   };
 
-  const setUserStatus = (userId, status) => {
+  const restoreUser = async (userId) => {
+    if (useMockData) {
+      setUsers((prev) =>
+        prev.map((u) => (u.id === userId ? { ...u, status: 'active' } : u)),
+      );
+      return;
+    }
+    try {
+      const restored = await restoreUserApi(userId);
+      setUsers((prev) => {
+        const without = prev.filter((u) => u.id !== userId);
+        return [restored, ...without];
+      });
+      addLog('Restored user', 'Users', `Restored account for ${restored.name}.`, null, userId);
+      addToast({ type: 'success', message: 'User restored' });
+    } catch (err) {
+      addToast({ type: 'error', message: err.message || 'Failed to restore user' });
+      throw err;
+    }
+  };
+
+  const setUserStatus = async (userId, status) => {
+    if (useMockData) {
+      const user = users.find((u) => u.id === userId);
+      setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, status } : u)));
+      addLog('Changed user status', 'Users', `${user?.name} set to ${status}.`);
+      return;
+    }
     const user = users.find((u) => u.id === userId);
-    setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, status } : u)));
-    addLog('Changed user status', 'Users', `${user?.name} set to ${status}.`);
+    try {
+      const updated = await patchUserStatusApi(userId, status);
+      setUsers((prev) => prev.map((u) => (u.id === userId ? updated : u)));
+      addLog('Changed user status', 'Users', `${user?.name} set to ${status}.`, null, userId);
+    } catch (err) {
+      addToast({ type: 'error', message: err.message || 'Failed to update status' });
+      throw err;
+    }
   };
 
-  const addHistory = (item) => {
-    setHistory((prev) => [item, ...prev]);
-    addLog('Created incident', 'History', `Encoded fire incident ${item.id} at ${item.location}.`, item.id);
+  const addHistory = async (item) => {
+    if (useMockData) {
+      setHistory((prev) => [item, ...prev]);
+      addLog('Created incident', 'History', `Encoded fire incident ${item.id} at ${item.location}.`, item.id);
+      return;
+    }
+    try {
+      const team = teams.find((t) => t.name === item.teamName);
+      const { row, incidentId } = await createStaffEncodedIncidentApi(item, team?.id);
+      await refreshHistory();
+      addLog('Created incident', 'History', `Encoded fire incident ${row.id} at ${row.location}.`, incidentId);
+      addToast({ type: 'success', message: `${row.id} added to history` });
+    } catch (err) {
+      addToast({ type: 'error', message: err.message || 'Failed to create incident record' });
+      throw err;
+    }
   };
 
-  const markRead = (id) => setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
-  const markAllRead = () => setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+  const archiveIncident = async (recordId) => {
+    if (useMockData) {
+      setHistory((prev) =>
+        prev.map((h) =>
+          (h.recordId ?? h.id) === recordId ? { ...h, archived: true } : h,
+        ),
+      );
+      setIncidents((prev) => prev.filter((i) => i.id !== recordId));
+      addLog('Archived incident', 'History', 'Incident archived and hidden from active lists.', null, recordId);
+      addToast({ type: 'success', message: 'Incident archived' });
+      return;
+    }
+    try {
+      await archiveIncidentApi(recordId);
+      await Promise.all([refreshHistory(), refreshIncidents(), refreshTeams()]);
+      addLog('Archived incident', 'History', 'Incident archived; active assignments cancelled.', null, recordId);
+      addToast({ type: 'success', message: 'Incident archived' });
+    } catch (err) {
+      addToast({ type: 'error', message: err.message || 'Failed to archive incident' });
+      throw err;
+    }
+  };
+
+  const restoreIncident = async (recordId) => {
+    if (useMockData) {
+      setHistory((prev) =>
+        prev.map((h) =>
+          (h.recordId ?? h.id) === recordId ? { ...h, archived: false } : h,
+        ),
+      );
+      addToast({ type: 'success', message: 'Incident restored' });
+      return;
+    }
+    try {
+      const restored = await restoreIncidentApi(recordId);
+      await refreshHistory();
+      setHistory((prev) => {
+        const without = prev.filter((h) => h.recordId !== recordId);
+        return [restored, ...without];
+      });
+      addLog('Restored incident', 'History', `Restored ${restored.id}.`, null, recordId);
+      addToast({ type: 'success', message: 'Incident restored' });
+    } catch (err) {
+      addToast({ type: 'error', message: err.message || 'Failed to restore incident' });
+      throw err;
+    }
+  };
+
+  const markRead = async (id) => {
+    if (useMockData) {
+      setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+      return;
+    }
+    try {
+      await markNotificationReadApi(id);
+      setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+    } catch (err) {
+      addToast({ type: 'error', message: err.message || 'Failed to mark read' });
+    }
+  };
+  const markAllRead = async () => {
+    if (useMockData) {
+      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      return;
+    }
+    try {
+      await markAllNotificationsReadApi();
+      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    } catch (err) {
+      addToast({ type: 'error', message: err.message || 'Failed to mark all read' });
+    }
+  };
 
   const unreadCount = useMemo(() => notifications.filter((n) => !n.read).length, [notifications]);
 
   const value = {
     incidents,
-    teams,
+    teams: teamsForUi,
     centers,
     users,
     logs,
@@ -195,18 +828,38 @@ export function AppDataProvider({ children }) {
     history,
     currentUser,
     unreadCount,
+    useMockData,
+    incidentsLoading,
+    incidentsError,
+    incidentsMeta,
+    usersLoading,
+    usersError,
+    refreshIncidents,
+    refreshTeams,
+    refreshUsers,
+    refreshCenters,
+    refreshHistory,
+    refreshNotifications,
+    hydrateIncident,
     setIncidentStatus,
     assignTeam,
     retryDispatch,
     setMediaStatus,
     saveTeam,
     setTeamStatus,
+    deleteTeam,
+    restoreTeam,
     saveCenter,
+    deleteCenter,
+    restoreCenter,
     setCenterStatus,
     saveUser,
     deleteUser,
+    restoreUser,
     setUserStatus,
     addHistory,
+    archiveIncident,
+    restoreIncident,
     markRead,
     markAllRead,
     addLog,

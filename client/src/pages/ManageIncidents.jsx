@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useScreenInit } from '../useScreenInit.js';
 import { useSearchParams } from 'react-router-dom';
-import { SearchIcon, EyeIcon, InboxIcon } from 'lucide-react';
+import { EyeIcon, InboxIcon } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader.jsx';
-import { Input } from '../components/Input.jsx';
 import { Select } from '../components/Select.jsx';
 import { Drawer } from '../components/Drawer.jsx';
 import { StatusPill } from '../components/StatusPill.jsx';
@@ -13,43 +12,158 @@ import { useMediaQuery } from '../hooks/useMediaQuery.js';
 import { INCIDENT_STAGES, incidentStatusMeta, severityMeta, severityOrder } from '../utils/status.js';
 import { formatMinutes, formatTime, timeAgo } from '../utils/time.js';
 import { incidentLabel } from '../utils/incidentDisplay.js';
+import { apiSeverityFromUi, UI_STATUS_TO_API_STATUSES } from '../utils/incidentApiMap.js';
+import { fetchIncidentsPage } from '../services/incidentService.js';
+import { TABLE_PAGE_SIZE } from '../constants/pagination.js';
+import { TablePagination } from '../components/TablePagination.jsx';
+import { paginationMetaFromTotal, slicePage } from '../utils/clientPagination.js';
+import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.js';
+import { DeferredSearchField } from '../components/DeferredSearchField.jsx';
+
+const LIST_PAGE_SIZE = TABLE_PAGE_SIZE;
+
+const INCIDENT_LIST_QUERY = {
+  page: { key: 'page', default: 1, parse: parsePageParam },
+  query: { key: 'q', default: '' },
+  statusFilter: { key: 'stage', default: 'all' },
+  severity: { key: 'severity', default: 'all' },
+};
 
 export function ManageIncidents() {
-  const { incidents, teams } = useAppData();
-  const [params, setParams] = useSearchParams();
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [severity, setSeverity] = useState('all');
-  const [query, setQuery] = useState('');
+  const {
+    incidents: contextIncidents,
+    teams,
+    useMockData,
+    hydrateIncident,
+  } = useAppData();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [listParams, setListParams] = useListQueryParams(INCIDENT_LIST_QUERY);
+  const { page, query, statusFilter, severity } = listParams;
+
+  const [liveIncidents, setLiveIncidents] = useState([]);
+  const [liveMeta, setLiveMeta] = useState({ page: 1, limit: LIST_PAGE_SIZE, total: 0, totalPages: 0 });
+  const [liveLoading, setLiveLoading] = useState(false);
+  const [liveError, setLiveError] = useState(null);
+  const incidents = useMockData ? contextIncidents : liveIncidents;
+  const incidentsLoading = useMockData ? false : liveLoading;
+  const incidentsError = useMockData ? null : liveError;
+  const incidentsMeta = useMockData
+    ? paginationMetaFromTotal(
+        incidents.filter((i) => statusFilter === 'all' || i.status === statusFilter)
+          .filter((i) => severity === 'all' || i.severity === severity)
+          .filter((i) =>
+            `${i.incidentCode} ${i.id} ${i.location} ${i.landmark}`.toLowerCase().includes(query.toLowerCase()),
+          ).length,
+        page,
+        LIST_PAGE_SIZE,
+      )
+    : liveMeta;
   const isWide = useMediaQuery('(min-width: 1280px)');
   const screenInit = useScreenInit();
 
   useEffect(() => {
-    if (screenInit.incidentId && !params.get('id')) setParams({ id: screenInit.incidentId }, { replace: true });
+    if (screenInit.incidentId && !searchParams.get('id')) {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set('id', screenInit.incidentId);
+          return next;
+        },
+        { replace: true },
+      );
+    }
     // Magic Pattern canvas deep-link; apply once on mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const selectedId = params.get('id');
-  const tabParam = params.get('tab') ?? 'overview';
-  const selected = incidents.find((i) => i.id === selectedId) ?? null;
+  useEffect(() => {
+    if (useMockData) return;
+    let cancelled = false;
+    const apiSeverity = severity === 'all' ? undefined : apiSeverityFromUi(severity);
+    const statuses = statusFilter === 'all' ? undefined : UI_STATUS_TO_API_STATUSES[statusFilter];
+    setLiveLoading(true);
+    setLiveError(null);
+    fetchIncidentsPage({
+      page,
+      limit: LIST_PAGE_SIZE,
+      search: query.trim() || undefined,
+      severity: apiSeverity,
+      statuses,
+    })
+      .then((result) => {
+        if (cancelled) return;
+        setLiveIncidents(result.incidents);
+        setLiveMeta(result.meta);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setLiveError(err.message || 'Failed to load incidents');
+      })
+      .finally(() => {
+        if (!cancelled) setLiveLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [useMockData, page, statusFilter, severity, query]);
 
-  const filtered = useMemo(
-    () =>
-      incidents
-        .filter((i) => statusFilter === 'all' || i.status === statusFilter)
-        .filter((i) => severity === 'all' || i.severity === severity)
-        .filter((i) => `${i.incidentCode} ${i.id} ${i.location} ${i.landmark}`.toLowerCase().includes(query.toLowerCase()))
-        .sort((a, b) => Number(a.status === 'resolved') - Number(b.status === 'resolved') || severityOrder[a.severity] - severityOrder[b.severity]),
-    [incidents, statusFilter, severity, query],
-  );
+  const selectedId = searchParams.get('id');
+  const tabParam = searchParams.get('tab') ?? 'overview';
+  const selected = useMemo(() => {
+    if (!selectedId) return null;
+    const hydrated = contextIncidents.find((i) => i.id === selectedId);
+    const row = incidents.find((i) => i.id === selectedId);
+    return hydrated ?? row ?? null;
+  }, [selectedId, contextIncidents, incidents]);
+
+  useEffect(() => {
+    if (useMockData || !selectedId) return;
+    hydrateIncident(selectedId).catch(() => {});
+  }, [selectedId, useMockData, hydrateIncident]);
+
+  useEffect(() => {
+    if (useMockData || !selectedId) return;
+    const hydrated = contextIncidents.find((i) => i.id === selectedId);
+    if (!hydrated) return;
+    setLiveIncidents((prev) => prev.map((i) => (i.id === selectedId ? hydrated : i)));
+  }, [contextIncidents, selectedId, useMockData]);
+
+  const filtered = useMemo(() => {
+    if (!useMockData) {
+      return [...incidents].sort(
+        (a, b) =>
+          Number(a.status === 'resolved') - Number(b.status === 'resolved') ||
+          severityOrder[a.severity] - severityOrder[b.severity],
+      );
+    }
+    const rows = incidents
+      .filter((i) => statusFilter === 'all' || i.status === statusFilter)
+      .filter((i) => severity === 'all' || i.severity === severity)
+      .filter((i) => `${i.incidentCode} ${i.id} ${i.location} ${i.landmark}`.toLowerCase().includes(query.toLowerCase()))
+      .sort(
+        (a, b) =>
+          Number(a.status === 'resolved') - Number(b.status === 'resolved') ||
+          severityOrder[a.severity] - severityOrder[b.severity],
+      );
+    return slicePage(rows, page, LIST_PAGE_SIZE).rows;
+  }, [incidents, statusFilter, severity, query, useMockData, page]);
 
   const select = (id) => {
-    if (id) setParams({ id });
-    else setParams({});
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (id) next.set('id', id);
+      else next.delete('id');
+      return next;
+    });
   };
 
   const table = (
     <div className="panel overflow-hidden">
+      {incidentsError && (
+        <div className="border-b border-alert-critical-border bg-alert-critical-bg px-4 py-3 text-sm text-alert-critical-text" role="alert">
+          {incidentsError}
+        </div>
+      )}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[980px]">
           <caption className="sr-only">Fire incident queue</caption>
@@ -109,26 +223,54 @@ export function ManageIncidents() {
           </tbody>
         </table>
       </div>
-      {!filtered.length && (
+      {!filtered.length && !incidentsLoading && (
         <div className="flex flex-col items-center py-14 text-center">
           <InboxIcon className="h-6 w-6 text-neutral-text-muted" aria-hidden="true" />
           <p className="mt-2 text-sm font-medium text-neutral-text">No fire incidents match these filters</p>
-          <button type="button" className="mt-1 text-xs font-semibold text-neutral-text-muted hover:underline" onClick={() => { setStatusFilter('all'); setQuery(''); }}>
+          <button type="button" className="mt-1 text-xs font-semibold text-neutral-text-muted hover:underline" onClick={() => setListParams({ statusFilter: 'all', query: '', severity: 'all', page: 1 })}>
             Clear filters
           </button>
         </div>
       )}
+      <TablePagination
+        page={incidentsMeta.page}
+        totalPages={incidentsMeta.totalPages}
+        total={incidentsMeta.total}
+        limit={incidentsMeta.limit ?? LIST_PAGE_SIZE}
+        rowLabel="incidents"
+        loading={incidentsLoading}
+        onPrevious={() => setListParams({ page: Math.max(1, page - 1) })}
+        onNext={() => setListParams({ page: page + 1 })}
+      />
     </div>
   );
 
+  const stageCounts = useMemo(() => {
+    if (!useMockData) {
+      return { all: incidentsMeta.total };
+    }
+    const counts = { all: incidents.length };
+    INCIDENT_STAGES.forEach((s) => {
+      counts[s] = incidents.filter((i) => i.status === s).length;
+    });
+    return counts;
+  }, [incidents, incidentsMeta.total, useMockData]);
+
   return (
     <div>
-      <PageHeader title="Manage Fire Incidents" description="Triage, dispatch, and track every fire incident from report to resolution." />
+      <PageHeader
+        title="Manage Fire Incidents"
+        description={
+          useMockData
+            ? 'Triage, dispatch, and track every fire incident from report to resolution.'
+            : 'Live incident queue from the FireWatch API (paginated). Team dispatch still uses demo data until Phase 2.1.'
+        }
+      />
 
       <div className="mb-4 flex flex-col gap-3">
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
           {['all', ...INCIDENT_STAGES].map((s) => {
-            const count = s === 'all' ? incidents.length : incidents.filter((i) => i.status === s).length;
+            const count = s === 'all' ? stageCounts.all : useMockData ? stageCounts[s] : '—';
             const active = statusFilter === s;
             const Icon = s === 'all' ? null : incidentStatusMeta[s].icon;
             return (
@@ -136,7 +278,7 @@ export function ManageIncidents() {
                 key={s}
                 type="button"
                 aria-pressed={active}
-                onClick={() => setStatusFilter(s)}
+                onClick={() => setListParams({ statusFilter: s, page: 1 })}
                 className={`chip ${active ? 'border-neutral-active bg-neutral-active text-neutral-on-dark' : 'border-neutral-border bg-neutral-surface text-neutral-text-muted hover:bg-neutral-bg'}`}
               >
                 {Icon && <Icon className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -146,14 +288,18 @@ export function ManageIncidents() {
             );
           })}
         </div>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <div className="flex-1">
-            <Input placeholder="Search by ID, street, or landmark" value={query} onChange={(e) => setQuery(e.target.value)} startAdornment={<SearchIcon className="h-4 w-4" />} aria-label="Search incidents" />
-          </div>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+          <DeferredSearchField
+            className="flex-1"
+            value={query}
+            placeholder="Search by ID, street, or landmark"
+            aria-label="Search incidents"
+            onSearch={(q) => setListParams({ query: q, page: 1 })}
+          />
           <div className="sm:w-52">
             <Select
               value={severity}
-              onChange={(v) => setSeverity(v)}
+              onChange={(v) => setListParams({ severity: v, page: 1 })}
               options={[{ value: 'all', label: 'All severities' }, ...Object.keys(severityMeta).map((s) => ({ value: s, label: severityMeta[s].label }))]}
             />
           </div>

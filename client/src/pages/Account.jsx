@@ -5,10 +5,12 @@ import { Button } from '../components/Button.jsx';
 import { Input } from '../components/Input.jsx';
 import { Avatar } from '../components/Avatar.jsx';
 import { StatusPill } from '../components/StatusPill.jsx';
+import { PasswordRequirements } from '../components/PasswordRequirements.jsx';
 import { useAppData } from '../contexts/AppDataContext.jsx';
 import { useToast } from '../components/ToastProvider.jsx';
 import { accountStatusMeta } from '../utils/status.js';
 import { formatDateTime } from '../utils/time.js';
+import { passwordFormReady, passwordPolicyError } from '../utils/password.js';
 
 export function Account() {
   const { currentUser, saveUser } = useAppData();
@@ -22,6 +24,8 @@ export function Account() {
   const [pw, setPw] = useState({ current: '', next: '', confirm: '' });
   const [pwErrors, setPwErrors] = useState({});
   const [savingPw, setSavingPw] = useState(false);
+
+  const passwordReady = passwordFormReady(pw.next, { confirmPassword: pw.confirm, requireConfirm: true });
 
   const saveProfile = (e) => {
     e.preventDefault();
@@ -42,8 +46,8 @@ export function Account() {
     e.preventDefault();
     const errs = {};
     if (!pw.current) errs.current = 'Enter your current password.';
-    if (pw.next.length < 10) errs.next = 'Use at least 10 characters.';
-    else if (!/[0-9]/.test(pw.next) || !/[A-Z]/.test(pw.next)) errs.next = 'Include at least one number and one uppercase letter.';
+    const policyErr = passwordPolicyError(pw.next);
+    if (policyErr) errs.next = policyErr;
     if (pw.confirm !== pw.next) errs.confirm = 'Passwords do not match.';
     setPwErrors(errs);
     if (Object.keys(errs).length) return;
@@ -112,14 +116,24 @@ export function Account() {
               <KeyRoundIcon className="h-4 w-4 text-neutral-text-muted" aria-hidden="true" />
               <h2 className="text-base font-bold text-neutral-text">Change password</h2>
             </div>
-            <p className="text-sm text-neutral-text-muted">At least 10 characters with a number and an uppercase letter.</p>
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
               <Input label="Current password" type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} error={pwErrors.current} />
-              <Input label="New password" type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} error={pwErrors.next} />
+              <Input
+                label="New password"
+                type="password"
+                autoComplete="new-password"
+                value={pw.next}
+                onChange={(e) => setPw({ ...pw, next: e.target.value })}
+                error={pwErrors.next}
+                className="sm:col-span-2"
+              />
               <Input label="Confirm new password" type="password" autoComplete="new-password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} error={pwErrors.confirm} />
+              <PasswordRequirements password={pw.next} confirmPassword={pw.confirm} className="sm:col-span-2 sm:pt-1" />
             </div>
             <div className="mt-5 flex justify-end">
-              <Button type="submit" loading={savingPw}>Update password</Button>
+              <Button type="submit" loading={savingPw} disabled={!pw.current.trim() || !passwordReady}>
+                Update password
+              </Button>
             </div>
           </form>
         </div>

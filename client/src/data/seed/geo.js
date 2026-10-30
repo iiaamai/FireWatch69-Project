@@ -20,3 +20,10 @@ export function lngLatToMapPosition(coordinates) {
     y: ((maxLat - lat) / (maxLat - minLat)) * MAP_CANVAS.height,
   };
 }
+
+export function mapPositionToLngLat(position) {
+  const { minLng, maxLng, minLat, maxLat } = BARANGAY_BOUNDS;
+  const lng = minLng + (position.x / MAP_CANVAS.width) * (maxLng - minLng);
+  const lat = maxLat - (position.y / MAP_CANVAS.height) * (maxLat - minLat);
+  return [lng, lat];
+}
