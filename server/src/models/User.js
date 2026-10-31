@@ -24,6 +24,10 @@ const userSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
+    homeAddress: {
+      type: String,
+      trim: true,
+    },
     passwordHash: {
       type: String,
       required: true,
@@ -69,6 +73,7 @@ userSchema.methods.toSafeJSON = function toSafeJSON() {
     fullName: this.fullName,
     email: this.email,
     phoneNumber: this.phoneNumber,
+    homeAddress: this.homeAddress,
     role: this.role,
     accountStatus: this.accountStatus,
     statusBeforeArchive: this.statusBeforeArchive,

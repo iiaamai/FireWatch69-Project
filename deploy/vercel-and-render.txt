@@ -1,0 +1,49 @@
+FireWatch 69 — Vercel (client) + Render (server)
+================================================
+
+Prerequisites
+- MongoDB Atlas (or other hosted MongoDB). Copy the SRV connection string.
+- GitHub repo connected to Render and Vercel.
+
+--- Render (Express API) ---
+
+1. New Web Service (or Blueprint from render.yaml in repo root).
+2. Root directory: server
+3. Build command: npm install
+4. Start command: npm start
+5. Environment variables:
+   NODE_ENV=production
+   MONGODB_URI=<Atlas connection string>
+   JWT_ACCESS_SECRET=<long random string>  (auto-generated if using Blueprint)
+   WEB_ORIGIN=https://<your-vercel-app>.vercel.app
+   LOG_LEVEL=info
+6. Health check path: /api/health
+7. After deploy, open Shell in Render and run once:
+   npm run seed:admin
+   (Optional dev-only: npm run seed:demo — not for real production.)
+
+API base URL for clients:
+   https://<service-name>.onrender.com/api
+
+--- Vercel (officials web — client/) ---
+
+1. Import repo; set Root Directory to: client
+2. Framework preset: Vite (or use client/vercel.json)
+3. Environment variables (Production):
+   VITE_USE_MOCK=false
+   VITE_API_URL=https://<service-name>.onrender.com/api
+4. Deploy. client/vercel.json adds SPA rewrites for React Router.
+
+--- Mobile apps ---
+
+Set in mobile/resident_mobile/.env and mobile/responder_mobile/.env:
+   USE_MOCK=false
+   API_BASE_URL=https://<service-name>.onrender.com/api
+
+Physical devices must use a reachable host (not 10.0.2.2).
+
+--- Smoke test ---
+
+1. GET https://<render-host>/api/health → success JSON
+2. Open Vercel URL → login with seeded admin (change password after first login in prod)
+3. Confirm network tab calls VITE_API_URL, not localhost

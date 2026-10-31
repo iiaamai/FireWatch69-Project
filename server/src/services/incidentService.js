@@ -4,10 +4,12 @@ import { Incident } from '../models/Incident.js';
 import { IncidentEvent } from '../models/IncidentEvent.js';
 import { Assignment } from '../models/Assignment.js';
 import {
-  INCIDENT_EVENT_TYPE,
-  INCIDENT_STATUS,
-  INCIDENT_STATUS_VALUES,
-} from '../constants/incidents.js';
+  isIncidentOfficial,
+  isRegisteredResident,
+  isResponder,
+  RESPONDER_INCIDENT_STATUS_VALUES,
+} from '../constants/mobileAccess.js';
+import { REPORT_SOURCE, INCIDENT_EVENT_TYPE, INCIDENT_STATUS, INCIDENT_STATUS_VALUES } from '../constants/incidents.js';
 import { ASSIGNMENT_STATUS } from '../constants/teams.js';
 import { parsePagination, paginationMeta } from '../utils/pagination.js';
 import { enrichIncidentsPublicJson, enrichIncidentPublicJson } from './incidentEnrichment.js';
@@ -16,6 +18,8 @@ import { RECORD_STATUS } from '../constants/archive.js';
 import { Team } from '../models/Team.js';
 import { getActiveAssignmentForTeam } from './teamService.js';
 import { TEAM_AVAILABILITY } from '../constants/teams.js';
+import { PUBLIC_ACTIVE_INCIDENT_STATUSES } from '../constants/mobileAccess.js';
+import { applyMobileIncidentListFilter, assertResponderCanUpdateIncident } from './mobileAccessService.js';
 
 const ACTIVE_ASSIGNMENT_STATUSES = [
   ASSIGNMENT_STATUS.ASSIGNED,
@@ -95,10 +99,18 @@ async function appendEvent({
   });
 }
 
-export async function listIncidents(query) {
+export async function listIncidents(query, user = null) {
   const { page, limit, skip } = parsePagination(query);
   let filter = buildListFilter(query);
   filter = await applyTeamFilter(filter, query.teamId);
+  if (user === null && query.allowPublicAnonymous) {
+    filter = {
+      ...filter,
+      status: { $in: PUBLIC_ACTIVE_INCIDENT_STATUSES },
+    };
+  } else if (user) {
+    filter = await applyMobileIncidentListFilter(filter, user, query);
+  }
   const [total, rows] = await Promise.all([
     Incident.countDocuments(filter),
     Incident.find(filter).sort({ reportedAt: -1, createdAt: -1 }).skip(skip).limit(limit),
@@ -198,12 +210,19 @@ export async function createIncident(payload, actorId) {
   return enrichIncidentPublicJson(incident);
 }
 
-export async function updateIncidentStatus(incidentId, { status, note, rejectionReason }, actorId) {
+export async function updateIncidentStatus(incidentId, { status, note, rejectionReason }, actorId, actorRole) {
   const incident = await Incident.findById(incidentId);
   if (!incident) {
     throw new AppError('Incident not found', 404);
   }
   assertNotArchivedRecord(incident, 'Incident');
+
+  if (isResponder(actorRole)) {
+    if (!RESPONDER_INCIDENT_STATUS_VALUES.includes(status)) {
+      throw new AppError('Status not allowed for responders', 403);
+    }
+    await assertResponderCanUpdateIncident({ _id: actorId, role: actorRole }, incidentId);
+  }
 
   if (incident.status === status) {
     throw new AppError('Incident is already in that status', 400);

@@ -12,5 +12,6 @@ export function useAuth() {
     ...auth,
     signIn: auth.login,
     signOut: auth.logout,
+    refreshUser: auth.refreshUser,
   };
 }

@@ -22,7 +22,7 @@ const mockResidentUser = MockUser(
   phoneNumber: '09175550142',
 );
 
-const mockGuestLabel = 'Guest session (mock)';
+const mockGuestLabel = 'Guest session';
 
 Future<MockUser> mockResidentLogin(String email, String password) async {
   await Future<void>.delayed(const Duration(milliseconds: 400));

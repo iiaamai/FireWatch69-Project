@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../fw_screen.dart';
 
 import '../constants.dart';
-import '../data/seed_data.dart';
 import '../models/models.dart';
 import '../state/resident_app_state.dart';
 import '../widgets/fw_widgets.dart';
@@ -60,7 +59,7 @@ class _VerifiedHome extends StatelessWidget {
           style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.w800),
         ),
         SizedBox(height: 4.h),
-        ...recentUpdates.map((u) => _UpdateCard(item: u)),
+        ...app.recentUpdates.map((u) => _UpdateCard(item: u)),
       ],
     );
   }
@@ -124,7 +123,7 @@ class _AroundYouCard extends StatelessWidget {
                     Text('Around you', style: TextStyle(fontSize: 15.sp, fontWeight: FontWeight.w800)),
                     SizedBox(height: 2.h),
                     Text(
-                      '$count active fires · ${evacCenters.length} evacuation centers',
+                      '$count active fires · ${app.evacCenters.length} evacuation centers',
                       style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted),
                     ),
                   ],
@@ -335,7 +334,7 @@ class _UpdateCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = ResidentScope.of(context);
-    final code = _incidentCodeFor(item.incidentId);
+    final code = _incidentCodeFor(app, item.incidentId);
     final icon = _updateStatusIcon(item.status);
 
     return _HomeListCard(
@@ -399,11 +398,11 @@ String _shortAddress(String address) {
   return '${address.substring(0, 31)}…';
 }
 
-String _incidentCodeFor(String id) {
-  for (final i in nearbyIncidents) {
+String _incidentCodeFor(ResidentAppState app, String id) {
+  for (final i in app.activeNearby) {
     if (i.id == id) return i.incidentCode;
   }
-  for (final i in pastReports) {
+  for (final i in app.myReports) {
     if (i.id == id) return i.incidentCode;
   }
   return 'FW69-????';

@@ -7,10 +7,10 @@ import 'package:permission_handler/permission_handler.dart';
 import '../fw_screen.dart';
 
 import '../constants.dart';
-import '../data/seed_data.dart';
 import '../models/models.dart';
 import '../state/resident_app_state.dart';
 import '../widgets/fw_widgets.dart';
+import '../widgets/profile_form_sheet.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -24,51 +24,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _notifications = true;
 
   Future<void> _editProfile(BuildContext context, ResidentAppState app, ResidentProfile p) async {
-    final name = TextEditingController(text: p.fullName);
-    final phone = TextEditingController(text: p.phone);
-    final email = TextEditingController(text: p.email);
-    final address = TextEditingController(text: p.address);
-    final saved = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(ctx).viewInsets.bottom,
-          left: 16.w,
-          right: 16.w,
-          top: 16.h,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('Edit profile', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18.sp)),
-            SizedBox(height: 8.h),
-            Text(p.fullName, style: TextStyle(fontSize: 13.sp, color: Fw69Colors.neutralTextMuted)),
-            TextField(controller: name, decoration: const InputDecoration(labelText: 'Full name')),
-            TextField(controller: phone, decoration: const InputDecoration(labelText: 'Mobile')),
-            TextField(controller: email, decoration: const InputDecoration(labelText: 'Email')),
-            TextField(controller: address, decoration: const InputDecoration(labelText: 'Address')),
-            SizedBox(height: 12.h),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              style: FilledButton.styleFrom(minimumSize: Size.fromHeight(48.h)),
-              child: Text('Save changes'),
-            ),
-            SizedBox(height: 16.h),
-          ],
-        ),
-      ),
+    if (app.isGuest) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Sign in with a resident account to edit your profile.')),
+      );
+      return;
+    }
+    final result = await ProfileFormSheet.showEditProfile(
+      context,
+      fullName: p.fullName,
+      email: p.email,
+      phone: p.phone,
+      address: p.address,
     );
-    if (saved == true && context.mounted) {
-      app.updateProfile(
-        ResidentProfile(
-          firstName: name.text.split(' ').first,
-          fullName: name.text,
-          email: email.text,
-          phone: phone.text,
-          address: address.text,
-          verifiedSince: p.verifiedSince,
-        ),
+    if (result == null || !context.mounted) return;
+    final err = await app.saveProfile(
+      fullName: result.fullName,
+      phone: result.phone,
+      address: result.address,
+    );
+    if (!context.mounted) return;
+    if (err != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Profile updated')),
       );
     }
   }
@@ -85,6 +65,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       children: [
         _ProfileIdentityCard(
           profile: p,
+          canEdit: app.isVerified,
           onEdit: () => _editProfile(context, app, p),
         ),
         SizedBox(height: 16.h),
@@ -220,9 +201,10 @@ String _profileInitials(String fullName) {
 }
 
 class _ProfileIdentityCard extends StatelessWidget {
-  const _ProfileIdentityCard({required this.profile, required this.onEdit});
+  const _ProfileIdentityCard({required this.profile, required this.canEdit, required this.onEdit});
 
   final ResidentProfile profile;
+  final bool canEdit;
   final VoidCallback onEdit;
 
   @override
@@ -242,7 +224,7 @@ class _ProfileIdentityCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 GestureDetector(
-                  onTap: onEdit,
+                  onTap: canEdit ? onEdit : null,
                   child: Stack(
                     clipBehavior: Clip.none,
                     children: [
@@ -321,19 +303,20 @@ class _ProfileIdentityCard extends StatelessWidget {
             SizedBox(height: 12.h),
             _ProfileContactRow(icon: Icons.place_outlined, text: profile.address),
             SizedBox(height: 16.h),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: onEdit,
-                icon: Icon(Icons.edit_outlined, size: 18.sp),
-                label: Text('Edit profile', style: TextStyle(fontWeight: FontWeight.w600)),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: Size.fromHeight(48.h),
-                  side: const BorderSide(color: Fw69Colors.neutralBorder),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+            if (canEdit)
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: onEdit,
+                  icon: Icon(Icons.edit_outlined, size: 18.sp),
+                  label: Text('Edit profile', style: TextStyle(fontWeight: FontWeight.w600)),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: Size.fromHeight(48.h),
+                    side: const BorderSide(color: Fw69Colors.neutralBorder),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ),
@@ -476,12 +459,7 @@ class _ReportFireScreenState extends State<ReportFireScreen> {
           notesController: _notes,
           touched: _touched,
           onClose: app.back,
-          onAdjustPin: () {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Pin adjustment coming soon.')),
-            );
-          },
-          onConfirm: () {
+          onConfirm: () async {
             final guest = app.isGuest;
             final digits = _phone.text.replaceAll(RegExp(r'\D'), '');
             final nameError = guest && _name.text.trim().length < 2 ? 'Enter your name or a display name.' : null;
@@ -490,14 +468,19 @@ class _ReportFireScreenState extends State<ReportFireScreen> {
                 : null;
             setState(() => _touched = true);
             if (nameError != null || phoneError != null) return;
-            app.startReport(
+            final err = await app.startReport(
               ReportDraft(
-                location: defaultAddress,
+                location: '',
                 reporterName: guest ? _name.text.trim() : app.profile.fullName,
                 reporterPhone: guest ? digits : app.profile.phone.replaceAll(RegExp(r'\D'), ''),
                 notes: _notes.text,
               ),
             );
+            if (!context.mounted) return;
+            if (err != null) {
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+              return;
+            }
             setState(() => _step = app.sosCameraEnabled ? 'video' : 'sent');
           },
           onCancel: app.back,
@@ -542,7 +525,7 @@ class _ReportLocatingStep extends StatelessWidget {
                   Text('Getting your location…', style: TextStyle(fontSize: 18.sp, fontWeight: FontWeight.w800)),
                   SizedBox(height: 8.h),
                   Text(
-                    'Using a mock pin for responders in Barangay 69.',
+                    'Approximate responder location for Barangay 69.',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 14.sp, color: Fw69Colors.neutralTextMuted, height: 1.4),
                   ),
@@ -567,7 +550,6 @@ class _ReportConfirmStep extends StatelessWidget {
     required this.notesController,
     required this.touched,
     required this.onClose,
-    required this.onAdjustPin,
     required this.onConfirm,
     required this.onCancel,
   });
@@ -579,7 +561,6 @@ class _ReportConfirmStep extends StatelessWidget {
   final TextEditingController notesController;
   final bool touched;
   final VoidCallback onClose;
-  final VoidCallback onAdjustPin;
   final VoidCallback onConfirm;
   final VoidCallback onCancel;
 
@@ -615,29 +596,6 @@ class _ReportConfirmStep extends StatelessWidget {
                 Text('Report Fire Incident?', style: TextStyle(fontSize: 26.sp, fontWeight: FontWeight.w800, height: 1.15)),
                 SizedBox(height: 16.h),
                 _ReportLocationMapCard(),
-                SizedBox(height: 14.h),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.place_outlined, size: 22.sp, color: Fw69Colors.neutralText),
-                    SizedBox(width: 10.w),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(defaultAddress, style: TextStyle(fontSize: 15.sp, fontWeight: FontWeight.w600, height: 1.35)),
-                          SizedBox(height: 4.h),
-                          Text('GPS accuracy ±8 m', style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted)),
-                        ],
-                      ),
-                    ),
-                    TextButton.icon(
-                      onPressed: onAdjustPin,
-                      icon: Icon(Icons.open_with, size: 18.sp),
-                      label: Text('Adjust pin', style: TextStyle(fontSize: 13.sp, fontWeight: FontWeight.w600)),
-                    ),
-                  ],
-                ),
                 Padding(
                   padding: EdgeInsets.symmetric(vertical: 14.h),
                   child: const Divider(height: 1, color: Fw69Colors.neutralBorder),

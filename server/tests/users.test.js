@@ -199,3 +199,39 @@ test('DELETE archives a user and restore brings them back', async () => {
   assert.equal(restore.status, 200);
   assert.equal(restore.body.data.user.accountStatus, 'active');
 });
+
+test('PATCH /users/me updates profile fields for the signed-in user', async () => {
+  const token = await loginAs({
+    email: 'resident@example.com',
+    role: ROLES.REGISTERED_RESIDENT,
+  });
+  const res = await request(app)
+    .patch('/api/users/me')
+    .set('Authorization', `Bearer ${token}`)
+    .send({
+      fullName: 'Updated Name',
+      phoneNumber: '09171234567',
+      homeAddress: '1450 Pritil St, Brgy. 69',
+    });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.data.user.fullName, 'Updated Name');
+  assert.equal(res.body.data.user.phoneNumber, '09171234567');
+  assert.equal(res.body.data.user.homeAddress, '1450 Pritil St, Brgy. 69');
+});
+
+test('PATCH /users/me ignores homeAddress for non-residents', async () => {
+  const token = await loginAs({
+    email: 'responder@example.com',
+    role: ROLES.RESPONDER,
+  });
+  const res = await request(app)
+    .patch('/api/users/me')
+    .set('Authorization', `Bearer ${token}`)
+    .send({
+      fullName: 'Responder Updated',
+      homeAddress: 'Should not stick',
+    });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.data.user.fullName, 'Responder Updated');
+  assert.equal(res.body.data.user.homeAddress, undefined);
+});

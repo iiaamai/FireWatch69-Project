@@ -1,6 +1,7 @@
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { User } from '../models/User.js';
 import { hashPassword } from '../utils/password.js';
+import { ROLES } from '../constants/roles.js';
 import {
   deleteUserById,
   listUsers,
@@ -48,5 +49,14 @@ export const removeUser = asyncHandler(async (req, res) => {
 
 export const restoreUser = asyncHandler(async (req, res) => {
   const user = await restoreUserById(req.params.id);
+  res.status(200).json({ success: true, data: { user } });
+});
+
+export const patchMe = asyncHandler(async (req, res) => {
+  const payload = { ...req.body };
+  if (req.user.role !== ROLES.REGISTERED_RESIDENT) {
+    delete payload.homeAddress;
+  }
+  const user = await updateUserById(req.user._id.toString(), payload);
   res.status(200).json({ success: true, data: { user } });
 });

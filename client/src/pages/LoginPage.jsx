@@ -4,7 +4,7 @@ import { useAuth } from '../hooks/useAuth.js';
 import '../auth.css';
 
 export default function LoginPage() {
-  const { login, isAuthenticated, loading, useMock } = useAuth();
+  const { login, isAuthenticated, loading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState('official@firewatch69.local');
@@ -37,10 +37,7 @@ export default function LoginPage() {
       <div className="auth-card">
         <p className="auth-eyebrow">FireWatch 69</p>
         <h1 className="auth-title">Officials sign in</h1>
-        <p className="auth-muted">
-          Barangay operations portal
-          {useMock ? ' · mock data (Layer B)' : ' · live API'}
-        </p>
+        <p className="auth-muted">Barangay operations portal</p>
 
         <form className="auth-form" onSubmit={handleSubmit}>
           <label className="auth-label">

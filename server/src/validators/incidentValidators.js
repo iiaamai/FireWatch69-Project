@@ -31,6 +31,7 @@ export const listIncidentsQuerySchema = z.object({
   from: z.string().trim().optional(),
   to: z.string().trim().optional(),
   teamId: z.string().trim().optional(),
+  scope: z.enum(['public', 'mine']).optional(),
 });
 
 export const listEventsQuerySchema = z.object({

@@ -38,3 +38,12 @@ export const updateUserSchema = z
 export const patchUserStatusSchema = z.object({
   accountStatus: z.enum(ACCOUNT_STATUS_VALUES),
 });
+
+export const patchMeSchema = z
+  .object({
+    fullName: z.string().trim().min(1).optional(),
+    phoneNumber: z.string().trim().optional(),
+    homeAddress: z.string().trim().optional(),
+    password: passwordPolicySchema.optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0, { message: 'At least one field is required' });

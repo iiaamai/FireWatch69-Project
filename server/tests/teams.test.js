@@ -7,6 +7,7 @@ import { createTestUser } from './helpers/factories.js';
 import { ROLES } from '../src/constants/roles.js';
 import { Team } from '../src/models/Team.js';
 import { Incident } from '../src/models/Incident.js';
+import { Assignment } from '../src/models/Assignment.js';
 
 before(async () => {
   await connectTestDb();
@@ -85,4 +86,54 @@ test('POST /incidents/:id/assign creates assignment and dispatches incident', as
   assert.equal(res.status, 200);
   assert.equal(res.body.data.incident.status, 'dispatched');
   assert.ok(res.body.data.assignment.teamId);
+});
+
+test('responder GET /teams/assignments/list returns scoped assignments', async () => {
+  const { user: responder } = await createTestUser({
+    email: 'responder.assign@example.com',
+    password: 'Password123!',
+    role: ROLES.RESPONDER,
+    fullName: 'Test Responder',
+  });
+  const team = await Team.create({
+    teamName: 'Brgy Test Brigade',
+    teamCode: 'BT-1',
+    leader: responder._id,
+    members: [responder._id],
+    availability: 'assigned',
+    stationLocation: { type: 'Point', coordinates: [120.976, 14.615] },
+  });
+  const incident = await Incident.create({
+    incidentCode: 'FW69-2026-0888',
+    reportSource: 'staff_encoded',
+    incidentType: 'structure_fire',
+    description: 'Assignment list test',
+    severity: 'medium',
+    status: 'on_scene',
+    location: { type: 'Point', coordinates: [120.981, 14.613] },
+    reportedAt: new Date(),
+  });
+  await Assignment.create({
+    incident: incident._id,
+    team: team._id,
+    responders: [responder._id],
+    status: 'on_scene',
+    assignedAt: new Date(),
+  });
+
+  const login = await request(app)
+    .post('/api/auth/login')
+    .send({ email: 'responder.assign@example.com', password: 'Password123!' });
+  assert.equal(login.status, 200);
+  const token = login.body.data.accessToken;
+
+  const list = await request(app)
+    .get('/api/teams/assignments/list?page=1&limit=10&view=active')
+    .set('Authorization', `Bearer ${token}`);
+
+  assert.equal(list.status, 200);
+  assert.ok(Array.isArray(list.body.data.assignments));
+  assert.equal(list.body.data.assignments.length, 1);
+  assert.equal(list.body.data.assignments[0].incidentId, incident._id.toString());
+  assert.equal(list.body.data.assignments[0].teamId, team._id.toString());
 });

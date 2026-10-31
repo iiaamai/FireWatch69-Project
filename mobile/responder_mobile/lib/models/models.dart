@@ -92,9 +92,11 @@ class AssignedIncident {
     required this.timeline,
     required this.updates,
     this.hasVideo = false,
+    this.assignmentId = '',
   });
 
   final String id;
+  final String assignmentId;
   final String incidentCode;
   final String addressText;
   final String landmark;
@@ -117,6 +119,7 @@ class AssignedIncident {
   AssignedIncident copyWith({IncidentStatus? status, List<TimelineEvent>? timeline}) {
     return AssignedIncident(
       id: id,
+      assignmentId: assignmentId,
       incidentCode: incidentCode,
       addressText: addressText,
       landmark: landmark,

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   createUser,
   getUsers,
+  patchMe,
   patchUser,
   patchUserStatus,
   removeUser,
@@ -13,16 +14,26 @@ import { requireRoles } from '../middleware/requireRoles.js';
 import {
   createUserSchema,
   listUsersQuerySchema,
+  patchMeSchema,
   patchUserStatusSchema,
   updateUserSchema,
   userIdParamSchema,
 } from '../validators/userValidators.js';
+import { ROLES } from '../constants/roles.js';
 import { SYSTEM_ADMIN_ROLES } from '../constants/roles.js';
 import { listViewQuerySchema } from '../validators/archiveValidators.js';
 
 const listUsersQueryWithViewSchema = listUsersQuerySchema.merge(listViewQuerySchema);
+const profileRoles = [
+  ROLES.SYSTEM_ADMIN,
+  ROLES.BARANGAY_OFFICIAL,
+  ROLES.RESPONDER,
+  ROLES.REGISTERED_RESIDENT,
+];
 
 const router = Router();
+
+router.patch('/me', requireAuth, requireRoles(...profileRoles), validate(patchMeSchema), patchMe);
 
 router.use(requireAuth, requireRoles(...SYSTEM_ADMIN_ROLES));
 

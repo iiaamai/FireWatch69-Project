@@ -2,7 +2,7 @@ import { useAuth } from '../hooks/useAuth.js';
 import '../auth.css';
 
 export default function DashboardPage() {
-  const { user, logout, useMock } = useAuth();
+  const { user, logout } = useAuth();
 
   return (
     <div className="auth-shell auth-shell--wide">
@@ -12,7 +12,6 @@ export default function DashboardPage() {
           <h1 className="auth-title">Dashboard</h1>
           <p className="auth-muted">
             Welcome, {user?.fullName} ({user?.role})
-            {useMock ? ' · mock session' : ''}
           </p>
         </div>
         <button type="button" className="auth-button auth-button--secondary" onClick={logout}>
@@ -20,7 +19,7 @@ export default function DashboardPage() {
         </button>
       </header>
       <section className="dash-placeholder">
-        <p>Incident queue and map layers will be added in the Incidents module (Layer B).</p>
+        <p>Open incidents, teams, and evacuation modules from the sidebar.</p>
       </section>
     </div>
   );

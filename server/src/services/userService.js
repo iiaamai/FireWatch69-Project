@@ -40,14 +40,23 @@ export async function updateUserById(id, payload) {
     throw new AppError('Cannot update an archived user. Restore the account first.', 400);
   }
 
-  const { password, email, fullName, phoneNumber, role, accountStatus, departmentOrTeam } =
-    payload;
+  const {
+    password,
+    email,
+    fullName,
+    phoneNumber,
+    homeAddress,
+    role,
+    accountStatus,
+    departmentOrTeam,
+  } = payload;
 
   if (email !== undefined) {
     user.email = email.toLowerCase();
   }
   if (fullName !== undefined) user.fullName = fullName;
   if (phoneNumber !== undefined) user.phoneNumber = phoneNumber;
+  if (homeAddress !== undefined) user.homeAddress = homeAddress;
   if (role !== undefined) user.role = role;
   if (accountStatus !== undefined) {
     if (accountStatus === ACCOUNT_STATUS.ARCHIVED) {

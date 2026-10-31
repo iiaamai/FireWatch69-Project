@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "ph.barangay69.firewatch.resident_mobile"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

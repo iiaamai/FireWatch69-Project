@@ -100,7 +100,7 @@ export function Login() {
                 Back to sign in
               </Button>
               <Button className="mt-2 w-full" variant="tertiary" onClick={() => { setMode('setPassword'); setResetNew(''); setResetConfirm(''); }}>
-                Set new password (demo)
+                Set new password
               </Button>
             </div>
           ) : mode === 'setPassword' ? (
@@ -110,7 +110,7 @@ export function Login() {
               className="panel p-6 sm:p-8"
             >
               <h2 className="text-2xl font-bold tracking-tight text-neutral-text">Choose a new password</h2>
-              <p className="mt-1 text-sm text-neutral-text-muted">Demo reset flow — requirements must all be met before saving.</p>
+              <p className="mt-1 text-sm text-neutral-text-muted">Choose a strong password. All requirements must be met before saving.</p>
               <div className="mt-5 space-y-4">
                 <div>
                   <Input

@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:resident_mobile/app.dart';
+import 'package:resident_mobile/config/env_bootstrap.dart';
 
 void main() {
+  setUpAll(() async {
+    await bootstrapEnv();
+  });
+
   testWidgets('Resident login screen smoke test', (WidgetTester tester) async {
     await tester.pumpWidget(const ResidentApp());
     await tester.pumpAndSettle();

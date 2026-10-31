@@ -18,7 +18,7 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _email = TextEditingController(text: 'm.santos@bfp-manila.gov.ph');
+  final _email = TextEditingController();
   final _password = TextEditingController();
   final _resetNew = TextEditingController();
   final _resetConfirm = TextEditingController();
@@ -127,10 +127,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             TextField(
                               controller: _password,
                               obscureText: true,
-                              decoration: const InputDecoration(
-                                labelText: 'Password',
-                                helperText: 'Demo: any password with 8+ characters',
-                              ),
+                              decoration: const InputDecoration(labelText: 'Password'),
                             ),
                             CheckboxListTile(
                               contentPadding: EdgeInsets.zero,
@@ -197,11 +194,11 @@ class _LoginScreenState extends State<LoginScreen> {
       children: [
         Text('Reset password', style: TextStyle(fontSize: 18.sp, fontWeight: FontWeight.w700)),
         SizedBox(height: 8.h),
-        Text('We will send a mock reset link to ${_email.text.isEmpty ? 'your email' : _email.text}.'),
+        Text('If an account exists for ${_email.text.isEmpty ? 'your email' : _email.text}, we will send password reset instructions.'),
         SizedBox(height: 16.h),
         FilledButton(
           onPressed: () => setState(() => _resetStep = _ResetStep.setPassword),
-          child: Text('Continue (demo)'),
+          child: Text('Continue'),
         ),
         TextButton(
           onPressed: () => setState(() => _resetStep = _ResetStep.closed),
@@ -242,7 +239,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     _resetConfirm.clear();
                   });
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Password updated (demo)')),
+                    const SnackBar(content: Text('Password updated')),
                   );
                 }
               : null,

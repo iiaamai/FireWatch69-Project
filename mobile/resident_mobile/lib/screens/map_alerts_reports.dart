@@ -4,7 +4,6 @@ import '../fw_screen.dart';
 
 
 import '../constants.dart';
-import '../data/seed_data.dart';
 import '../models/models.dart';
 import '../state/resident_app_state.dart';
 import '../widgets/fw_widgets.dart';
@@ -92,7 +91,7 @@ class _VerifiedMapBody extends StatelessWidget {
   final VoidCallback onClearEvac;
 
   List<EvacCenter> _nearestEvac() {
-    return evacCenters.where((c) => c.availability != EvacAvailability.full).toList()
+    return app.evacCenters.where((c) => c.availability != EvacAvailability.full).toList()
       ..sort((a, b) => a.distanceKm.compareTo(b.distanceKm));
   }
 
@@ -100,7 +99,7 @@ class _VerifiedMapBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final incidents = app.activeNearby;
     final selectedIncident = incidents.where((i) => i.id == selectedIncidentId).firstOrNull;
-    final selectedEvac = evacCenters.where((c) => c.id == selectedEvacId).firstOrNull;
+    final selectedEvac = app.evacCenters.where((c) => c.id == selectedEvacId).firstOrNull;
     final nearest = _nearestEvac();
     final showFireSheet = selectedIncident != null && fires;
     final showEvacExpanded = selectedEvac != null && evac;
@@ -165,7 +164,7 @@ class _VerifiedMapBody extends StatelessWidget {
                               ),
                               _MapLayerChip(
                                 icon: Icons.holiday_village_outlined,
-                                label: 'Evacuation ${evacCenters.length}',
+                                label: 'Evacuation ${app.evacCenters.length}',
                                 selected: evac,
                                 onTap: () => onEvacChanged(!evac),
                               ),

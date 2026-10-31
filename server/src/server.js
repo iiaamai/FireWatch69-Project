@@ -6,7 +6,7 @@ import { getEnv } from './config/env.js';
 import { connectDb } from './config/db.js';
 import { initSockets } from './sockets/index.js';
 
-const { port, nodeEnv } = getEnv();
+const { port, nodeEnv, webOrigin } = getEnv();
 
 async function start() {
   try {
@@ -18,7 +18,11 @@ async function start() {
   }
 
   const httpServer = createServer(app);
-  const io = new Server(httpServer);
+  const io = new Server(httpServer, {
+    cors: {
+      origin: webOrigin.length > 0 ? webOrigin : true,
+    },
+  });
   initSockets(io);
 
   httpServer.listen(port, () => {

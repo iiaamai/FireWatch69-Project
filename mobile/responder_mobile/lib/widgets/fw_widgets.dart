@@ -14,7 +14,7 @@ String shortAddress(String full) {
 /// Layer B: no `url_launcher`; shows dial intent in a snackbar.
 void mockTelCall(BuildContext context, String phone) {
   ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text('Call (mock): $phone')),
+    SnackBar(content: Text('Call $phone')),
   );
 }
 

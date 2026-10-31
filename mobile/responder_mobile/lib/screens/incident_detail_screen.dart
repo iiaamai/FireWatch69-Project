@@ -79,21 +79,21 @@ class IncidentDetailScreen extends StatelessWidget {
           onMarkOnScene: () => _confirmStatus(
             context,
             'Mark on scene?',
-            'This mock does not check GPS. Command would be notified in production.',
-            () => state.setIncidentStatus(incident.id, IncidentStatus.onScene, 'Manual confirmation'),
+            'Location is not verified automatically. Command will be notified when you confirm.',
+            () async => state.setIncidentStatus(incident.id, IncidentStatus.onScene, 'Manual confirmation'),
           ),
           onReinforce: () => _requestReinforcement(context, incident.id),
           onMarkContained: () => _confirmStatus(
             context,
             'Mark fire contained?',
-            'Hold is not used in this mock. Confirm to update status.',
-            () => state.setIncidentStatus(incident.id, IncidentStatus.contained),
+            'Confirm to update the incident status.',
+            () async => state.setIncidentStatus(incident.id, IncidentStatus.contained),
           ),
           onMarkResolved: () => _confirmStatus(
             context,
             'Mark resolved?',
-            'This files a mock report only.',
-            () => state.setIncidentStatus(incident.id, IncidentStatus.resolved),
+            'This will mark the incident resolved and notify command.',
+            () async => state.setIncidentStatus(incident.id, IncidentStatus.resolved),
           ),
         ),
       ),
@@ -104,7 +104,7 @@ class IncidentDetailScreen extends StatelessWidget {
     BuildContext context,
     String title,
     String body,
-    VoidCallback onOk,
+    Future<void> Function() onOk,
   ) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -117,7 +117,7 @@ class IncidentDetailScreen extends StatelessWidget {
         ],
       ),
     );
-    if (ok == true && context.mounted) onOk();
+    if (ok == true && context.mounted) await onOk();
   }
 
   static Future<void> _requestReinforcement(BuildContext context, String id) async {
@@ -126,7 +126,7 @@ class IncidentDetailScreen extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Request reinforcements'),
-        content: const Text('Mock request: additional personnel · fire spreading.'),
+        content: const Text('Request additional personnel or resources for this incident?'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Send')),
@@ -134,9 +134,10 @@ class IncidentDetailScreen extends StatelessWidget {
       ),
     );
     if (ok == true && context.mounted) {
-      state.requestReinforcement(
+      await state.requestReinforcement(
         id,
         const Reinforcement(status: 'Requested', type: 'Additional personnel', reason: 'Fire spreading', personnel: 4),
+        notes: 'Additional personnel requested from mobile.',
       );
     }
   }

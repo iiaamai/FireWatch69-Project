@@ -76,7 +76,7 @@ export const historicalIncidentsSeedData = [
     status: 'closed',
     location: point(120.9738, 14.6102),
     addressText: 'Moriones St, Barangay 69, Tondo, Manila',
-    reporterGuest: { name: 'Anonymous guest', label: 'Guest' },
+    reporterGuest: { name: 'Ramon Dela Cruz', label: 'Guest' },
     reportedAt: new Date('2026-09-21T18:25:00.000Z'),
     resolvedAt: new Date('2026-09-21T18:45:00.000Z'),
   },

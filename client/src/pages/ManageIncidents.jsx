@@ -260,11 +260,7 @@ export function ManageIncidents() {
     <div>
       <PageHeader
         title="Manage Fire Incidents"
-        description={
-          useMockData
-            ? 'Triage, dispatch, and track every fire incident from report to resolution.'
-            : 'Live incident queue from the FireWatch API (paginated). Team dispatch still uses demo data until Phase 2.1.'
-        }
+        description="Triage, dispatch, and track every fire incident from report to resolution."
       />
 
       <div className="mb-4 flex flex-col gap-3">

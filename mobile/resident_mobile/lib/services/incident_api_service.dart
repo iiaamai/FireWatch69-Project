@@ -1,0 +1,127 @@
+import '../config/app_config.dart';
+import '../models/models.dart';
+import '../utils/incident_api_map.dart';
+import 'http_client.dart';
+
+class IncidentApiService {
+  IncidentApiService({HttpClient? http}) : _http = http ?? HttpClient();
+
+  final HttpClient _http;
+
+  Future<List<Incident>> fetchPublicIncidents({String? tokenUserId}) async {
+    final body = await _http.getJson(
+      '/incidents',
+      query: {'page': '1', 'limit': '50', 'scope': 'public'},
+      auth: tokenUserId != null,
+    );
+    final rows = body['data']['incidents'] as List<dynamic>? ?? [];
+    return rows
+        .map((row) => mapApiIncidentToUi(row as Map<String, dynamic>, currentUserId: tokenUserId))
+        .toList();
+  }
+
+  Future<List<Incident>> fetchPublicIncidentsAnonymous() async {
+    final body = await _http.getJson(
+      '/incidents',
+      query: {'page': '1', 'limit': '50'},
+      auth: false,
+    );
+    final rows = body['data']['incidents'] as List<dynamic>? ?? [];
+    return rows.map((row) => mapApiIncidentToUi(row as Map<String, dynamic>)).toList();
+  }
+
+  Future<List<Incident>> fetchMyIncidents(String userId) async {
+    final body = await _http.getJson(
+      '/incidents',
+      query: {'page': '1', 'limit': '50', 'scope': 'mine'},
+    );
+    final rows = body['data']['incidents'] as List<dynamic>? ?? [];
+    return rows
+        .map((row) => mapApiIncidentToUi(row as Map<String, dynamic>, currentUserId: userId))
+        .toList();
+  }
+
+  Future<Incident> fetchIncidentDetail(String id, {String? userId}) async {
+    final body = await _http.getJson('/incidents/$id', auth: userId != null);
+    final incidentJson = body['data']['incident'] as Map<String, dynamic>;
+    List<IncidentUpdate> updates = [];
+    try {
+      final eventsBody = await _http.getJson(
+        '/incidents/$id/events',
+        query: {'page': '1', 'limit': '20'},
+        auth: userId != null,
+      );
+      updates = mapApiEventsToUpdates(eventsBody['data']['events'] as List<dynamic>? ?? []);
+    } catch (_) {
+      updates = [];
+    }
+    if (updates.isEmpty) {
+      updates = [
+        IncidentUpdate(
+          status: statusFromApi(incidentJson['status'] as String?),
+          timeLabel: formatRelativeAgo(DateTime.tryParse(incidentJson['reportedAt'] as String? ?? '')),
+          message: 'Incident record on file.',
+        ),
+      ];
+    }
+    return mapApiIncidentToUi(
+      incidentJson,
+      currentUserId: userId,
+      updates: updates,
+    );
+  }
+
+  Future<Incident> submitResidentReport({
+    required String userId,
+    required ReportDraft draft,
+  }) async {
+    final address = draft.location.trim();
+    final body = await _http.postJson(
+      '/incidents',
+      body: {
+        'reportSource': 'resident_app',
+        'incidentType': 'structure_fire',
+        'description': draft.notes?.trim().isNotEmpty == true
+            ? draft.notes!.trim()
+            : 'Resident SOS fire report.',
+        'severity': 'high',
+        'location': {
+          'type': 'Point',
+          'coordinates': [AppConfig.defaultLng, AppConfig.defaultLat],
+        },
+        if (address.isNotEmpty) 'addressText': address,
+      },
+    );
+    final json = body['data']['incident'] as Map<String, dynamic>;
+    return mapApiIncidentToUi(json, currentUserId: userId);
+  }
+
+  Future<Incident> submitGuestReport(ReportDraft draft) async {
+    final address = draft.location.trim();
+    final body = await _http.postJson(
+      '/incidents',
+      auth: false,
+      body: {
+        'reportSource': 'guest_app',
+        'incidentType': 'structure_fire',
+        'description': draft.notes?.trim().isNotEmpty == true
+            ? draft.notes!.trim()
+            : 'Guest fire report.',
+        'severity': 'high',
+        'location': {
+          'type': 'Point',
+          'coordinates': [AppConfig.defaultLng, AppConfig.defaultLat],
+        },
+        if (address.isNotEmpty) 'addressText': address,
+        'reporterGuest': {
+          'name': draft.reporterName?.trim().isNotEmpty == true ? draft.reporterName!.trim() : 'Guest',
+          if (draft.reporterPhone != null && draft.reporterPhone!.trim().isNotEmpty)
+            'phone': draft.reporterPhone!.trim(),
+          'label': 'Guest',
+        },
+      },
+    );
+    final json = body['data']['incident'] as Map<String, dynamic>;
+    return mapApiIncidentToUi(json);
+  }
+}

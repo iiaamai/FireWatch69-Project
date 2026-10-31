@@ -39,9 +39,25 @@ const sampleIncidentBody = {
   addressText: 'Test address',
 };
 
-test('GET /incidents requires authentication', async () => {
+test('GET /incidents without auth returns public active list', async () => {
   const res = await request(app).get('/api/incidents');
-  assert.equal(res.status, 401);
+  assert.equal(res.status, 200);
+  assert.equal(res.body.success, true);
+  assert.ok(Array.isArray(res.body.data.incidents));
+});
+
+test('guest can POST incident without auth', async () => {
+  const res = await request(app).post('/api/incidents').send({
+    reportSource: 'guest_app',
+    incidentType: 'structure_fire',
+    description: 'Guest report',
+    severity: 'high',
+    location: { type: 'Point', coordinates: [120.97, 14.61] },
+    addressText: 'Guest location',
+    reporterGuest: { name: 'Guest User', phone: '09171234567' },
+  });
+  assert.equal(res.status, 201);
+  assert.equal(res.body.data.incident.reportSource, 'guest_app');
 });
 
 test('GET /incidents returns paginated list for officials', async () => {
@@ -115,7 +131,7 @@ test('PATCH /incidents/:id/status appends paginated events', async () => {
   assert.equal(statusEvent.newValue.status, 'verified');
 });
 
-test('resident role cannot list incidents', async () => {
+test('registered resident can list public active incidents', async () => {
   await createTestUser({
     email: 'resident@example.com',
     password: 'Password123!',
@@ -126,10 +142,11 @@ test('resident role cannot list incidents', async () => {
     .send({ email: 'resident@example.com', password: 'Password123!' });
 
   const res = await request(app)
-    .get('/api/incidents')
+    .get('/api/incidents?scope=public')
     .set('Authorization', `Bearer ${login.body.data.accessToken}`);
 
-  assert.equal(res.status, 403);
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(res.body.data.incidents));
 });
 
 test('system admin can archive incident and official cannot', async () => {

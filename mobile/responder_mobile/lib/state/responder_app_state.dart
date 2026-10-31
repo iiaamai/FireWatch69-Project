@@ -2,23 +2,53 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../config/app_config.dart';
 import '../data/seed_data.dart';
 import '../models/models.dart';
+import '../services/auth_api_service.dart';
+import '../services/http_client.dart';
 import '../services/mock_auth_service.dart';
+import '../services/responder_api_service.dart';
+import '../utils/responder_api_map.dart';
 
 /// Layer B mock progression on the navigation screen (not real GPS).
 enum NavigationMockPhase { following, offRoute, rerouted, arrived }
 
 class ResponderAppState extends ChangeNotifier {
-  ResponderAppState({MockAuthService? auth}) : auth = auth ?? MockAuthService();
+  ResponderAppState({
+    MockAuthService? auth,
+    AuthApiService? authApi,
+    AssignmentApiService? assignmentApi,
+    ResponderIncidentApiService? incidentApi,
+    NotificationApiService? notificationApi,
+    TeamApiService? teamApi,
+  })  : auth = auth ?? MockAuthService(),
+        _authApi = authApi ?? AuthApiService(),
+        _assignmentApi = assignmentApi ?? AssignmentApiService(),
+        _incidentApi = incidentApi ?? ResponderIncidentApiService(),
+        _notificationApi = notificationApi ?? NotificationApiService(),
+        _teamApi = teamApi ?? TeamApiService() {
+    if (useMock) {
+      _loadMockCatalog();
+    }
+  }
 
   final MockAuthService auth;
+  final AuthApiService _authApi;
+  final AssignmentApiService _assignmentApi;
+  final ResponderIncidentApiService _incidentApi;
+  final NotificationApiService _notificationApi;
+  final TeamApiService _teamApi;
+
+  bool get useMock => AppConfig.useMock;
+
+  List<TeamMember> _liveTeamMembers = [];
 
   bool signedIn = false;
   AppTab tab = AppTab.incidents;
-  List<AssignedIncident> incidents = List.of(seedIncidents);
-  List<AppNotification> notifications = List.of(seedNotifications);
-  List<FeedEvent> feed = List.of(seedFeed);
+  List<AssignedIncident> incidents = [];
+  List<AppNotification> notifications = [];
+  List<FeedEvent> feed = [];
   ResponderProfile profile = responderProfileSeed;
   String? openIncidentId;
   bool navigationOpen = false;
@@ -26,7 +56,12 @@ class ResponderAppState extends ChangeNotifier {
   bool navigationArrivalDismissed = false;
   DateTime? _navigationStartedAt;
   Timer? _navigationMockTimer;
-  final Map<String, Reinforcement> reinforcements = Map.of(seedReinforcements);
+  final Map<String, Reinforcement> reinforcements = {};
+  final Map<String, String> _assignmentIdByIncident = {};
+
+  String? _userId;
+  String? liveError;
+  bool liveLoading = false;
 
   /// Layer B profile permission toggles (not OS permission_handler).
   bool permissionGps = true;
@@ -40,6 +75,11 @@ class ResponderAppState extends ChangeNotifier {
       navigationPhase == NavigationMockPhase.arrived &&
       !navigationArrivalDismissed;
 
+  List<TeamMember> get teamMembers {
+    if (useMock) return seedTeamMembers;
+    return _liveTeamMembers;
+  }
+
   AssignedIncident? get detailIncident {
     final id = openIncidentId;
     if (id == null) return null;
@@ -50,9 +90,6 @@ class ResponderAppState extends ChangeNotifier {
   }
 
   AssignedIncident? get activeAssignment {
-    for (final i in incidents) {
-      if (i.teamName.startsWith('Engine 1') && i.status.isEnRouteBucket) return i;
-    }
     for (final i in incidents) {
       if (i.status.isEnRouteBucket) return i;
     }
@@ -69,22 +106,207 @@ class ResponderAppState extends ChangeNotifier {
     }).toList();
   }
 
+  Future<void> bootstrapSession() async {
+    if (useMock) return;
+    try {
+      final token = await _authApi.readToken();
+      if (token == null || token.isEmpty) return;
+      final user = await _authApi.fetchMe();
+      if (user['role'] != 'responder') {
+        await _authApi.signOut();
+        return;
+      }
+      _userId = user['id'] as String?;
+      profile = profileFromApiUser(user);
+      signedIn = true;
+      await refreshLiveData();
+      notifyListeners();
+    } catch (_) {
+      await _authApi.signOut();
+    }
+  }
+
+  void _loadMockCatalog() {
+    incidents = List.of(seedIncidents);
+    notifications = List.of(seedNotifications);
+    feed = List.of(seedFeed);
+    reinforcements
+      ..clear()
+      ..addAll(seedReinforcements);
+  }
+
   Future<void> signIn(String email, String password) async {
-    await auth.login(email, password);
+    liveError = null;
+    if (useMock) {
+      await auth.login(email, password);
+      signedIn = true;
+      profile = responderProfileSeed.copyWith(email: email.trim().toLowerCase());
+      _loadMockCatalog();
+      tab = AppTab.incidents;
+      notifyListeners();
+      return;
+    }
+
+    await _authApi.login(email, password);
+    final user = await _authApi.fetchMe();
+    if (user['role'] != 'responder') {
+      await _authApi.signOut();
+      throw Exception('This app is for responder accounts only.');
+    }
+    _userId = user['id'] as String?;
+    profile = profileFromApiUser(user);
     signedIn = true;
-    profile = responderProfileSeed.copyWith(email: email.trim().toLowerCase());
     tab = AppTab.incidents;
+    await refreshLiveData();
     notifyListeners();
   }
 
-  void signOut() {
-    auth.signOut();
+  Future<void> signOut() async {
+    if (useMock) {
+      auth.signOut();
+    } else {
+      await _authApi.signOut();
+    }
     signedIn = false;
     openIncidentId = null;
+    _userId = null;
+    _assignmentIdByIncident.clear();
+    reinforcements.clear();
+    _liveTeamMembers = [];
     _stopNavigationMock();
     navigationOpen = false;
     _resetProfilePermissions();
+    if (useMock) {
+      _loadMockCatalog();
+    } else {
+      incidents = [];
+      notifications = [];
+      feed = [];
+      _liveTeamMembers = [];
+    }
     notifyListeners();
+  }
+
+  Future<void> refreshLiveData() async {
+    if (useMock || !signedIn) return;
+    liveLoading = true;
+    liveError = null;
+    notifyListeners();
+    try {
+      final assignmentRows = await _assignmentApi.fetchAssignments();
+      _assignmentIdByIncident.clear();
+      reinforcements.clear();
+
+      final loaded = <AssignedIncident>[];
+      final loadErrors = <String>[];
+
+      if (assignmentRows.isEmpty) {
+        liveError =
+            'No assignments returned from the server. Check that your account is on a dispatched team and seed data is loaded.';
+      }
+
+      for (final row in assignmentRows) {
+        final incidentId = row['incidentId'] as String?;
+        final assignmentId = row['id'] as String?;
+        if (incidentId == null || assignmentId == null) {
+          loadErrors.add('Skipped assignment with missing ids');
+          continue;
+        }
+        try {
+          _assignmentIdByIncident[incidentId] = assignmentId;
+          final req = reinforcementFromAssignment(row);
+          if (req != null) {
+            reinforcements[incidentId] = req;
+          }
+          final incidentJson = await _incidentApi.fetchIncident(incidentId);
+          List<Map<String, dynamic>> eventRows = [];
+          try {
+            eventRows = await _incidentApi.fetchEvents(incidentId);
+          } catch (_) {
+            eventRows = [];
+          }
+          final updates = mapApiEventsToIncidentUpdates(eventRows);
+          loaded.add(
+            mapApiToAssignedIncident(
+              incidentJson: incidentJson,
+              assignmentId: assignmentId,
+              updates: updates,
+              assignmentJson: row,
+            ),
+          );
+        } catch (e) {
+          loadErrors.add(
+            '${row['incidentId'] ?? '?'}: ${e is ApiException ? e.message : e.toString()}',
+          );
+        }
+      }
+      incidents = loaded;
+
+      if (loadErrors.isNotEmpty) {
+        final partial = loadErrors.join(' · ');
+        liveError = loaded.isEmpty
+            ? 'Could not load assignments. $partial'
+            : 'Some assignments failed to load. $partial';
+      }
+
+      final teamId = _primaryTeamIdFromAssignments(assignmentRows);
+      if (teamId != null) {
+        await _loadTeamRoster(teamId);
+      } else {
+        _liveTeamMembers = [];
+      }
+
+      final notifRows = await _notificationApi.fetchNotifications();
+      final codeByIncident = {for (final i in incidents) i.id: i.incidentCode};
+      final addrByIncident = {for (final i in incidents) i.id: i.addressText};
+      notifications = notifRows
+          .map(
+            (n) => mapApiToNotification(
+              n,
+              incidentCodeFallback: codeByIncident[n['relatedIncident']] ?? '',
+              locationFallback: addrByIncident[n['relatedIncident']] ?? '',
+            ),
+          )
+          .toList();
+
+      final assignmentFeed = buildFeedFromAssignments(loaded);
+      final notificationFeed = notifications.map(feedFromNotification).toList();
+      feed = mergeFeedEvents(assignmentFeed, notificationFeed);
+    } on ApiException catch (e) {
+      liveError = e.message;
+    } catch (e) {
+      liveError = e.toString();
+    } finally {
+      liveLoading = false;
+      notifyListeners();
+    }
+  }
+
+  String? _primaryTeamIdFromAssignments(List<Map<String, dynamic>> rows) {
+    for (final row in rows) {
+      final teamId = row['teamId'] as String?;
+      if (teamId != null && teamId.isNotEmpty) return teamId;
+    }
+    return null;
+  }
+
+  Future<void> _loadTeamRoster(String teamId) async {
+    try {
+      final detail = await _teamApi.fetchTeamDetail(teamId);
+      final team = detail['team'] as Map<String, dynamic>?;
+      if (team != null) {
+        profile = profileWithTeamContext(profile, team);
+      }
+      _liveTeamMembers = mapTeamDetailToMembers(
+        teamDetail: detail,
+        currentUserId: _userId,
+      );
+    } on ApiException catch (e) {
+      liveError = liveError == null ? e.message : '${liveError!} · Team: ${e.message}';
+      _liveTeamMembers = [];
+    } catch (_) {
+      _liveTeamMembers = [];
+    }
   }
 
   void _resetProfilePermissions() {
@@ -130,7 +352,11 @@ class ResponderAppState extends ChangeNotifier {
 
   void setTab(AppTab next) {
     tab = next;
-    notifyListeners();
+    if (!useMock && signedIn && (next == AppTab.alerts || next == AppTab.team)) {
+      refreshLiveData();
+    } else {
+      notifyListeners();
+    }
   }
 
   void openIncident(String id) {
@@ -146,8 +372,8 @@ class ResponderAppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void startNavigation(String id) {
-    setIncidentStatus(id, IncidentStatus.responding, 'Team started navigation');
+  Future<void> startNavigation(String id) async {
+    await setIncidentStatus(id, IncidentStatus.responding, 'Team started navigation');
     navigationOpen = true;
     openIncidentId = id;
     navigationPhase = NavigationMockPhase.following;
@@ -170,8 +396,8 @@ class ResponderAppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void confirmNavigationOnScene(String id) {
-    setIncidentStatus(id, IncidentStatus.onScene, 'On scene (geofence mock)');
+  Future<void> confirmNavigationOnScene(String id) async {
+    await setIncidentStatus(id, IncidentStatus.onScene, 'On scene (manual confirmation)');
     endNavigation();
   }
 
@@ -203,7 +429,23 @@ class ResponderAppState extends ChangeNotifier {
     }
   }
 
-  void setIncidentStatus(String id, IncidentStatus status, [String? detail]) {
+  Future<void> setIncidentStatus(String id, IncidentStatus status, [String? detail]) async {
+    if (useMock) {
+      _applyLocalStatus(id, status, detail);
+      return;
+    }
+    try {
+      liveError = null;
+      await _incidentApi.patchStatus(id, status: statusToApi(status), note: detail);
+      await _reloadIncident(id);
+    } on ApiException catch (e) {
+      liveError = e.message;
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  void _applyLocalStatus(String id, IncidentStatus status, [String? detail]) {
     incidents = incidents.map((i) {
       if (i.id != id) return i;
       return i.copyWith(
@@ -213,7 +455,7 @@ class ResponderAppState extends ChangeNotifier {
           TimelineEvent(
             label: status.label,
             timeLabel: _now(),
-            detail: detail ?? 'Engine 1 · Alpha',
+            detail: detail ?? i.teamName,
           ),
         ],
       );
@@ -232,28 +474,72 @@ class ResponderAppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void requestReinforcement(String id, Reinforcement req) {
-    reinforcements[id] = req;
-    feed = [
-      FeedEvent(
-        id: 'f-${DateTime.now().millisecondsSinceEpoch}',
-        incidentId: id,
-        incidentCode: incidents.firstWhere((i) => i.id == id).incidentCode,
-        text: 'Reinforcement requested: ${req.type}',
-        timeLabel: _now(),
-        kind: FeedKind.reinforcement,
-      ),
-      ...feed,
-    ];
+  Future<void> _reloadIncident(String id) async {
+    final assignmentId = _assignmentIdByIncident[id];
+    if (assignmentId == null) {
+      await refreshLiveData();
+      return;
+    }
+    final incidentJson = await _incidentApi.fetchIncident(id);
+    final eventRows = await _incidentApi.fetchEvents(id);
+    final updates = mapApiEventsToIncidentUpdates(eventRows);
+    final mapped = mapApiToAssignedIncident(
+      incidentJson: incidentJson,
+      assignmentId: assignmentId,
+      updates: updates,
+    );
+    incidents = incidents.map((i) => i.id == id ? mapped : i).toList();
     notifyListeners();
   }
 
-  void markRead(String id) {
+  Future<void> requestReinforcement(String id, Reinforcement req, {String? notes}) async {
+    if (useMock) {
+      reinforcements[id] = req;
+      feed = [
+        FeedEvent(
+          id: 'f-${DateTime.now().millisecondsSinceEpoch}',
+          incidentId: id,
+          incidentCode: incidents.firstWhere((i) => i.id == id).incidentCode,
+          text: 'Reinforcement requested: ${req.type}',
+          timeLabel: _now(),
+          kind: FeedKind.reinforcement,
+        ),
+        ...feed,
+      ];
+      notifyListeners();
+      return;
+    }
+
+    final assignmentId = _assignmentIdByIncident[id];
+    if (assignmentId == null) {
+      throw ApiException('No assignment found for this incident');
+    }
+    await _assignmentApi.requestReinforcement(
+      assignmentId,
+      notes: notes ?? req.reason,
+    );
+    reinforcements[id] = req;
+    await refreshLiveData();
+  }
+
+  Future<void> markRead(String id) async {
+    if (useMock) {
+      notifications = notifications.map((n) => n.id == id ? n.copyWith(read: true) : n).toList();
+      notifyListeners();
+      return;
+    }
+    await _notificationApi.markRead(id);
     notifications = notifications.map((n) => n.id == id ? n.copyWith(read: true) : n).toList();
     notifyListeners();
   }
 
-  void markAllRead() {
+  Future<void> markAllRead() async {
+    if (useMock) {
+      notifications = notifications.map((n) => n.copyWith(read: true)).toList();
+      notifyListeners();
+      return;
+    }
+    await _notificationApi.markAllRead();
     notifications = notifications.map((n) => n.copyWith(read: true)).toList();
     notifyListeners();
   }
@@ -261,6 +547,42 @@ class ResponderAppState extends ChangeNotifier {
   void updateProfile(ResponderProfile next) {
     profile = next;
     notifyListeners();
+  }
+
+  Future<String?> saveProfileFields({
+    required String fullName,
+    required String phone,
+  }) async {
+    if (useMock) {
+      profile = profile.copyWith(fullName: fullName.trim(), phone: phone.trim());
+      notifyListeners();
+      return null;
+    }
+    try {
+      liveError = null;
+      final user = await _authApi.patchMe({
+        'fullName': fullName.trim(),
+        'phoneNumber': phone.trim(),
+      });
+      profile = profileFromApiUser(user);
+      await refreshLiveData();
+      notifyListeners();
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    }
+  }
+
+  Future<String?> changePassword(String password) async {
+    if (useMock) {
+      return null;
+    }
+    try {
+      await _authApi.patchMe({'password': password});
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    }
   }
 
   String _now() {

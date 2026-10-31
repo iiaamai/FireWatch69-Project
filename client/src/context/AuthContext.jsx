@@ -74,6 +74,12 @@ export function AuthProvider({ children }) {
     setError(null);
   }, []);
 
+  const refreshUser = useCallback(async () => {
+    const me = await authService.fetchMe();
+    setUser(me);
+    return me;
+  }, []);
+
   const value = useMemo(
     () => ({
       user,
@@ -81,10 +87,11 @@ export function AuthProvider({ children }) {
       error,
       login,
       logout,
+      refreshUser,
       isAuthenticated: Boolean(user),
       useMock: getClientEnv().useMock,
     }),
-    [user, loading, error, login, logout],
+    [user, loading, error, login, logout, refreshUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

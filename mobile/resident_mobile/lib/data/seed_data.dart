@@ -14,7 +14,7 @@ abstract final class SeedIds {
   static const ecParishHall = '671f00030000000000000003';
 }
 
-const defaultAddress = '1450 Pritil St, Brgy. 69, Tondo, Manila (fictional)';
+const defaultAddress = '1450 Pritil St, Brgy. 69, Tondo, Manila';
 
 final residentProfileSeed = ResidentProfile(
   firstName: 'Maricel',
@@ -124,7 +124,7 @@ final nearbyIncidents = [
   ),
 ];
 
-/// Layer B resolved demo — full detail layout (video, reinforcement, timeline).
+/// Resolved sample incident — full detail layout (video, reinforcement, timeline).
 final pastReports = [
   Incident(
     id: '671f00040000000000000007',
@@ -219,7 +219,7 @@ final pastReports = [
     reportedAgo: '1 day ago',
     lastUpdateLabel: 'Sep 28, 10:49 PM',
     distanceKm: 0.4,
-    description: 'Electrical overload fire (fictional closed record).',
+    description: 'Electrical overload fire in a residential unit.',
     isMine: true,
     updates: [
       IncidentUpdate(status: IncidentStatus.submitted, timeLabel: '9:14 PM', message: 'Fire reported.'),
@@ -232,7 +232,7 @@ final evacCenters = [
   EvacCenter(
     id: SeedIds.ecCoveredCourt,
     name: 'Barangay 69 Covered Court',
-    addressText: 'Herbosa St cor. Pritil St (fictional demo address)',
+    addressText: 'Herbosa St cor. Pritil St, Tondo, Manila',
     availability: EvacAvailability.limited,
     capacity: 250,
     occupancy: 186,
@@ -242,7 +242,7 @@ final evacCenters = [
   EvacCenter(
     id: SeedIds.ecTondoElem,
     name: 'Tondo Elementary School – Annex',
-    addressText: 'Moriones St, Tondo, Manila (fictional)',
+    addressText: 'Moriones St, Tondo, Manila',
     availability: EvacAvailability.limited,
     capacity: 400,
     occupancy: 352,
@@ -252,7 +252,7 @@ final evacCenters = [
   EvacCenter(
     id: SeedIds.ecParishHall,
     name: 'Sto. Niño Parish Hall',
-    addressText: 'N. Zamora St, Tondo, Manila (fictional)',
+    addressText: 'N. Zamora St, Tondo, Manila',
     availability: EvacAvailability.full,
     capacity: 120,
     occupancy: 120,

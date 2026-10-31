@@ -8,7 +8,9 @@ import {
   listTeams,
   restoreTeamById,
   updateTeam,
+  requestAssignmentReinforcement,
 } from '../services/teamService.js';
+import { assertCanReadTeam } from '../services/mobileAccessService.js';
 
 export const getTeams = asyncHandler(async (req, res) => {
   const result = await listTeams(req.query);
@@ -16,6 +18,7 @@ export const getTeams = asyncHandler(async (req, res) => {
 });
 
 export const getTeam = asyncHandler(async (req, res) => {
+  await assertCanReadTeam(req.user, req.params.id);
   const result = await getTeamById(req.params.id);
   res.status(200).json({ success: true, data: result });
 });
@@ -46,6 +49,11 @@ export const postAssignTeam = asyncHandler(async (req, res) => {
 });
 
 export const getAssignments = asyncHandler(async (req, res) => {
-  const result = await listAssignments(req.query);
+  const result = await listAssignments(req.query, req.user);
   res.status(200).json({ success: true, data: { assignments: result.assignments }, meta: result.meta });
+});
+
+export const patchAssignmentReinforcement = asyncHandler(async (req, res) => {
+  const assignment = await requestAssignmentReinforcement(req.params.assignmentId, req.body, req.user);
+  res.status(200).json({ success: true, data: { assignment } });
 });

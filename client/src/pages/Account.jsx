@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CameraIcon, ShieldCheckIcon, KeyRoundIcon } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader.jsx';
 import { Button } from '../components/Button.jsx';
@@ -7,13 +7,16 @@ import { Avatar } from '../components/Avatar.jsx';
 import { StatusPill } from '../components/StatusPill.jsx';
 import { PasswordRequirements } from '../components/PasswordRequirements.jsx';
 import { useAppData } from '../contexts/AppDataContext.jsx';
+import { useAuth } from '../contexts/AuthContext.jsx';
 import { useToast } from '../components/ToastProvider.jsx';
+import { patchMeApi } from '../services/userService.js';
 import { accountStatusMeta } from '../utils/status.js';
 import { formatDateTime } from '../utils/time.js';
 import { passwordFormReady, passwordPolicyError } from '../utils/password.js';
 
 export function Account() {
-  const { currentUser, saveUser } = useAppData();
+  const { currentUser, saveUser, useMockData } = useAppData();
+  const { refreshUser } = useAuth();
   const { addToast } = useToast();
   const fileRef = useRef(null);
   const [name, setName] = useState(currentUser.name);
@@ -21,42 +24,72 @@ export function Account() {
   const [phone, setPhone] = useState(currentUser.phone);
   const [profileError, setProfileError] = useState({});
   const [savingProfile, setSavingProfile] = useState(false);
-  const [pw, setPw] = useState({ current: '', next: '', confirm: '' });
+  const [pw, setPw] = useState({ next: '', confirm: '' });
   const [pwErrors, setPwErrors] = useState({});
   const [savingPw, setSavingPw] = useState(false);
 
+  useEffect(() => {
+    setName(currentUser.name);
+    setEmail(currentUser.email);
+    setPhone(currentUser.phone);
+  }, [currentUser.id, currentUser.name, currentUser.email, currentUser.phone]);
+
   const passwordReady = passwordFormReady(pw.next, { confirmPassword: pw.confirm, requireConfirm: true });
 
-  const saveProfile = (e) => {
+  const saveProfile = async (e) => {
     e.preventDefault();
     const errs = {};
     if (!name.trim()) errs.name = 'Name is required.';
-    if (!/^\S+@\S+\.\S+$/.test(email)) errs.email = 'Enter a valid email address.';
+    if (useMockData && !/^\S+@\S+\.\S+$/.test(email)) errs.email = 'Enter a valid email address.';
     setProfileError(errs);
     if (Object.keys(errs).length) return;
+
     setSavingProfile(true);
-    window.setTimeout(() => {
-      saveUser({ ...currentUser, name: name.trim(), email: email.trim(), phone: phone.trim() });
+    try {
+      if (useMockData) {
+        await saveUser({ ...currentUser, name: name.trim(), email: email.trim(), phone: phone.trim() });
+        addToast({ type: 'success', message: 'Profile updated' });
+      } else {
+        await patchMeApi({
+          fullName: name.trim(),
+          phoneNumber: phone.trim(),
+        });
+        await refreshUser();
+        addToast({ type: 'success', message: 'Profile updated' });
+      }
+    } catch (err) {
+      addToast({ type: 'error', message: err.message || 'Failed to update profile' });
+    } finally {
       setSavingProfile(false);
-      addToast({ type: 'success', message: 'Profile updated' });
-    }, 600);
+    }
   };
 
-  const savePassword = (e) => {
+  const savePassword = async (e) => {
     e.preventDefault();
     const errs = {};
-    if (!pw.current) errs.current = 'Enter your current password.';
     const policyErr = passwordPolicyError(pw.next);
     if (policyErr) errs.next = policyErr;
     if (pw.confirm !== pw.next) errs.confirm = 'Passwords do not match.';
     setPwErrors(errs);
     if (Object.keys(errs).length) return;
+
     setSavingPw(true);
-    window.setTimeout(() => {
+    try {
+      if (useMockData) {
+        await new Promise((resolve) => {
+          window.setTimeout(resolve, 400);
+        });
+        addToast({ type: 'success', message: 'Password changed (mock mode)' });
+      } else {
+        await patchMeApi({ password: pw.next });
+        addToast({ type: 'success', message: 'Password updated' });
+      }
+      setPw({ next: '', confirm: '' });
+    } catch (err) {
+      addToast({ type: 'error', message: err.message || 'Failed to update password' });
+    } finally {
       setSavingPw(false);
-      setPw({ current: '', next: '', confirm: '' });
-      addToast({ type: 'success', message: 'Password changed. Other sessions were signed out.' });
-    }, 700);
+    }
   };
 
   return (
@@ -102,7 +135,16 @@ export function Account() {
             <p className="text-sm text-neutral-text-muted">This information appears on reports and activity logs.</p>
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Input label="Full name" value={name} onChange={(e) => setName(e.target.value)} error={profileError.name} />
-              <Input label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} error={profileError.email} />
+              <Input
+                label="Email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                error={profileError.email}
+                readOnly={!useMockData}
+                disabled={!useMockData}
+                helperText={!useMockData ? 'Contact an administrator to change your email.' : undefined}
+              />
               <Input label="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
               <Input label="Role" value={currentUser.role} readOnly disabled helperText="Contact an administrator to change roles." />
             </div>
@@ -116,8 +158,7 @@ export function Account() {
               <KeyRoundIcon className="h-4 w-4 text-neutral-text-muted" aria-hidden="true" />
               <h2 className="text-base font-bold text-neutral-text">Change password</h2>
             </div>
-            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <Input label="Current password" type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} error={pwErrors.current} />
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Input
                 label="New password"
                 type="password"
@@ -125,13 +166,12 @@ export function Account() {
                 value={pw.next}
                 onChange={(e) => setPw({ ...pw, next: e.target.value })}
                 error={pwErrors.next}
-                className="sm:col-span-2"
               />
               <Input label="Confirm new password" type="password" autoComplete="new-password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} error={pwErrors.confirm} />
               <PasswordRequirements password={pw.next} confirmPassword={pw.confirm} className="sm:col-span-2 sm:pt-1" />
             </div>
             <div className="mt-5 flex justify-end">
-              <Button type="submit" loading={savingPw} disabled={!pw.current.trim() || !passwordReady}>
+              <Button type="submit" loading={savingPw} disabled={!passwordReady}>
                 Update password
               </Button>
             </div>

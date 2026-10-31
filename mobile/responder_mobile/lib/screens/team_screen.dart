@@ -5,7 +5,7 @@ import '../fw_screen.dart';
 
 import '../app.dart';
 import '../constants.dart';
-import '../data/seed_data.dart';
+import '../data/seed_data.dart' show responderTeamAvgResponse, responderTeamShift;
 import '../models/models.dart';
 import '../widgets/fw_widgets.dart';
 import '../widgets/member_sheet.dart';
@@ -18,8 +18,18 @@ class TeamScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = ResponderScope.of(context);
-    final leader = seedTeamMembers.firstWhere((m) => m.isLeader);
-    final members = seedTeamMembers.where((m) => !m.isLeader).toList();
+    final members = state.teamMembers;
+    if (members.isEmpty) {
+      return Scaffold(
+        backgroundColor: Fw69Colors.neutralBg,
+        appBar: AppBar(title: const Text('Team')),
+        body: const Center(child: Text('No team roster available.')),
+      );
+    }
+    final teamLeader = members.any((m) => m.isLeader)
+        ? members.firstWhere((m) => m.isLeader)
+        : members.first;
+    final roster = members.where((m) => m.id != teamLeader.id).toList();
     final profile = state.profile;
 
     return Scaffold(
@@ -57,7 +67,7 @@ class TeamScreen extends StatelessWidget {
       body: ListView(
         padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, fw69NavClearance),
         children: [
-          _HeroCard(leader: leader, profile: profile),
+          _HeroCard(leader: teamLeader, profile: profile, memberCount: members.length),
           SizedBox(height: 20.h),
           Text(
             'TEAM STATUS',
@@ -71,7 +81,7 @@ class TeamScreen extends StatelessWidget {
           SizedBox(height: 8.h),
           Row(
             children: _statuses.map((s) {
-              final count = seedTeamMembers.where((m) => m.status == s).length;
+              final count = members.where((m) => m.status == s).length;
               return Expanded(child: _StatusTile(status: s, count: count));
             }).toList(),
           ),
@@ -94,7 +104,7 @@ class TeamScreen extends StatelessWidget {
           SizedBox(height: 8.h),
           Card(
             margin: EdgeInsets.zero,
-            child: _MemberRow(member: leader, showCall: false, profile: profile),
+            child: _MemberRow(member: teamLeader, showCall: false, profile: profile),
           ),
           SizedBox(height: 20.h),
           Row(
@@ -111,7 +121,7 @@ class TeamScreen extends StatelessWidget {
                 ),
               ),
               Text(
-                '${members.length} / ${members.length}',
+                '${roster.length} / ${members.length}',
                 style: TextStyle(fontSize: 11.sp, fontWeight: FontWeight.w600, color: Fw69Colors.neutralTextMuted),
               ),
             ],
@@ -121,9 +131,9 @@ class TeamScreen extends StatelessWidget {
             margin: EdgeInsets.zero,
             child: Column(
               children: [
-                for (var i = 0; i < members.length; i++) ...[
-                  _MemberRow(member: members[i], showCall: true),
-                  if (i < members.length - 1)
+                for (var i = 0; i < roster.length; i++) ...[
+                  _MemberRow(member: roster[i], showCall: true),
+                  if (i < roster.length - 1)
                     Divider(height: 1.h, indent: 72, color: Fw69Colors.neutralDivider),
                 ],
               ],
@@ -136,10 +146,11 @@ class TeamScreen extends StatelessWidget {
 }
 
 class _HeroCard extends StatelessWidget {
-  const _HeroCard({required this.leader, required this.profile});
+  const _HeroCard({required this.leader, required this.profile, required this.memberCount});
 
   final TeamMember leader;
   final ResponderProfile profile;
+  final int memberCount;
 
   @override
   Widget build(BuildContext context) {
@@ -172,7 +183,7 @@ class _HeroCard extends StatelessWidget {
               children: [
                 Expanded(child: _heroStat('LEADER', leaderShort)),
                 SizedBox(width: 8.w),
-                Expanded(child: _heroStat('MEMBERS', '${seedTeamMembers.length}', icon: Icons.groups_outlined)),
+                Expanded(child: _heroStat('MEMBERS', '$memberCount', icon: Icons.groups_outlined)),
                 SizedBox(width: 8.w),
                 Expanded(child: _heroStat('AVG RESP.', responderTeamAvgResponse, icon: Icons.timer_outlined)),
               ],

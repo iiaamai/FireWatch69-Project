@@ -10,6 +10,7 @@ import {
 import { INCIDENT_EVENT_TYPE, INCIDENT_STATUS } from '../constants/incidents.js';
 import { enrichIncidentPublicJson } from './incidentEnrichment.js';
 import { parsePagination, paginationMeta } from '../utils/pagination.js';
+import { applyMobileAssignmentListFilter, assertResponderCanUpdateIncident } from './mobileAccessService.js';
 import {
   applyRecordStatusListFilter,
   assertNotArchivedRecord,
@@ -95,11 +96,30 @@ export async function listTeams(query) {
 }
 
 export async function getTeamById(id) {
-  const team = await Team.findById(id);
+  const team = await Team.findById(id)
+    .populate('leader', 'fullName phoneNumber')
+    .populate('members', 'fullName phoneNumber');
   if (!team) throw new AppError('Team not found', 404);
   const active = await getActiveAssignmentForTeam(team._id);
+  const json = team.toPublicJSON();
   return {
-    team: team.toPublicJSON(),
+    team: {
+      ...json,
+      leaderUser: team.leader?.fullName
+        ? {
+            id: team.leader._id.toString(),
+            fullName: team.leader.fullName,
+            phoneNumber: team.leader.phoneNumber ?? '',
+          }
+        : null,
+      memberUsers: (team.members ?? [])
+        .filter((m) => m && typeof m === 'object' && m.fullName)
+        .map((m) => ({
+          id: m._id.toString(),
+          fullName: m.fullName,
+          phoneNumber: m.phoneNumber ?? '',
+        })),
+    },
     activeAssignment: active ? active.toPublicJSON() : null,
   };
 }
@@ -239,13 +259,16 @@ export async function assignTeamToIncident(incidentId, teamId, actorId) {
   };
 }
 
-export async function listAssignments(query) {
+export async function listAssignments(query, user = null) {
   const { page, limit, skip } = parsePagination(query);
-  const filter = {};
+  let filter = {};
   applyRecordStatusListFilter(filter, query);
   if (query.teamId) filter.team = query.teamId;
   if (query.incidentId) filter.incident = query.incidentId;
   if (query.status) filter.status = query.status;
+  if (user) {
+    filter = await applyMobileAssignmentListFilter(filter, user);
+  }
 
   const [total, rows] = await Promise.all([
     Assignment.countDocuments(filter),
@@ -255,4 +278,18 @@ export async function listAssignments(query) {
     assignments: rows.map((r) => r.toPublicJSON()),
     meta: paginationMeta(page, limit, total),
   };
+}
+
+export async function requestAssignmentReinforcement(assignmentId, payload, user) {
+  const assignment = await Assignment.findById(assignmentId);
+  if (!assignment) {
+    throw new AppError('Assignment not found', 404);
+  }
+  assertNotArchivedRecord(assignment, 'Assignment');
+  await assertResponderCanUpdateIncident(user, assignment.incident.toString());
+  assignment.reinforcementRequested = true;
+  assignment.reinforcementNotes =
+    typeof payload.notes === 'string' && payload.notes.trim() ? payload.notes.trim() : null;
+  await assignment.save();
+  return assignment.toPublicJSON();
 }

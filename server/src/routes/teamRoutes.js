@@ -3,13 +3,16 @@ import { requireAuth } from '../middleware/requireAuth.js';
 import { requireRoles } from '../middleware/requireRoles.js';
 import { validate } from '../middleware/validate.js';
 import { TEAM_OFFICIAL_ROLES } from '../constants/teams.js';
+import { ROLES } from '../constants/roles.js';
 import { SYSTEM_ADMIN_ROLES } from '../constants/roles.js';
 import { listViewQuerySchema } from '../validators/archiveValidators.js';
 import {
   assignTeamSchema,
+  assignmentIdParamSchema,
   createTeamSchema,
   listAssignmentsQuerySchema,
   listTeamsQuerySchema,
+  reinforcementRequestSchema,
   teamIdParamSchema,
   updateTeamSchema,
 } from '../validators/teamValidators.js';
@@ -18,6 +21,7 @@ import {
   getAssignments,
   getTeam,
   getTeams,
+  patchAssignmentReinforcement,
   patchTeam,
   deleteTeam,
   postAssignTeam,
@@ -26,31 +30,84 @@ import {
 } from '../controllers/teamController.js';
 
 const listTeamsQueryWithViewSchema = listTeamsQuerySchema.merge(listViewQuerySchema);
+const teamReadRoles = [...TEAM_OFFICIAL_ROLES, ROLES.RESPONDER];
+const reinforcementRoles = [...TEAM_OFFICIAL_ROLES, ROLES.RESPONDER];
 
 const router = Router();
 
-router.use(requireAuth, requireRoles(TEAM_OFFICIAL_ROLES));
+router.get(
+  '/assignments/list',
+  requireAuth,
+  requireRoles(...teamReadRoles),
+  validate(listAssignmentsQuerySchema.merge(listViewQuerySchema), 'query'),
+  getAssignments,
+);
 
-router.get('/', validate(listTeamsQueryWithViewSchema, 'query'), getTeams);
-router.post('/', validate(createTeamSchema), postTeam);
-router.get('/assignments/list', validate(listAssignmentsQuerySchema.merge(listViewQuerySchema), 'query'), getAssignments);
-router.get('/:id', validate(teamIdParamSchema, 'params'), getTeam);
-router.patch('/:id', validate(teamIdParamSchema, 'params'), validate(updateTeamSchema), patchTeam);
-router.delete('/:id', validate(teamIdParamSchema, 'params'), deleteTeam);
+router.patch(
+  '/assignments/:assignmentId/reinforcement',
+  requireAuth,
+  requireRoles(...reinforcementRoles),
+  validate(assignmentIdParamSchema, 'params'),
+  validate(reinforcementRequestSchema),
+  patchAssignmentReinforcement,
+);
+
+router.get(
+  '/',
+  requireAuth,
+  requireRoles(...TEAM_OFFICIAL_ROLES),
+  validate(listTeamsQueryWithViewSchema, 'query'),
+  getTeams,
+);
+
+router.post(
+  '/',
+  requireAuth,
+  requireRoles(...TEAM_OFFICIAL_ROLES),
+  validate(createTeamSchema),
+  postTeam,
+);
+
+router.get(
+  '/:id',
+  requireAuth,
+  requireRoles(...teamReadRoles),
+  validate(teamIdParamSchema, 'params'),
+  getTeam,
+);
+
+router.patch(
+  '/:id',
+  requireAuth,
+  requireRoles(...TEAM_OFFICIAL_ROLES),
+  validate(teamIdParamSchema, 'params'),
+  validate(updateTeamSchema),
+  patchTeam,
+);
+
+router.delete(
+  '/:id',
+  requireAuth,
+  requireRoles(...TEAM_OFFICIAL_ROLES),
+  validate(teamIdParamSchema, 'params'),
+  deleteTeam,
+);
+
 router.post(
   '/:id/restore',
+  requireAuth,
   requireRoles(...SYSTEM_ADMIN_ROLES),
   validate(teamIdParamSchema, 'params'),
   restoreTeam,
 );
 
 export const assignRouter = Router();
-assignRouter.use(requireAuth, requireRoles(TEAM_OFFICIAL_ROLES));
+assignRouter.use(requireAuth, requireRoles(...TEAM_OFFICIAL_ROLES));
 assignRouter.post(
   '/:id/assign',
   validate(incidentIdParamSchema, 'params'),
   validate(assignTeamSchema),
-  postAssignTeam
+  postAssignTeam,
 );
 
 export default router;

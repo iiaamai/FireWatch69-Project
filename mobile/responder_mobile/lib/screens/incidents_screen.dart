@@ -27,8 +27,11 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
 
     return Scaffold(
       backgroundColor: Fw69Colors.neutralBg,
-      body: CustomScrollView(
-        slivers: [
+      body: RefreshIndicator(
+        onRefresh: () => ResponderScope.of(context).refreshLiveData(),
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
           SliverToBoxAdapter(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -42,6 +45,26 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
             padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 24.h),
             sliver: SliverList.list(
               children: [
+                if (state.liveLoading)
+                  Padding(
+                    padding: EdgeInsets.only(bottom: 12.h),
+                    child: LinearProgressIndicator(minHeight: 3.h),
+                  ),
+                if (state.liveError != null && !state.useMock)
+                  Padding(
+                    padding: EdgeInsets.only(bottom: 12.h),
+                    child: Material(
+                      color: Fw69Colors.alertCriticalBg,
+                      borderRadius: BorderRadius.circular(8.r),
+                      child: Padding(
+                        padding: EdgeInsets.all(12.w),
+                        child: Text(
+                          state.liveError!,
+                          style: TextStyle(color: Fw69Colors.alertCriticalText, fontSize: 13.sp),
+                        ),
+                      ),
+                    ),
+                  ),
                 Row(
                   children: [
                     Expanded(
@@ -130,6 +153,7 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
             ),
           ),
         ],
+        ),
       ),
     );
   }

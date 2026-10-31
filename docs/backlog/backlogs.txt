@@ -1,6 +1,6 @@
 FIREWATCH 69 — IMPLEMENTATION BACKLOG (Layer C+)
 ================================================
-Source: Layer C clarify session (MVP E2E, REST-only, server-side pagination on lists).
+Source: Layer C clarify session + Phase 3 mobile CRUD plan (MVP E2E, REST-only).
 
 CONSTRAINTS (all slices)
 ------------------------
@@ -13,41 +13,170 @@ CONSTRAINTS (all slices)
 DEFINITION OF DONE (MVP E2E)
 ----------------------------
 Live API path: resident report → officials review/assign/dispatch → responder status updates,
-with append-only incident events as audit trail. Officials web modules below on same API.
+with append-only incident events as audit trail. Officials web on same API (Phase 2 complete).
 
-BUILD ORDER
------------
+COMPLETED — Officials web + server (Phase 1–2)
+----------------------------------------------
+Phase 1 — Incident core + auth on client/ (live API) — DONE
+Phase 2 — Teams, users, evacuation, logs, notifications, history, analytics — DONE
 
-Phase 0 — Prerequisites (per slice)
-  - Layer A on server/ (models, validators, routes, tests, seed aligned with FW69-2026-* where useful)
-  - Layer C on client/ (HTTP service + wire screens; VITE_USE_MOCK=false for that slice)
-  - Then mobile Layer C after web incident core (see Phase 4–5)
+See git history and server routes for detail. Mobile Layer C starts after this foundation.
 
-Phase 1 — Sprint 1 (START HERE)
-  1.1 Server: Incident + IncidentEvent (+ assignments as needed for dispatch) — DONE (REST + pagination + seed:incidents)
-      - Paginated GET /incidents (filters)
-      - GET detail, staff transitions, append events
-  1.2 Client: Manage Incidents (queue, detail, staff actions) on live API — DONE (VITE_USE_MOCK=false; status updates + paginated list)
-  1.3 Auth: officials login with VITE_USE_MOCK=false (existing /auth) — DONE (live API default; demo login removed)
+BUILD ORDER (remaining)
+-----------------------
+Phase 0 — Server role-scoped routes (mobile prerequisites; see SERVER GAPS below)
+Phase 3.1 — resident_mobile Layer C (report + read paths)
+Phase 3.2 — responder_mobile Layer C (assignments + status + reinforcement)
+Phase 4 — Follow-ups (blotter, hydrants, guest limits, Layer D)
 
-Phase 2 — Officials web + server (lifecycle-first, same initiative)
-  2.1 Teams + assignments (dispatch support) — DONE (teams CRUD, assign API, client /teams /incidents /responders / dashboard teams)
-  2.2 Users / roles (extend existing /users admin CRUD, paginated lists) — DONE
-  2.3 Evacuation centers — DONE (POST/PATCH/DELETE + client create/edit/delete + status)
-  2.4 Activity logs + persisted in-app notifications (paginated lists) — DONE (POST from client after official actions)
-  2.5 Incident history (search/filter, paginated) — DONE (staff-encoded POST /incidents + paginated closed list)
-  2.6 Analytics + heatmap (read-only aggregates from DB; paginated/h bounded queries as needed) — DONE (GET /analytics/summary)
+Align models with docs/model/*.txt, lifecycle with docs/lifecycle.txt,
+permissions with docs/permissions_matrix.txt.
 
-Phase 3 — Mobile Layer C (after web incident core stable)
-  3.1 resident_mobile: report + own history (paginated lists)
-  3.2 responder_mobile: assignments, detail, status updates, reinforcement fields on API
-      (no real GPS/map; placeholders remain)
+================================================================================
+PHASE 3 — MOBILE LAYER C (CRUD BY APP)
+================================================================================
+Layer C = REST + JWT, paginated lists. Map/video/GPS UI stays placeholder until Layer D.
 
-Phase 4 — Follow-ups (separate backlog items)
-  - Blotter, hydrant admin, guest limits, Socket.IO, FCM, Mapbox, media storage (Layer D / later phases)
+--------------------------------------------------------------------------------
+SHARED (resident_mobile + responder_mobile)
+--------------------------------------------------------------------------------
+
+Auth & session
+  C  POST /auth/login                    Replace MockAuthService sign-in
+  R  GET /auth/me                        Bootstrap profile, role, user id
+  U  PATCH own profile / password        Target: PATCH /users/me (or equivalent)
+                                       Today /users is admin-only — add self-service or defer profile edits
+  D  Sign out                            Local only (clear token)
+
+--------------------------------------------------------------------------------
+resident_mobile (Phase 3.1 — report + own history)
+--------------------------------------------------------------------------------
+
+Auth & profile
+  C  Login; Continue as guest            Session create; guest = no account CRUD
+  R  Profile screen                      Read from /auth/me
+  U  Edit name / phone / address         Update own user (needs self PATCH route)
+  D  Sign out                            Local
+
+Incidents (core)
+  C  SOS / report flow                    POST incident:
+                                       reportSource resident_app (verified) or guest_app (guest)
+                                       status submitted, location (GeoJSON Point), addressText,
+                                       description, incidentType, severity; reporterGuest for guest
+                                       No binary media upload in Layer C
+  R  Home nearby alerts, Alerts tab, Map fire list
+                                       Read paginated public/active incidents (approved fields only)
+                                       Requires resident/guest-scoped GET (not official-only)
+  R  My Reports / guest My Report        Read paginated own reports (reportedBy / guest scope)
+  R  Incident detail + timeline          GET /incidents/:id (allowed ids) + GET /incidents/:id/events
+  U  —                                   Residents do not update response status (permissions matrix)
+  D  —                                   No incident delete on mobile
+
+Evacuation & home feed (read-mostly)
+  R  Map evac chips                      Read evacuation centers (public fields; scoped GET needed)
+  R  Latest incident updates on home     Read from events or projection on active incidents
+  U  Refresh alerts                      Re-fetch lists only (not a server write)
+
+NOT Layer C CRUD (keep mock / Layer D)
+  - SOS video, hasVideo flags            No media Create
+  - Tracking screen                        Read status copy only; no live GPS Create/Update
+  - Camera/mic permission toggles        Device/OS + local prefs
+
+--------------------------------------------------------------------------------
+responder_mobile (Phase 3.2 — assignments, detail, status, reinforcement)
+--------------------------------------------------------------------------------
+
+Assignments & incidents
+  R  Incidents buckets (en route / on scene / completed)
+                                       Read paginated GET /teams/assignments/list scoped to this responder/team
+  R  Incident detail, timeline, team     GET /incidents/:id + GET /incidents/:id/events (assigned only)
+  U  Status actions on detail            PATCH /incidents/:id/status (allowed lifecycle transitions)
+                                       Append IncidentEvent on server
+  C/U Request reinforcement              Set assignment reinforcementRequested + reinforcementNotes
+                                       Model exists; dedicated REST route TBD (backlog item)
+  D  —                                   No delete incidents/assignments on mobile
+
+Notifications & feed
+  R  Notifications tab, unread badge     Read paginated GET /notifications (responder allowed)
+  U  Mark one read / mark all read       PATCH notification read + PATCH /notifications/read-all
+  R  Home / incidents feed               Read notifications and/or incident events (no mobile Create)
+
+Team
+  R  Team screen, member sheet            Read roster from assignment payload or GET /teams/:id (read-only)
+  U  Team admin / availability           Out of Phase 3 unless explicitly added
+
+Profile
+  R/U Profile fields                     Same as shared auth (me + optional PATCH /users/me)
+  U  Permission toggles on profile       Local / Layer D unless server prefs added later
+
+NOT Layer C CRUD (keep mock / Layer D)
+  - Navigation mock, map, live GPS       No location stream Create/Update
+  - Video placeholder                      No media CRUD
+
+--------------------------------------------------------------------------------
+NEITHER MOBILE APP (Phase 3)
+--------------------------------------------------------------------------------
+  - Incident / team / user Delete
+  - Blotter, hydrant admin
+  - Media upload
+  - Live GPS posts
+  - Analytics admin, activity log Create from mobile
+
+================================================================================
+SERVER GAPS (Phase 0 before / with mobile wire-up)
+================================================================================
+Today many routes are official-only (e.g. incidentRoutes use INCIDENT_OFFICIAL_ROLES on all methods).
+Mobile Layer C typically adds role-scoped endpoints (or controller checks):
+
+  Registered resident
+    POST /incidents (own report)
+    GET own reports + public/active subset (paginated)
+    GET events for allowed incident ids
+
+  Guest
+    POST /incidents with reporterGuest (auth policy TBD: open vs limited token)
+
+  Responder
+    GET assignments for current user/team (paginated)
+    GET assigned incident + events
+    PATCH /incidents/:id/status on assigned work
+    PATCH or POST reinforcement on Assignment
+
+  Both mobile (optional but UI expects)
+    PATCH /users/me (profile)
+    GET evacuation centers (public read list)
+
+Reference existing official API:
+  POST/GET/PATCH /incidents, GET /incidents/:id/events, PATCH /incidents/:id/status
+  GET /teams/assignments/list, POST /incidents/:id/assign (officials)
+  GET/PATCH /notifications, POST /auth/login, GET /auth/me
+
+================================================================================
+PHASE 3 CHECKLIST SUMMARY
+================================================================================
+
+Resident mobile — writes
+  1× Create incident (SOS/report)
+
+Resident mobile — reads
+  Auth me; own reports (paginated); public/nearby active incidents (paginated);
+  incident detail + events; optional evac list; home updates (read)
+
+Responder mobile — writes
+  Status updates (lifecycle); reinforcement request; notification read state
+
+Responder mobile — reads
+  Assignments list (paginated); incident detail + events; notifications (paginated);
+  team/roster (read)
+
+================================================================================
+PHASE 4 — Follow-ups (separate backlog)
+================================================================================
+- Blotter, hydrant admin, guest abuse/rate limits
+- Socket.IO, FCM, Mapbox, media/object storage (Layer D / docs/phases.txt)
 
 NOTES
 -----
-- Module order: incidents → teams → users → evacuation → logs/notifications → history → analytics.
-- Mobile order: resident after web core, then responder.
-- Align models with docs/model/*.txt, lifecycle with docs/lifecycle.txt, permissions with docs/permissions_matrix.txt.
+- Mobile order: resident_mobile (3.1) then responder_mobile (3.2) after server role routes stable.
+- Wire Flutter: HTTP client + token storage; keep MockAuthService path for offline demo if useful.
+- Guest report and public incident visibility must match stakeholder-validated policy before production.

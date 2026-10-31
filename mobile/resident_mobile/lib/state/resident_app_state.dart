@@ -1,14 +1,37 @@
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../config/app_config.dart';
 import '../data/seed_data.dart';
 import '../models/models.dart';
+import '../services/auth_api_service.dart';
+import '../services/evacuation_api_service.dart';
+import '../services/http_client.dart';
+import '../services/incident_api_service.dart';
 import '../services/mock_auth_service.dart';
+import '../utils/incident_api_map.dart';
 
 class ResidentAppState extends ChangeNotifier {
-  ResidentAppState({MockAuthService? auth}) : auth = auth ?? MockAuthService();
+  ResidentAppState({
+    MockAuthService? auth,
+    AuthApiService? authApi,
+    IncidentApiService? incidentApi,
+    EvacuationApiService? evacuationApi,
+  })  : auth = auth ?? MockAuthService(),
+        _authApi = authApi ?? AuthApiService(),
+        _incidentApi = incidentApi ?? IncidentApiService(),
+        _evacuationApi = evacuationApi ?? EvacuationApiService() {
+    if (useMock) {
+      _loadMockCatalog();
+    }
+  }
 
   final MockAuthService auth;
+  final AuthApiService _authApi;
+  final IncidentApiService _incidentApi;
+  final EvacuationApiService _evacuationApi;
+
+  bool get useMock => AppConfig.useMock;
 
   AppRole? role;
   final List<AppRoute> _stack = [const AppRoute.login()];
@@ -17,8 +40,15 @@ class ResidentAppState extends ChangeNotifier {
   String? bannerText;
   String? bannerIncidentId;
   DateTime alertsLastRefreshed = DateTime.now();
+  String? _userId;
+  String? liveError;
+  bool liveLoading = false;
 
-  /// Profile “Camera & microphone” — when false, SOS skips the live video step.
+  List<Incident> _nearbyCatalog = [];
+  List<Incident> _pastReports = [];
+  List<FeedItem> _recentUpdates = [];
+  List<EvacCenter> _evacCenters = [];
+
   bool sosCameraEnabled = true;
 
   AppRoute get screen => _stack.last;
@@ -26,13 +56,26 @@ class ResidentAppState extends ChangeNotifier {
   bool get isGuest => role == AppRole.guest;
   bool get isVerified => role == AppRole.verified;
 
+  List<EvacCenter> get evacCenters => _evacCenters;
+  List<FeedItem> get recentUpdates => _recentUpdates;
+
   List<Incident> get activeNearby =>
-      nearbyIncidents.where((i) => i.status.isActive).toList();
+      _nearbyCatalog.where((i) => i.status.isActive).toList();
 
   List<Incident> get myReports {
     final live = myIncident;
-    if (live == null) return pastReports;
-    return [live, ...pastReports];
+    if (live == null) return _pastReports;
+    if (_pastReports.any((p) => p.id == live.id)) {
+      return _pastReports.map((p) => p.id == live.id ? live : p).toList();
+    }
+    return [live, ..._pastReports];
+  }
+
+  void _loadMockCatalog() {
+    _nearbyCatalog = List.of(nearbyIncidents);
+    _pastReports = List.of(pastReports);
+    _recentUpdates = List.of(recentUpdates);
+    _evacCenters = List.of(evacCenters);
   }
 
   void navigate(AppRoute route) {
@@ -55,9 +98,19 @@ class ResidentAppState extends ChangeNotifier {
   }
 
   Future<void> signInVerified(String email, String password) async {
-    await auth.loginResident(email, password);
-    role = AppRole.verified;
-    profile = residentProfileSeed.copyWithEmail(email.trim().toLowerCase());
+    liveError = null;
+    if (useMock) {
+      await auth.loginResident(email, password);
+      role = AppRole.verified;
+      profile = residentProfileSeed.copyWithEmail(email.trim().toLowerCase());
+    } else {
+      await _authApi.login(email, password);
+      final user = await _authApi.fetchMe();
+      _userId = user['id'] as String?;
+      profile = profileFromApiUser(user);
+      role = AppRole.verified;
+      await refreshLiveData();
+    }
     _stack
       ..clear()
       ..add(const AppRoute.home());
@@ -65,7 +118,14 @@ class ResidentAppState extends ChangeNotifier {
   }
 
   Future<void> signInGuest() async {
-    await auth.continueAsGuest();
+    liveError = null;
+    if (useMock) {
+      await auth.continueAsGuest();
+    } else {
+      await _authApi.signOut();
+      _userId = null;
+      await _refreshPublicCatalog(authenticated: false);
+    }
     role = AppRole.guest;
     _stack
       ..clear()
@@ -73,15 +133,66 @@ class ResidentAppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void signOut() {
-    auth.signOut();
+  Future<void> signOut() async {
+    if (useMock) {
+      auth.signOut();
+    } else {
+      await _authApi.signOut();
+    }
     role = null;
+    _userId = null;
     myIncident = null;
     bannerText = null;
+    if (!useMock) {
+      _nearbyCatalog = [];
+      _pastReports = [];
+      _recentUpdates = [];
+      _evacCenters = [];
+    } else {
+      _loadMockCatalog();
+    }
     _stack
       ..clear()
       ..add(const AppRoute.login());
     notifyListeners();
+  }
+
+  Future<void> refreshLiveData() async {
+    if (useMock) return;
+    liveLoading = true;
+    liveError = null;
+    notifyListeners();
+    try {
+      if (isVerified && _userId != null) {
+        await _refreshPublicCatalog(authenticated: true);
+        _pastReports = await _incidentApi.fetchMyIncidents(_userId!);
+        final activeMine = _pastReports.where((i) => i.status.isActive).toList();
+        myIncident = activeMine.isNotEmpty ? activeMine.first : null;
+        try {
+          _evacCenters = await _evacuationApi.fetchCenters();
+        } catch (_) {
+          _evacCenters = [];
+        }
+      } else if (isGuest) {
+        await _refreshPublicCatalog(authenticated: false);
+      }
+      alertsLastRefreshed = DateTime.now();
+    } on ApiException catch (e) {
+      liveError = e.message;
+    } catch (e) {
+      liveError = e.toString();
+    } finally {
+      liveLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _refreshPublicCatalog({required bool authenticated}) async {
+    final rows = authenticated && _userId != null
+        ? await _incidentApi.fetchPublicIncidents(tokenUserId: _userId)
+        : await _incidentApi.fetchPublicIncidentsAnonymous();
+    _nearbyCatalog = rows;
+    _recentUpdates = rows.take(5).map(feedFromIncident).toList();
   }
 
   Future<bool> updateSosCameraEnabled(bool enabled) async {
@@ -109,12 +220,44 @@ class ResidentAppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void startReport(ReportDraft draft) {
+  Future<String?> startReport(ReportDraft draft) async {
+    liveError = null;
+    if (useMock) {
+      _startReportMock(draft);
+      return null;
+    }
+    try {
+      final Incident created;
+      if (isGuest) {
+        created = await _incidentApi.submitGuestReport(draft);
+      } else if (isVerified && _userId != null) {
+        created = await _incidentApi.submitResidentReport(userId: _userId!, draft: draft);
+      } else {
+        return 'Sign in or continue as guest to report.';
+      }
+      myIncident = created.copyWith(isMine: true);
+      bannerText = 'Report submitted';
+      bannerIncidentId = myIncident!.id;
+      await refreshLiveData();
+      notifyListeners();
+      return null;
+    } on ApiException catch (e) {
+      liveError = e.message;
+      notifyListeners();
+      return e.message;
+    } catch (e) {
+      liveError = e.toString();
+      notifyListeners();
+      return liveError;
+    }
+  }
+
+  void _startReportMock(ReportDraft draft) {
     final now = DateTime.now();
     myIncident = Incident(
       id: 'local-sos',
       incidentCode: 'FW69-2026-0146',
-      addressText: draft.location,
+      addressText: draft.location.trim().isNotEmpty ? draft.location.trim() : '',
       area: 'Barangay 69, Tondo, Manila',
       severity: Severity.high,
       status: IncidentStatus.submitted,
@@ -125,7 +268,7 @@ class ResidentAppState extends ChangeNotifier {
       distanceKm: 0,
       description: (draft.notes != null && draft.notes!.trim().isNotEmpty)
           ? draft.notes!.trim()
-          : 'Resident SOS fire report (mock). Video and live tracking are placeholders until Layer D.',
+          : 'Resident SOS fire report from the mobile app.',
       isMine: true,
       hasVideo: false,
       updates: const [
@@ -160,9 +303,13 @@ class ResidentAppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void refreshAlertsFeed() {
-    alertsLastRefreshed = DateTime.now();
-    notifyListeners();
+  Future<void> refreshAlertsFeed() async {
+    if (useMock) {
+      alertsLastRefreshed = DateTime.now();
+      notifyListeners();
+      return;
+    }
+    await refreshLiveData();
   }
 
   int get activeFiresWithin1Km =>
@@ -173,12 +320,46 @@ class ResidentAppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<String?> saveProfile({
+    required String fullName,
+    required String phone,
+    required String address,
+  }) async {
+    if (isGuest) return 'Sign in with a resident account to edit your profile.';
+    if (useMock) {
+      updateProfile(
+        ResidentProfile(
+          firstName: fullName.split(' ').first,
+          fullName: fullName,
+          email: profile.email,
+          phone: phone,
+          address: address,
+          verifiedSince: profile.verifiedSince,
+        ),
+      );
+      return null;
+    }
+    try {
+      liveError = null;
+      final user = await _authApi.patchMe({
+        'fullName': fullName.trim(),
+        'phoneNumber': phone.trim(),
+        'homeAddress': address.trim(),
+      });
+      profile = profileFromApiUser(user);
+      notifyListeners();
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    }
+  }
+
   Incident? getIncident(String id) {
     if (myIncident?.id == id) return myIncident;
-    for (final i in nearbyIncidents) {
+    for (final i in _nearbyCatalog) {
       if (i.id == id) return i;
     }
-    for (final i in pastReports) {
+    for (final i in _pastReports) {
       if (i.id == id) return i;
     }
     return null;

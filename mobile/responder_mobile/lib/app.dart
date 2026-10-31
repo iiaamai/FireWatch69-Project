@@ -16,6 +16,12 @@ class _ResponderAppState extends State<ResponderApp> {
   final ResponderAppState _state = ResponderAppState();
 
   @override
+  void initState() {
+    super.initState();
+    _state.bootstrapSession();
+  }
+
+  @override
   void dispose() {
     _state.dispose();
     super.dispose();

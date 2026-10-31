@@ -42,3 +42,11 @@ export const listAssignmentsQuerySchema = z.object({
   incidentId: z.string().trim().optional(),
   status: z.string().trim().optional(),
 });
+
+export const assignmentIdParamSchema = z.object({
+  assignmentId: z.string().trim().min(1),
+});
+
+export const reinforcementRequestSchema = z.object({
+  notes: z.string().trim().optional(),
+});

@@ -9,6 +9,7 @@ import '../state/responder_app_state.dart';
 import '../data/seed_data.dart';
 import '../models/models.dart';
 import '../widgets/fw_widgets.dart';
+import '../widgets/profile_form_sheet.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -60,7 +61,7 @@ class ProfileScreen extends StatelessWidget {
       body: ListView(
         padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, fw69NavClearance),
         children: [
-          _ProfileCard(profile: p),
+          _ProfileCard(profile: p, state: state),
           SizedBox(height: 20.h),
           Text('PERMISSIONS', style: _sectionLabel),
           SizedBox(height: 8.h),
@@ -107,15 +108,45 @@ class ProfileScreen extends StatelessWidget {
     if (ok == true && context.mounted) state.signOut();
   }
 
+  static Future<void> _editProfile(BuildContext context, ResponderAppState state, ResponderProfile p) async {
+    final result = await ProfileFormSheet.showEditProfile(
+      context,
+      fullName: p.fullName,
+      email: p.email,
+      phone: p.phone,
+    );
+    if (result == null || !context.mounted) return;
+    final err = await state.saveProfileFields(fullName: result.fullName, phone: result.phone);
+    if (!context.mounted) return;
+    if (err != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile updated')));
+    }
+  }
+
+  static Future<void> _changePassword(BuildContext context, ResponderAppState state) async {
+    final password = await ProfileFormSheet.showChangePassword(context);
+    if (password == null || !context.mounted) return;
+    final err = await state.changePassword(password);
+    if (!context.mounted) return;
+    if (err != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Password updated')));
+    }
+  }
+
   static void _mockSnack(BuildContext context, String message) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 }
 
 class _ProfileCard extends StatelessWidget {
-  const _ProfileCard({required this.profile});
+  const _ProfileCard({required this.profile, required this.state});
 
   final ResponderProfile profile;
+  final ResponderAppState state;
 
   @override
   Widget build(BuildContext context) {
@@ -127,10 +158,15 @@ class _ProfileCard extends StatelessWidget {
         padding: EdgeInsets.fromLTRB(16.w, 20.h, 16.w, 16.h),
         child: Column(
           children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                CircleAvatar(
+            GestureDetector(
+              onTap: () => ProfileScreen._mockSnack(
+                context,
+                'Profile photo upload isn\'t available yet.',
+              ),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  CircleAvatar(
                   radius: 40,
                   backgroundColor: Fw69Colors.neutralBg,
                   child: Text(
@@ -152,7 +188,8 @@ class _ProfileCard extends StatelessWidget {
                     child: Icon(Icons.photo_camera_outlined, color: Colors.white, size: 16.sp),
                   ),
                 ),
-              ],
+                ],
+              ),
             ),
             SizedBox(height: 12.h),
             Text(
@@ -190,7 +227,7 @@ class _ProfileCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: () => ProfileScreen._mockSnack(context, 'Edit profile (mock)'),
+                    onPressed: () => ProfileScreen._editProfile(context, state, profile),
                     icon: Icon(Icons.edit_outlined, size: 18.sp),
                     label: Text('Edit profile'),
                     style: OutlinedButton.styleFrom(
@@ -204,7 +241,7 @@ class _ProfileCard extends StatelessWidget {
                 SizedBox(width: 10.w),
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: () => ProfileScreen._mockSnack(context, 'Change password (mock)'),
+                    onPressed: () => ProfileScreen._changePassword(context, state),
                     icon: Icon(Icons.key_outlined, size: 18.sp),
                     label: Text('Password'),
                     style: OutlinedButton.styleFrom(
@@ -298,7 +335,7 @@ class _PermissionsCard extends StatelessWidget {
                 state.setProfilePermission(_items[i].id, v);
                 ProfileScreen._mockSnack(
                   context,
-                  '${_items[i].title} ${v ? 'enabled' : 'disabled'} (mock)',
+                  '${_items[i].title} ${v ? 'enabled' : 'disabled'}.',
                 );
               },
             ),

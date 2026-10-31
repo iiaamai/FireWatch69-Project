@@ -1,7 +1,7 @@
 import { point } from './geo.js';
 import { lngLatToMapPosition } from './geo.js';
 
-/** Closed incidents for analytics/history screens (fictional demo data). */
+/** Closed incidents for analytics/history screens (development seed). */
 export const seedHistoricalIncidents = [
   { incidentCode: 'FW69-2026-0139', reportedAt: '2026-09-28T21:14:00.000Z', addressText: 'Tayuman St', severity: 'high', responseTimeMin: 7, teamName: 'Engine 1', resolutionTimeMin: 95, finalStatus: 'closed', location: point(120.9768, 14.6182), verifiedMedia: 5, cause: 'Electrical overload' },
   { incidentCode: 'FW69-2026-0138', reportedAt: '2026-09-26T13:02:00.000Z', addressText: 'Pritil St', severity: 'medium', responseTimeMin: 5, teamName: 'Brgy 69 Fire Brigade', resolutionTimeMin: 48, finalStatus: 'closed', location: point(120.9802, 14.6145), verifiedMedia: 2, cause: 'LPG leak' },

@@ -42,3 +42,11 @@ export async function restoreUserApi(id) {
   const body = await apiFetch(`/users/${id}/restore`, { method: 'POST' });
   return mapApiUserToUi(body.data.user);
 }
+
+export async function patchMeApi(payload) {
+  const body = await apiFetch('/users/me', {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+  return body.data.user;
+}
