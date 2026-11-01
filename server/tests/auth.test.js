@@ -18,6 +18,13 @@ beforeEach(async () => {
   await clearTestDb();
 });
 
+test('GET / returns API info', async () => {
+  const res = await request(app).get('/');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.success, true);
+  assert.equal(res.body.data.health, '/api/health');
+});
+
 test('GET /api/health returns ok', async () => {
   const res = await request(app).get('/api/health');
   assert.equal(res.status, 200);
