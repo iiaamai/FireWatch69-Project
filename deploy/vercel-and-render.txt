@@ -7,7 +7,7 @@ Prerequisites
 
 --- Render (Express API) ---
 
-1. New Web Service (or Blueprint from render.yaml in repo root).
+1. New Web Service (or Blueprint using server/render.yaml — service rootDir: server).
 2. Root directory: server
 3. Build command: npm install
 4. Start command: npm start

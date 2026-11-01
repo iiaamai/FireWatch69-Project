@@ -1,0 +1,30 @@
+# FireWatch 69 API — Render Blueprint (place this file in server/)
+# Render Dashboard: New → Blueprint (repo root must include server/render.yaml) OR
+#   New Web Service → Root directory: server → use settings below.
+#
+# Before go-live:
+#   1. MongoDB Atlas → Connect → copy mongodb+srv://… into MONGODB_URI on Render.
+#   2. Set WEB_ORIGIN to your Vercel URL(s), comma-separated.
+#   3. After first deploy, Shell: npm run seed:admin
+#   4. Do not run seed:demo on production unless you want demo data.
+
+services:
+  - type: web
+    name: firewatch69-api
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: MONGODB_URI
+        sync: false
+      - key: WEB_ORIGIN
+        sync: false
+      - key: LOG_LEVEL
+        value: info
