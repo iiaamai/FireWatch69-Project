@@ -14,6 +14,7 @@ import { fetchActivityLogsPage } from '../services/activityLogService.js';
 import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.js';
 import { DeferredSearchField } from '../components/DeferredSearchField.jsx';
 import { formatDateTime } from '../utils/time.js';
+import { toUserFacingMessage } from '../utils/userFacingError.js';
 
 const QUERY_DEFS = {
   page: { key: 'page', default: 1, parse: parsePageParam },
@@ -59,7 +60,7 @@ export function ActivityLogs() {
         setLiveMeta(result.meta);
       })
       .catch((err) => {
-        if (!cancelled) setLiveError(err.message || 'Failed to load logs');
+        if (!cancelled) setLiveError(toUserFacingMessage(err) || 'Failed to load logs');
       })
       .finally(() => {
         if (!cancelled) setLiveLoading(false);

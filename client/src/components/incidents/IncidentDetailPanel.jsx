@@ -34,6 +34,8 @@ export function IncidentDetailPanel({ incident, initialTab = 'overview', onClose
   const [tabKey, setTabKey] = useState(0);
   const [assignOpen, setAssignOpen] = useState(false);
   const [resolveOpen, setResolveOpen] = useState(false);
+  const [advanceOpen, setAdvanceOpen] = useState(false);
+  const [retryOpen, setRetryOpen] = useState(false);
   const [notes, setNotes] = useState('');
   const team = teams.find((t) => t.id === incident.assignedTeamId);
   const next = INCIDENT_STAGES[INCIDENT_STAGES.indexOf(incident.status) + 1];
@@ -105,7 +107,7 @@ export function IncidentDetailPanel({ incident, initialTab = 'overview', onClose
               <p className="font-semibold">Dispatch failed</p>
               <p>No team accepted the assignment. Retry to auto-dispatch the nearest available team.</p>
             </div>
-            <Button size="small" variant="destructive" leftIcon={<RefreshCwIcon className="h-3.5 w-3.5" />} onClick={() => retryDispatch(incident.id)}>
+            <Button size="small" variant="destructive" leftIcon={<RefreshCwIcon className="h-3.5 w-3.5" />} onClick={() => setRetryOpen(true)}>
               Retry
             </Button>
           </div>
@@ -113,7 +115,7 @@ export function IncidentDetailPanel({ incident, initialTab = 'overview', onClose
 
         <div className="flex flex-wrap gap-2">
           {next && next !== 'resolved' && (
-            <Button size="small" rightIcon={<ArrowRightIcon className="h-3.5 w-3.5" />} onClick={() => setIncidentStatus(incident.id, next)}>
+            <Button size="small" rightIcon={<ArrowRightIcon className="h-3.5 w-3.5" />} onClick={() => setAdvanceOpen(true)}>
               Mark {incidentStatusMeta[next].label}
             </Button>
           )}
@@ -123,7 +125,7 @@ export function IncidentDetailPanel({ incident, initialTab = 'overview', onClose
             </Button>
           )}
           {!resolved && !incident.dispatchFailed && (
-            <Button size="small" variant="secondary" leftIcon={<RefreshCwIcon className="h-3.5 w-3.5" />} onClick={() => retryDispatch(incident.id)}>
+            <Button size="small" variant="secondary" leftIcon={<RefreshCwIcon className="h-3.5 w-3.5" />} onClick={() => setRetryOpen(true)}>
               Retry dispatch
             </Button>
           )}
@@ -182,6 +184,22 @@ export function IncidentDetailPanel({ incident, initialTab = 'overview', onClose
       </div>
 
       <AssignTeamDialog isOpen={assignOpen} onClose={() => setAssignOpen(false)} incident={incident} teams={teams} onAssign={(id) => assignTeam(incident.id, id)} />
+      <ConfirmDialog
+        isOpen={advanceOpen}
+        onClose={() => setAdvanceOpen(false)}
+        onConfirm={() => next && setIncidentStatus(incident.id, next)}
+        title={`Mark ${next ? incidentStatusMeta[next].label : 'next status'}?`}
+        description={`This updates ${incident.incidentCode} and is recorded in the incident timeline.`}
+        confirmLabel={next ? `Mark ${incidentStatusMeta[next].label}` : 'Update'}
+      />
+      <ConfirmDialog
+        isOpen={retryOpen}
+        onClose={() => setRetryOpen(false)}
+        onConfirm={() => retryDispatch(incident.id)}
+        title="Retry dispatch?"
+        description="This assigns the nearest available team if one is free. Existing assignment history is kept."
+        confirmLabel="Retry dispatch"
+      />
       <ConfirmDialog
         isOpen={resolveOpen}
         onClose={() => {

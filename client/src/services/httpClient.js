@@ -1,6 +1,7 @@
 import { getClientEnv } from '../config/env.js';
 import { getStoredToken } from './tokenStorage.js';
 import { beginApiLoading, endApiLoading } from './apiLoading.js';
+import { userFacingError } from '../utils/userFacingError.js';
 
 const FETCH_TIMEOUT_MS = 15_000;
 
@@ -27,18 +28,18 @@ export async function apiFetch(path, options = {}) {
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const message = body.message || `Request failed (${res.status})`;
-      const err = new Error(message);
-      err.status = res.status;
+      const err = userFacingError({
+        status: res.status,
+        serverMessage: body.message,
+        cause: { details: body.details, message: body.message },
+      });
       err.details = body.details;
       throw err;
     }
     return body;
   } catch (err) {
-    if (err.name === 'AbortError') {
-      throw new Error('Request timed out. Check that the API is running.');
-    }
-    throw err;
+    if (err?.isUserFacing) throw err;
+    throw userFacingError({ cause: err, status: err?.name === 'AbortError' ? 408 : undefined });
   } finally {
     window.clearTimeout(timeoutId);
     endApiLoading();

@@ -23,6 +23,7 @@ import { TABLE_PAGE_SIZE } from '../constants/pagination.js';
 import { slicePage } from '../utils/clientPagination.js';
 import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.js';
 import { Toggle } from '../components/Toggle.jsx';
+import { ConfirmDialog } from '../components/ConfirmDialog.jsx';
 import { useAppData } from '../contexts/AppDataContext.jsx';
 import { INCIDENT_STAGES, incidentStatusMeta, isActiveIncident, severityMeta, severityOrder } from '../utils/status.js';
 
@@ -38,6 +39,7 @@ export function Dashboard() {
   const [teamFilter, setTeamFilter] = useState('all');
   const [showCenters, setShowCenters] = useState(true);
   const [focus, setFocus] = useState(null);
+  const [advanceTarget, setAdvanceTarget] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
   const activeListColRef = useRef(null);
   const [evacPanelMaxHeight, setEvacPanelMaxHeight] = useState(null);
@@ -278,7 +280,7 @@ export function Dashboard() {
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
                 onTrack={() => navigate(`/responders?team=${inc.assignedTeamId}`)}
-                onAdvance={() => advance(inc.id)}
+                onAdvance={() => setAdvanceTarget(inc)}
               />
             ))}
           </div>
@@ -307,6 +309,24 @@ export function Dashboard() {
           }}
         />
       </div>
+      <ConfirmDialog
+        isOpen={Boolean(advanceTarget)}
+        onClose={() => setAdvanceTarget(null)}
+        onConfirm={() => {
+          if (advanceTarget) advance(advanceTarget.id);
+        }}
+        title={
+          advanceTarget
+            ? `Mark ${incidentStatusMeta[INCIDENT_STAGES[INCIDENT_STAGES.indexOf(advanceTarget.status) + 1]]?.label ?? 'next status'}?`
+            : 'Update incident status?'
+        }
+        description={
+          advanceTarget
+            ? `This updates ${advanceTarget.incidentCode} and is logged. You can still change status later from the incident details.`
+            : ''
+        }
+        confirmLabel="Update status"
+      />
     </div>
   );
 }

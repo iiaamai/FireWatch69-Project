@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { PlayIcon, ImageIcon, ChevronLeftIcon, ChevronRightIcon, ShieldCheckIcon, XCircleIcon, MapPinIcon, ClockIcon, UserIcon, ImageOffIcon } from 'lucide-react';
 import { Dialog, DialogContent, DialogFooter, DialogHeader } from '../Dialog.jsx';
+import { ConfirmDialog } from '../ConfirmDialog.jsx';
 import { Button } from '../Button.jsx';
 import { StatusPill } from '../StatusPill.jsx';
 import { mediaStatusMeta } from '../../utils/status.js';
@@ -9,6 +10,7 @@ import { formatTime } from '../../utils/time.js';
 export function MediaReviewPanel({ incident, onSetStatus }) {
   const [filter, setFilter] = useState('all');
   const [previewIndex, setPreviewIndex] = useState(null);
+  const [pendingStatus, setPendingStatus] = useState(null);
   const items = incident.media.filter((m) => filter === 'all' || m.status === filter);
   const current = previewIndex !== null ? items[previewIndex] : null;
 
@@ -99,10 +101,10 @@ export function MediaReviewPanel({ incident, onSetStatus }) {
             </DialogContent>
             <DialogFooter>
               <div className="flex w-full justify-end gap-2">
-                <Button variant="secondary" leftIcon={<XCircleIcon className="h-4 w-4" />} disabled={current.status === 'rejected'} onClick={() => onSetStatus(current.id, 'rejected')}>
+                <Button variant="secondary" leftIcon={<XCircleIcon className="h-4 w-4" />} disabled={current.status === 'rejected'} onClick={() => setPendingStatus('rejected')}>
                   Reject
                 </Button>
-                <Button leftIcon={<ShieldCheckIcon className="h-4 w-4" />} disabled={current.status === 'verified'} onClick={() => onSetStatus(current.id, 'verified')}>
+                <Button leftIcon={<ShieldCheckIcon className="h-4 w-4" />} disabled={current.status === 'verified'} onClick={() => setPendingStatus('verified')}>
                   Verify media
                 </Button>
               </div>
@@ -110,6 +112,21 @@ export function MediaReviewPanel({ incident, onSetStatus }) {
           </>
         )}
       </Dialog>
+      <ConfirmDialog
+        isOpen={Boolean(pendingStatus && current)}
+        onClose={() => setPendingStatus(null)}
+        onConfirm={() => {
+          if (current && pendingStatus) onSetStatus(current.id, pendingStatus);
+        }}
+        title={pendingStatus === 'rejected' ? 'Reject this media?' : 'Verify this media?'}
+        description={
+          pendingStatus === 'rejected'
+            ? 'Rejected media stays on the incident but is marked as not usable for verification.'
+            : 'Verified media is treated as reviewed evidence for this incident.'
+        }
+        confirmLabel={pendingStatus === 'rejected' ? 'Reject media' : 'Verify media'}
+        destructive={pendingStatus === 'rejected'}
+      />
     </div>
   );
 }

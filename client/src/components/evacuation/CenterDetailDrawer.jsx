@@ -12,6 +12,7 @@ export function CenterDetailDrawer({ center, nearestFireUnits, onClose, onEdit, 
   const fileRef = useRef(null);
   const [deleteIndex, setDeleteIndex] = useState(null);
   const [deleteCenterOpen, setDeleteCenterOpen] = useState(false);
+  const [restoreOpen, setRestoreOpen] = useState(false);
   const [active, setActive] = useState(0);
 
   const upload = (files) => {
@@ -110,11 +111,7 @@ export function CenterDetailDrawer({ center, nearestFireUnits, onClose, onEdit, 
                 variant="secondary"
                 className="w-full"
                 leftIcon={<RotateCcwIcon className="h-4 w-4" />}
-                onClick={async () => {
-                  if (!center) return;
-                  await onRestore(center.id);
-                  onClose();
-                }}
+                onClick={() => setRestoreOpen(true)}
               >
                 Restore center
               </Button>
@@ -139,6 +136,19 @@ export function CenterDetailDrawer({ center, nearestFireUnits, onClose, onEdit, 
             description={`Archive ${center?.name}. It will be hidden from active lists until restored.`}
             confirmLabel="Archive center"
             destructive
+          />
+          <ConfirmDialog
+            isOpen={restoreOpen}
+            onClose={() => setRestoreOpen(false)}
+            onConfirm={async () => {
+              if (!center || !onRestore) return;
+              await onRestore(center.id);
+              setRestoreOpen(false);
+              onClose();
+            }}
+            title="Restore evacuation center?"
+            description={`${center?.name ?? 'This center'} returns to the active list. Availability is not changed automatically.`}
+            confirmLabel="Restore center"
           />
 
           <ConfirmDialog

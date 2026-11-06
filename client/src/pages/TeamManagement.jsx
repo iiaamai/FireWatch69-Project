@@ -20,6 +20,7 @@ import { DeferredSearchField } from '../components/DeferredSearchField.jsx';
 import { ListArchiveTabs } from '../components/ListArchiveTabs.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { isSystemAdmin } from '../utils/rbac.js';
+import { toUserFacingMessage } from '../utils/userFacingError.js';
 
 const TEAM_LIST_QUERY = {
   page: { key: 'page', default: 1, parse: parsePageParam },
@@ -44,6 +45,7 @@ export function TeamManagement() {
   const [liveError, setLiveError] = useState(null);
   const [reloadToken, setReloadToken] = useState(0);
   const [deleteTeamId, setDeleteTeamId] = useState(null);
+  const [restoreTeamTarget, setRestoreTeamTarget] = useState(null);
 
   const teams = useMockData ? contextTeams : contextTeams;
   const counts = Object.keys(teamStatusMeta).map((s) => ({ s, n: teams.filter((t) => t.status === s).length }));
@@ -67,7 +69,7 @@ export function TeamManagement() {
       })
       .catch((err) => {
         if (cancelled) return;
-        setLiveError(err.message || 'Failed to load teams');
+        setLiveError(toUserFacingMessage(err) || 'Failed to load teams');
       })
       .finally(() => {
         if (!cancelled) setLiveLoading(false);
@@ -199,10 +201,7 @@ export function TeamManagement() {
                           variant="tertiary"
                           iconOnly={<RotateCcwIcon className="h-4 w-4" />}
                           aria-label={`Restore ${t.name}`}
-                          onClick={async () => {
-                            await restoreTeam(t.id);
-                            bumpReload();
-                          }}
+                          onClick={() => setRestoreTeamTarget(t)}
                         />
                       ) : null}
                     </div>
@@ -290,6 +289,19 @@ export function TeamManagement() {
         description="The team will be archived and hidden from active rosters. Teams with active assignments cannot be archived."
         confirmLabel="Archive team"
         destructive
+      />
+      <ConfirmDialog
+        isOpen={Boolean(restoreTeamTarget)}
+        onClose={() => setRestoreTeamTarget(null)}
+        onConfirm={async () => {
+          if (!restoreTeamTarget) return;
+          await restoreTeam(restoreTeamTarget.id);
+          setRestoreTeamTarget(null);
+          bumpReload();
+        }}
+        title={`Restore ${restoreTeamTarget?.name ?? 'team'}?`}
+        description="The team returns to the active roster. Assignments are not recreated."
+        confirmLabel="Restore team"
       />
     </div>
   );

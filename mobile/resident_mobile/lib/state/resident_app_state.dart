@@ -10,6 +10,7 @@ import '../services/http_client.dart';
 import '../services/incident_api_service.dart';
 import '../services/mock_auth_service.dart';
 import '../utils/incident_api_map.dart';
+import '../utils/user_facing_error.dart';
 
 class ResidentAppState extends ChangeNotifier {
   ResidentAppState({
@@ -117,6 +118,39 @@ class ResidentAppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> registerResident({
+    required String fullName,
+    required String email,
+    required String password,
+    String? phoneNumber,
+    String? homeAddress,
+  }) async {
+    liveError = null;
+    if (useMock) {
+      await auth.loginResident(email, password);
+      role = AppRole.verified;
+      profile = residentProfileSeed.copyWithEmail(email.trim().toLowerCase());
+    } else {
+      await _authApi.register(
+        accountType: 'registered_resident',
+        fullName: fullName,
+        email: email,
+        password: password,
+        phoneNumber: phoneNumber,
+        homeAddress: homeAddress,
+      );
+      final user = await _authApi.fetchMe();
+      _userId = user['id'] as String?;
+      profile = profileFromApiUser(user);
+      role = AppRole.verified;
+      await refreshLiveData();
+    }
+    _stack
+      ..clear()
+      ..add(const AppRoute.home());
+    notifyListeners();
+  }
+
   Future<void> signInGuest() async {
     liveError = null;
     if (useMock) {
@@ -178,9 +212,9 @@ class ResidentAppState extends ChangeNotifier {
       }
       alertsLastRefreshed = DateTime.now();
     } on ApiException catch (e) {
-      liveError = e.message;
+      liveError = userFacingMessage(error: e);
     } catch (e) {
-      liveError = e.toString();
+      liveError = userFacingMessage(error: e);
     } finally {
       liveLoading = false;
       notifyListeners();
@@ -242,11 +276,11 @@ class ResidentAppState extends ChangeNotifier {
       notifyListeners();
       return null;
     } on ApiException catch (e) {
-      liveError = e.message;
+      liveError = userFacingMessage(error: e);
       notifyListeners();
-      return e.message;
+      return liveError;
     } catch (e) {
-      liveError = e.toString();
+      liveError = userFacingMessage(error: e);
       notifyListeners();
       return liveError;
     }
@@ -350,7 +384,7 @@ class ResidentAppState extends ChangeNotifier {
       notifyListeners();
       return null;
     } on ApiException catch (e) {
-      return e.message;
+      return userFacingMessage(error: e);
     }
   }
 

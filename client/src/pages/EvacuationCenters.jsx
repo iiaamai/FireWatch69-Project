@@ -21,6 +21,7 @@ import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.
 import { ListArchiveTabs } from '../components/ListArchiveTabs.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { isSystemAdmin } from '../utils/rbac.js';
+import { toUserFacingMessage } from '../utils/userFacingError.js';
 
 const QUERY_DEFS = {
   page: { key: 'page', default: 1, parse: parsePageParam },
@@ -64,7 +65,7 @@ export function EvacuationCenters() {
         setLiveMeta(result.meta);
       })
       .catch((err) => {
-        if (!cancelled) setLiveError(err.message || 'Failed to load centers');
+        if (!cancelled) setLiveError(toUserFacingMessage(err) || 'Failed to load centers');
       })
       .finally(() => {
         if (!cancelled) setLiveLoading(false);

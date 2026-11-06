@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import * as authService from '../services/authService.js';
 import { getClientEnv } from '../config/env.js';
 import { AuthContext } from './authContext.js';
+import { toUserFacingMessage } from '../utils/userFacingError.js';
 
 const SESSION_CHECK_TIMEOUT_MS = 12_000;
 
@@ -37,7 +38,7 @@ export function AuthProvider({ children }) {
         if (!cancelled) {
           setUser(null);
           authService.logout();
-          setError(err.message);
+          setError(toUserFacingMessage(err));
         }
       })
       .finally(() => {
@@ -61,8 +62,11 @@ export function AuthProvider({ children }) {
       setUser(data.user);
       return data;
     } catch (err) {
-      setError(err.message);
-      throw err;
+      const message = toUserFacingMessage(err, { context: 'login' });
+      setError(message);
+      const next = new Error(message);
+      next.status = err.status;
+      throw next;
     } finally {
       setLoading(false);
     }

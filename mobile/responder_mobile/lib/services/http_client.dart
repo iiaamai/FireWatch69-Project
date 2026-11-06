@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../config/app_config.dart';
+import '../utils/user_facing_error.dart';
 import 'token_storage.dart';
 
 class ApiException implements Exception {
@@ -65,39 +66,51 @@ class HttpClient {
       }
     }
 
-    http.Response response;
-    switch (method) {
-      case 'GET':
-        response = await _client.get(uri, headers: headers);
-      case 'POST':
-        response = await _client.post(
-          uri,
-          headers: headers,
-          body: body == null ? null : jsonEncode(body),
-        );
-      case 'PATCH':
-        response = await _client.patch(
-          uri,
-          headers: headers,
-          body: body == null ? null : jsonEncode(body),
-        );
-      default:
-        throw ApiException('Unsupported method $method');
-    }
-
-    Map<String, dynamic> decoded = {};
-    if (response.body.isNotEmpty) {
-      final parsed = jsonDecode(response.body);
-      if (parsed is Map<String, dynamic>) {
-        decoded = parsed;
+    try {
+      http.Response response;
+      switch (method) {
+        case 'GET':
+          response = await _client.get(uri, headers: headers);
+        case 'POST':
+          response = await _client.post(
+            uri,
+            headers: headers,
+            body: body == null ? null : jsonEncode(body),
+          );
+        case 'PATCH':
+          response = await _client.patch(
+            uri,
+            headers: headers,
+            body: body == null ? null : jsonEncode(body),
+          );
+        default:
+          throw ApiException('Something went wrong. Please try again.');
       }
-    }
 
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      final message = decoded['message'] as String? ?? 'Request failed (${response.statusCode})';
-      throw ApiException(message, statusCode: response.statusCode, details: decoded['details']);
-    }
+      Map<String, dynamic> decoded = {};
+      if (response.body.isNotEmpty) {
+        final parsed = jsonDecode(response.body);
+        if (parsed is Map<String, dynamic>) {
+          decoded = parsed;
+        }
+      }
 
-    return decoded;
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw ApiException(
+          userFacingMessage(
+            statusCode: response.statusCode,
+            serverMessage: decoded['message'] as String?,
+          ),
+          statusCode: response.statusCode,
+          details: decoded['details'],
+        );
+      }
+
+      return decoded;
+    } on ApiException {
+      rethrow;
+    } catch (e) {
+      throw ApiException(userFacingMessage(error: e), statusCode: isNetworkFailure(e) ? 0 : null);
+    }
   }
 }

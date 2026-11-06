@@ -8,6 +8,7 @@ import { PasswordRequirements } from '../components/PasswordRequirements.jsx';
 import { ErrsLogo } from '../components/layout/ErrsLogo.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { passwordFormReady } from '../utils/password.js';
+import { toUserFacingMessage } from '../utils/userFacingError.js';
 
 export function Login() {
   const { signIn } = useAuth();
@@ -53,7 +54,7 @@ export function Login() {
       await signIn(email, password);
       navigate('/');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to sign in.');
+      setError(toUserFacingMessage(err, { context: 'login' }));
     } finally {
       setLoading(false);
     }

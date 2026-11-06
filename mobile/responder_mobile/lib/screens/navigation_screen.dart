@@ -108,7 +108,7 @@ class NavigationScreen extends StatelessWidget {
             child: showArrival
                 ? _ArrivedSheet(
                     incident: incident,
-                    onMarkOnScene: () => state.confirmNavigationOnScene(incident.id),
+                    onMarkOnScene: () => _confirmOnScene(context, state, incident.id),
                     onNotYet: state.dismissNavigationArrival,
                     onClose: state.endNavigation,
                   )
@@ -117,6 +117,29 @@ class NavigationScreen extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  static Future<void> _confirmOnScene(
+    BuildContext context,
+    ResponderAppState state,
+    String incidentId,
+  ) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Mark on scene?'),
+        content: const Text(
+          'Location is not verified automatically. Command will be notified when you confirm.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm')),
+        ],
+      ),
+    );
+    if (ok == true && context.mounted) {
+      await state.confirmNavigationOnScene(incidentId);
+    }
   }
 }
 

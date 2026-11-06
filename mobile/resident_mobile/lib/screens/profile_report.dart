@@ -168,7 +168,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         SizedBox(
           width: double.infinity,
           child: OutlinedButton.icon(
-            onPressed: app.signOut,
+            onPressed: () => _confirmSignOut(context, app),
             icon: Icon(Icons.logout, size: 20.sp),
             label: Text('Sign out', style: TextStyle(fontWeight: FontWeight.w600)),
             style: OutlinedButton.styleFrom(
@@ -187,6 +187,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
       ],
     );
+  }
+
+  Future<void> _confirmSignOut(BuildContext context, ResidentAppState app) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Sign out?'),
+        content: const Text('You will need to sign in again to view your saved reports.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Sign out')),
+        ],
+      ),
+    );
+    if (ok == true && context.mounted) app.signOut();
   }
 }
 

@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { ChevronsLeftIcon, ChevronsRightIcon, LogOutIcon } from 'lucide-react';
+import { ConfirmDialog } from '../ConfirmDialog.jsx';
 import { Avatar } from '../Avatar.jsx';
 import { ErrsLogo } from './ErrsLogo.jsx';
 import { navItems } from '../../data/navigation.js';
@@ -13,6 +15,7 @@ const groups = ['Operations', 'Resources', 'Insights', 'System'];
 export function Sidebar({ collapsed, onToggleCollapse, onNavigate }) {
   const { incidents, unreadCount, currentUser } = useAppData();
   const { signOut, user: authUser } = useAuth();
+  const [signOutOpen, setSignOutOpen] = useState(false);
   const role = authUser?.role ?? currentUser.roleKey;
   const activeCount = incidents.filter((i) => isActiveIncident(i.status)).length;
 
@@ -98,10 +101,19 @@ export function Sidebar({ collapsed, onToggleCollapse, onNavigate }) {
               <p className="truncate text-xs text-neutral-text-muted">{currentUser.role}</p>
             </div>
           )}
-          <button type="button" onClick={signOut} className="rounded-md p-1.5 text-neutral-text-muted hover:bg-neutral-bg focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-border" aria-label="Sign out">
+          <button type="button" onClick={() => setSignOutOpen(true)} className="rounded-md p-1.5 text-neutral-text-muted hover:bg-neutral-bg focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-border" aria-label="Sign out">
             <LogOutIcon className="h-4 w-4" />
           </button>
         </div>
+        <ConfirmDialog
+          isOpen={signOutOpen}
+          onClose={() => setSignOutOpen(false)}
+          onConfirm={signOut}
+          title="Sign out?"
+          description="You will need to sign in again to use the officials portal."
+          confirmLabel="Sign out"
+          destructive
+        />
         {collapsed && onToggleCollapse && (
           <button type="button" onClick={onToggleCollapse} className="mx-auto mt-3 flex rounded-md p-1.5 text-neutral-text-muted hover:bg-neutral-bg focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-border" aria-label="Expand sidebar">
             <ChevronsRightIcon className="h-4 w-4" />

@@ -10,6 +10,7 @@ import '../services/http_client.dart';
 import '../services/mock_auth_service.dart';
 import '../services/responder_api_service.dart';
 import '../utils/responder_api_map.dart';
+import '../utils/user_facing_error.dart';
 
 /// Layer B mock progression on the navigation screen (not real GPS).
 enum NavigationMockPhase { following, offRoute, rerouted, arrived }
@@ -161,6 +162,30 @@ class ResponderAppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Returns true when the account must wait for admin activation.
+  Future<bool> registerResponder({
+    required String fullName,
+    required String email,
+    required String password,
+    String? phoneNumber,
+    String? homeAddress,
+    String? departmentOrTeam,
+  }) async {
+    if (useMock) {
+      throw Exception('Registration is only available against the live API.');
+    }
+    final data = await _authApi.register(
+      accountType: 'responder',
+      fullName: fullName,
+      email: email,
+      password: password,
+      phoneNumber: phoneNumber,
+      homeAddress: homeAddress,
+      departmentOrTeam: departmentOrTeam,
+    );
+    return data['requiresActivation'] == true;
+  }
+
   Future<void> signOut() async {
     if (useMock) {
       auth.signOut();
@@ -236,7 +261,7 @@ class ResponderAppState extends ChangeNotifier {
           );
         } catch (e) {
           loadErrors.add(
-            '${row['incidentId'] ?? '?'}: ${e is ApiException ? e.message : e.toString()}',
+            '${row['incidentId'] ?? '?'}: ${userFacingMessage(error: e)}',
           );
         }
       }
@@ -273,9 +298,9 @@ class ResponderAppState extends ChangeNotifier {
       final notificationFeed = notifications.map(feedFromNotification).toList();
       feed = mergeFeedEvents(assignmentFeed, notificationFeed);
     } on ApiException catch (e) {
-      liveError = e.message;
+      liveError = userFacingMessage(error: e);
     } catch (e) {
-      liveError = e.toString();
+      liveError = userFacingMessage(error: e);
     } finally {
       liveLoading = false;
       notifyListeners();
@@ -302,7 +327,9 @@ class ResponderAppState extends ChangeNotifier {
         currentUserId: _userId,
       );
     } on ApiException catch (e) {
-      liveError = liveError == null ? e.message : '${liveError!} · Team: ${e.message}';
+      liveError = liveError == null
+          ? userFacingMessage(error: e)
+          : '${liveError!} · ${userFacingMessage(error: e)}';
       _liveTeamMembers = [];
     } catch (_) {
       _liveTeamMembers = [];
@@ -439,7 +466,7 @@ class ResponderAppState extends ChangeNotifier {
       await _incidentApi.patchStatus(id, status: statusToApi(status), note: detail);
       await _reloadIncident(id);
     } on ApiException catch (e) {
-      liveError = e.message;
+      liveError = userFacingMessage(error: e);
       notifyListeners();
       rethrow;
     }
@@ -569,7 +596,7 @@ class ResponderAppState extends ChangeNotifier {
       notifyListeners();
       return null;
     } on ApiException catch (e) {
-      return e.message;
+      return userFacingMessage(error: e);
     }
   }
 
@@ -581,7 +608,7 @@ class ResponderAppState extends ChangeNotifier {
       await _authApi.patchMe({'password': password});
       return null;
     } on ApiException catch (e) {
-      return e.message;
+      return userFacingMessage(error: e);
     }
   }
 

@@ -10,6 +10,7 @@ import { TABLE_PAGE_SIZE } from '../constants/pagination.js';
 import { paginationMetaFromTotal, slicePage } from '../utils/clientPagination.js';
 import { fetchNotificationsPage } from '../services/notificationService.js';
 import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.js';
+import { toUserFacingMessage } from '../utils/userFacingError.js';
 
 const groups = {
   incidents: ['new_incident', 'verified', 'status_changed', 'contained', 'resolved'],
@@ -52,7 +53,7 @@ export function Notifications() {
         setLiveMeta(result.meta);
       })
       .catch((err) => {
-        if (!cancelled) setLiveError(err.message || 'Failed to load notifications');
+        if (!cancelled) setLiveError(toUserFacingMessage(err) || 'Failed to load notifications');
       })
       .finally(() => {
         if (!cancelled) setLiveLoading(false);

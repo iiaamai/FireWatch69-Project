@@ -29,6 +29,7 @@ test('GET /api/health returns ok', async () => {
   const res = await request(app).get('/api/health');
   assert.equal(res.status, 200);
   assert.equal(res.body.data.status, 'ok');
+  assert.equal(res.body.data.db, 'ok');
 });
 
 test('login with wrong password returns 401', async () => {
@@ -69,6 +70,53 @@ test('login is blocked for non-active accounts', async () => {
     .post('/api/auth/login')
     .send({ email: 'suspended@example.com', password: 'Password123!' });
   assert.equal(res.status, 403);
+});
+
+test('resident self-register creates an active account and returns a token', async () => {
+  const res = await request(app).post('/api/auth/register').send({
+    accountType: 'registered_resident',
+    fullName: 'Ana Guest',
+    email: 'ana.guest@example.com',
+    password: 'Password123!',
+    phoneNumber: '09170001111',
+    homeAddress: 'Juan Luna St, Tondo',
+  });
+  assert.equal(res.status, 201);
+  assert.equal(res.body.data.user.role, ROLES.REGISTERED_RESIDENT);
+  assert.equal(res.body.data.user.accountStatus, ACCOUNT_STATUS.ACTIVE);
+  assert.equal(res.body.data.requiresActivation, false);
+  assert.ok(res.body.data.accessToken);
+  assert.equal(res.body.data.user.passwordHash, undefined);
+});
+
+test('responder self-register creates a pending account without a token', async () => {
+  const res = await request(app).post('/api/auth/register').send({
+    accountType: 'responder',
+    fullName: 'Rico Brigade',
+    email: 'rico.brigade@example.com',
+    password: 'Password123!',
+    departmentOrTeam: 'BFP Manila',
+  });
+  assert.equal(res.status, 201);
+  assert.equal(res.body.data.user.role, ROLES.RESPONDER);
+  assert.equal(res.body.data.user.accountStatus, ACCOUNT_STATUS.PENDING);
+  assert.equal(res.body.data.requiresActivation, true);
+  assert.equal(res.body.data.accessToken, undefined);
+
+  const login = await request(app)
+    .post('/api/auth/login')
+    .send({ email: 'rico.brigade@example.com', password: 'Password123!' });
+  assert.equal(login.status, 403);
+});
+
+test('register cannot set system_admin', async () => {
+  const res = await request(app).post('/api/auth/register').send({
+    accountType: 'system_admin',
+    fullName: 'Nope',
+    email: 'nope@example.com',
+    password: 'Password123!',
+  });
+  assert.equal(res.status, 400);
 });
 
 test('GET /auth/me without a token returns 401', async () => {

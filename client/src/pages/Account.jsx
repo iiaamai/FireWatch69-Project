@@ -13,6 +13,7 @@ import { patchMeApi } from '../services/userService.js';
 import { accountStatusMeta } from '../utils/status.js';
 import { formatDateTime } from '../utils/time.js';
 import { passwordFormReady, passwordPolicyError } from '../utils/password.js';
+import { toUserFacingMessage } from '../utils/userFacingError.js';
 
 export function Account() {
   const { currentUser, saveUser, useMockData } = useAppData();
@@ -58,7 +59,7 @@ export function Account() {
         addToast({ type: 'success', message: 'Profile updated' });
       }
     } catch (err) {
-      addToast({ type: 'error', message: err.message || 'Failed to update profile' });
+      addToast({ type: 'error', message: toUserFacingMessage(err) || 'Failed to update profile' });
     } finally {
       setSavingProfile(false);
     }
@@ -86,7 +87,7 @@ export function Account() {
       }
       setPw({ next: '', confirm: '' });
     } catch (err) {
-      addToast({ type: 'error', message: err.message || 'Failed to update password' });
+      addToast({ type: 'error', message: toUserFacingMessage(err) || 'Failed to update password' });
     } finally {
       setSavingPw(false);
     }

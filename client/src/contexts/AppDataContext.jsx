@@ -7,6 +7,7 @@ import { nowIso } from '../utils/time.js';
 import { incidentStatusMeta } from '../utils/status.js';
 import { getClientEnv } from '../config/env.js';
 import { useAuth } from '../contexts/AuthContext.jsx';
+import { toUserFacingMessage } from '../utils/userFacingError.js';
 import {
   fetchIncidentsPage,
   fetchHistoryIncidentsPage,
@@ -194,7 +195,7 @@ export function AppDataProvider({ children }) {
         setIncidents(result.incidents);
         setIncidentsMeta(result.meta);
       } catch (err) {
-        setIncidentsError(err.message || 'Failed to load incidents');
+        setIncidentsError(toUserFacingMessage(err) || 'Failed to load incidents');
       } finally {
         setIncidentsLoading(false);
       }
@@ -228,7 +229,7 @@ export function AppDataProvider({ children }) {
       const result = await fetchUsersPage({ page: 1, limit: 100 });
       setUsers(result.users);
     } catch (err) {
-      setUsersError(err.message || 'Failed to load users');
+      setUsersError(toUserFacingMessage(err) || 'Failed to load users');
     } finally {
       setUsersLoading(false);
     }
@@ -319,7 +320,7 @@ export function AppDataProvider({ children }) {
           message: `${inc.incidentCode} marked as ${incidentStatusMeta[status].label}`,
         });
       } catch (err) {
-        addToast({ type: 'error', message: err.message || 'Status update failed' });
+        addToast({ type: 'error', message: toUserFacingMessage(err) || 'Status update failed' });
       }
       return;
     }
@@ -380,7 +381,7 @@ export function AppDataProvider({ children }) {
         );
         addToast({ type: 'success', message: `${team.name} dispatched to ${inc.incidentCode}` });
       } catch (err) {
-        addToast({ type: 'error', message: err.message || 'Dispatch failed' });
+        addToast({ type: 'error', message: toUserFacingMessage(err) || 'Dispatch failed' });
       }
       return;
     }
@@ -467,7 +468,7 @@ export function AppDataProvider({ children }) {
         );
         addToast({ type: 'success', message: `${exists ? 'Updated' : 'Created'} team ${team.name}` });
       } catch (err) {
-        addToast({ type: 'error', message: err.message || 'Team save failed' });
+        addToast({ type: 'error', message: toUserFacingMessage(err) || 'Team save failed' });
       }
       return;
     }
@@ -485,7 +486,7 @@ export function AppDataProvider({ children }) {
         addLog('Updated availability', 'Teams', `${team?.name} set to ${status.replace('_', ' ')}.`, null, teamId);
         addToast({ type: 'success', message: 'Team availability updated' });
       } catch (err) {
-        addToast({ type: 'error', message: err.message || 'Update failed' });
+        addToast({ type: 'error', message: toUserFacingMessage(err) || 'Update failed' });
       }
       return;
     }
@@ -507,7 +508,7 @@ export function AppDataProvider({ children }) {
       addLog('Archived team', 'Teams', `Team archived and hidden from active roster.`, null, teamId);
       addToast({ type: 'success', message: 'Team archived' });
     } catch (err) {
-      addToast({ type: 'error', message: err.message || 'Failed to archive team' });
+      addToast({ type: 'error', message: toUserFacingMessage(err) || 'Failed to archive team' });
       throw err;
     }
   };
@@ -530,7 +531,7 @@ export function AppDataProvider({ children }) {
       addLog('Restored team', 'Teams', `Team restored to active roster.`, null, teamId);
       addToast({ type: 'success', message: 'Team restored' });
     } catch (err) {
-      addToast({ type: 'error', message: err.message || 'Failed to restore team' });
+      addToast({ type: 'error', message: toUserFacingMessage(err) || 'Failed to restore team' });
       throw err;
     }
   };
@@ -555,7 +556,7 @@ export function AppDataProvider({ children }) {
         );
         addToast({ type: 'success', message: `${center.name} saved` });
       } catch (err) {
-        addToast({ type: 'error', message: err.message || 'Failed to save center' });
+        addToast({ type: 'error', message: toUserFacingMessage(err) || 'Failed to save center' });
       }
       return;
     }
@@ -577,7 +578,7 @@ export function AppDataProvider({ children }) {
       addLog('Archived center', 'Evacuation', 'Evacuation center archived.', null, centerId);
       addToast({ type: 'success', message: 'Evacuation center archived' });
     } catch (err) {
-      addToast({ type: 'error', message: err.message || 'Failed to archive center' });
+      addToast({ type: 'error', message: toUserFacingMessage(err) || 'Failed to archive center' });
       throw err;
     }
   };
@@ -600,7 +601,7 @@ export function AppDataProvider({ children }) {
       addLog('Restored center', 'Evacuation', 'Evacuation center restored.', null, centerId);
       addToast({ type: 'success', message: 'Evacuation center restored' });
     } catch (err) {
-      addToast({ type: 'error', message: err.message || 'Failed to restore center' });
+      addToast({ type: 'error', message: toUserFacingMessage(err) || 'Failed to restore center' });
       throw err;
     }
   };
@@ -624,7 +625,7 @@ export function AppDataProvider({ children }) {
         addLog('Changed status', 'Evacuation', `${center?.name} status set to ${status.replace('_', ' ')}.`, null, centerId);
         addToast({ type: 'success', message: 'Evacuation center status updated' });
       } catch (err) {
-        addToast({ type: 'error', message: err.message || 'Update failed' });
+        addToast({ type: 'error', message: toUserFacingMessage(err) || 'Update failed' });
       }
       return;
     }
@@ -660,7 +661,7 @@ export function AppDataProvider({ children }) {
         addToast({ type: 'success', message: `${created.name} created` });
       }
     } catch (err) {
-      addToast({ type: 'error', message: err.message || 'Failed to save user' });
+      addToast({ type: 'error', message: toUserFacingMessage(err) || 'Failed to save user' });
       throw err;
     }
   };
@@ -681,7 +682,7 @@ export function AppDataProvider({ children }) {
       addLog('Archived user', 'Users', `Archived account of ${user?.name}.`, null, userId);
       addToast({ type: 'success', message: 'User archived' });
     } catch (err) {
-      addToast({ type: 'error', message: err.message || 'Failed to archive user' });
+      addToast({ type: 'error', message: toUserFacingMessage(err) || 'Failed to archive user' });
       throw err;
     }
   };
@@ -702,7 +703,7 @@ export function AppDataProvider({ children }) {
       addLog('Restored user', 'Users', `Restored account for ${restored.name}.`, null, userId);
       addToast({ type: 'success', message: 'User restored' });
     } catch (err) {
-      addToast({ type: 'error', message: err.message || 'Failed to restore user' });
+      addToast({ type: 'error', message: toUserFacingMessage(err) || 'Failed to restore user' });
       throw err;
     }
   };
@@ -720,7 +721,7 @@ export function AppDataProvider({ children }) {
       setUsers((prev) => prev.map((u) => (u.id === userId ? updated : u)));
       addLog('Changed user status', 'Users', `${user?.name} set to ${status}.`, null, userId);
     } catch (err) {
-      addToast({ type: 'error', message: err.message || 'Failed to update status' });
+      addToast({ type: 'error', message: toUserFacingMessage(err) || 'Failed to update status' });
       throw err;
     }
   };
@@ -738,7 +739,7 @@ export function AppDataProvider({ children }) {
       addLog('Created incident', 'History', `Encoded fire incident ${row.id} at ${row.location}.`, incidentId);
       addToast({ type: 'success', message: `${row.id} added to history` });
     } catch (err) {
-      addToast({ type: 'error', message: err.message || 'Failed to create incident record' });
+      addToast({ type: 'error', message: toUserFacingMessage(err) || 'Failed to create incident record' });
       throw err;
     }
   };
@@ -761,7 +762,7 @@ export function AppDataProvider({ children }) {
       addLog('Archived incident', 'History', 'Incident archived; active assignments cancelled.', null, recordId);
       addToast({ type: 'success', message: 'Incident archived' });
     } catch (err) {
-      addToast({ type: 'error', message: err.message || 'Failed to archive incident' });
+      addToast({ type: 'error', message: toUserFacingMessage(err) || 'Failed to archive incident' });
       throw err;
     }
   };
@@ -786,7 +787,7 @@ export function AppDataProvider({ children }) {
       addLog('Restored incident', 'History', `Restored ${restored.id}.`, null, recordId);
       addToast({ type: 'success', message: 'Incident restored' });
     } catch (err) {
-      addToast({ type: 'error', message: err.message || 'Failed to restore incident' });
+      addToast({ type: 'error', message: toUserFacingMessage(err) || 'Failed to restore incident' });
       throw err;
     }
   };
@@ -800,7 +801,7 @@ export function AppDataProvider({ children }) {
       await markNotificationReadApi(id);
       setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
     } catch (err) {
-      addToast({ type: 'error', message: err.message || 'Failed to mark read' });
+      addToast({ type: 'error', message: toUserFacingMessage(err) || 'Failed to mark read' });
     }
   };
   const markAllRead = async () => {
@@ -812,7 +813,7 @@ export function AppDataProvider({ children }) {
       await markAllNotificationsReadApi();
       setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
     } catch (err) {
-      addToast({ type: 'error', message: err.message || 'Failed to mark all read' });
+      addToast({ type: 'error', message: toUserFacingMessage(err) || 'Failed to mark all read' });
     }
   };
 

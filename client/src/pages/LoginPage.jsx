@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth.js';
+import { toUserFacingMessage } from '../utils/userFacingError.js';
 import '../auth.css';
 
 export default function LoginPage() {
@@ -26,7 +27,7 @@ export default function LoginPage() {
       await login(email, password);
       navigate(from, { replace: true });
     } catch (err) {
-      setFormError(err.message || 'Login failed');
+      setFormError(toUserFacingMessage(err, { context: 'login' }));
     } finally {
       setSubmitting(false);
     }

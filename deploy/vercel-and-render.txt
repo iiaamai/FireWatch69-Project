@@ -13,14 +13,26 @@ Prerequisites
 4. Start command: npm start
 5. Environment variables:
    NODE_ENV=production
-   MONGODB_URI=<Atlas connection string>
+   MONGODB_URI=<Atlas connection string — see below>
    JWT_ACCESS_SECRET=<long random string>  (auto-generated if using Blueprint)
    WEB_ORIGIN=https://<your-vercel-app>.vercel.app
    LOG_LEVEL=info
+
+   MONGODB_URI (critical):
+   - Copy the SAME Atlas SRV string you use locally (server/.env).
+   - Render expects the key MONGODB_URI (local .env may use MONGO_URI — same value).
+   - Include the database name in the path (e.g. …/aurellano-firewatch69?…).
+   - URL-encode special characters in the password (@ # % etc.).
+   - After changing MONGODB_URI, Manual Deploy the service.
+
 6. Health check path: /api/health
-7. After deploy, open Shell in Render and run once:
-   npm run seed:admin
-   (Optional dev-only: npm run seed:demo — not for real production.)
+   - Returns 200 only when MongoDB ping + a read succeed.
+   - If you see 503 here, fix MONGODB_URI / Atlas Network Access before testing Vercel login.
+
+7. After deploy, open Shell in Render (root: server) and run once:
+   ALLOW_PROD_SEED=true npm run seed:admin
+   (Production blocks seed without ALLOW_PROD_SEED=true. Admin default: admin@firewatch69.local / ChangeMe123!)
+   (Optional dev-only: ALLOW_PROD_SEED=true npm run seed:demo — not for real production.)
 
 API base URL for clients:
    https://<service-name>.onrender.com/api
@@ -44,6 +56,6 @@ Physical devices must use a reachable host (not 10.0.2.2).
 
 --- Smoke test ---
 
-1. GET https://<render-host>/api/health → success JSON
+1. GET https://<render-host>/api/health → success JSON with data.db "ok" (503 means fix MONGODB_URI)
 2. Open Vercel URL → login with seeded admin (change password after first login in prod)
 3. Confirm network tab calls VITE_API_URL, not localhost

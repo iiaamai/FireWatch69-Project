@@ -25,6 +25,7 @@ import { fetchHistoryIncidentsPage } from '../services/incidentService.js';
 import { apiSeverityFromUi, UI_STATUS_TO_API_STATUSES } from '../utils/incidentApiMap.js';
 import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.js';
 import { isSystemAdmin } from '../utils/rbac.js';
+import { toUserFacingMessage } from '../utils/userFacingError.js';
 
 const finalLabels = { resolved: 'Resolved', contained: 'Contained', false_alarm: 'False alarm' };
 
@@ -107,6 +108,7 @@ export function IncidentHistory() {
   const [createOpen, setCreateOpen] = useState(false);
   const [viewing, setViewing] = useState(null);
   const [archiving, setArchiving] = useState(null);
+  const [restoring, setRestoring] = useState(null);
   const [filterKey, setFilterKey] = useState(0);
   const [liveRows, setLiveRows] = useState([]);
   const [liveMeta, setLiveMeta] = useState(paginationMetaFromTotal(0, 1, TABLE_PAGE_SIZE));
@@ -152,7 +154,7 @@ export function IncidentHistory() {
         setLiveMeta(result.meta);
       })
       .catch((err) => {
-        if (!cancelled) setLiveError(err.message || 'Failed to load history');
+        if (!cancelled) setLiveError(toUserFacingMessage(err) || 'Failed to load history');
       })
       .finally(() => {
         if (!cancelled) setLiveLoading(false);
@@ -346,14 +348,7 @@ export function IncidentHistory() {
                           variant="tertiary"
                           iconOnly={<RotateCcwIcon className="h-4 w-4" />}
                           aria-label={`Restore ${h.id}`}
-                          onClick={async () => {
-                            try {
-                              await restoreIncident(recordIdFor(h));
-                              reload();
-                            } catch {
-                              /* toast in context */
-                            }
-                          }}
+                          onClick={() => setRestoring(h)}
                         />
                       ) : null}
                       {showArchiveTabs && !isArchivedView ? (
@@ -436,15 +431,7 @@ export function IncidentHistory() {
                   variant="secondary"
                   className="w-full"
                   leftIcon={<RotateCcwIcon className="h-4 w-4" />}
-                  onClick={async () => {
-                    try {
-                      await restoreIncident(recordIdFor(viewing));
-                      setViewing(null);
-                      reload();
-                    } catch {
-                      /* context */
-                    }
-                  }}
+                  onClick={() => setRestoring(viewing)}
                 >
                   Restore incident
                 </Button>
@@ -475,6 +462,24 @@ export function IncidentHistory() {
         }
         confirmLabel="Archive incident"
         destructive
+      />
+      <ConfirmDialog
+        isOpen={Boolean(restoring)}
+        onClose={() => setRestoring(null)}
+        onConfirm={async () => {
+          if (!restoring) return;
+          try {
+            await restoreIncident(recordIdFor(restoring));
+            setViewing(null);
+            reload();
+          } catch {
+            /* context */
+          }
+          setRestoring(null);
+        }}
+        title={`Restore ${restoring?.id ?? 'incident'}?`}
+        description="The incident returns to history lists. Teams are not re-dispatched automatically."
+        confirmLabel="Restore incident"
       />
 
       <CreateIncidentDialog

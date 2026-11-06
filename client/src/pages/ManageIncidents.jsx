@@ -19,6 +19,7 @@ import { TablePagination } from '../components/TablePagination.jsx';
 import { paginationMetaFromTotal, slicePage } from '../utils/clientPagination.js';
 import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.js';
 import { DeferredSearchField } from '../components/DeferredSearchField.jsx';
+import { toUserFacingMessage } from '../utils/userFacingError.js';
 
 const LIST_PAGE_SIZE = TABLE_PAGE_SIZE;
 
@@ -97,7 +98,7 @@ export function ManageIncidents() {
       })
       .catch((err) => {
         if (cancelled) return;
-        setLiveError(err.message || 'Failed to load incidents');
+        setLiveError(toUserFacingMessage(err) || 'Failed to load incidents');
       })
       .finally(() => {
         if (!cancelled) setLiveLoading(false);

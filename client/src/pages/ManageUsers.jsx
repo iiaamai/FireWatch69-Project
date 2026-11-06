@@ -20,6 +20,7 @@ import { DeferredSearchField } from '../components/DeferredSearchField.jsx';
 import { ListArchiveTabs } from '../components/ListArchiveTabs.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { isSystemAdmin } from '../utils/rbac.js';
+import { toUserFacingMessage } from '../utils/userFacingError.js';
 
 const USER_LIST_QUERY = {
   page: { key: 'page', default: 1, parse: parsePageParam },
@@ -48,6 +49,7 @@ export function ManageUsers() {
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const [suspending, setSuspending] = useState(null);
+  const [restoring, setRestoring] = useState(null);
   const [liveUsers, setLiveUsers] = useState([]);
   const [liveMeta, setLiveMeta] = useState(paginationMetaFromTotal(0, 1, TABLE_PAGE_SIZE));
   const [liveLoading, setLiveLoading] = useState(false);
@@ -74,7 +76,7 @@ export function ManageUsers() {
       })
       .catch((err) => {
         if (cancelled) return;
-        setLiveError(err.message || 'Failed to load users');
+        setLiveError(toUserFacingMessage(err) || 'Failed to load users');
       })
       .finally(() => {
         if (!cancelled) setLiveLoading(false);
@@ -206,15 +208,7 @@ export function ManageUsers() {
                           variant="tertiary"
                           iconOnly={<RotateCcwIcon className="h-4 w-4" />}
                           aria-label={`Restore ${u.name}`}
-                          onClick={async () => {
-                            try {
-                              await restoreUser(u.id);
-                              addToast({ type: 'success', message: `${u.name} restored` });
-                              reload();
-                            } catch {
-                              /* context toast */
-                            }
-                          }}
+                          onClick={() => setRestoring(u)}
                         />
                       ) : (
                         <>
@@ -298,6 +292,24 @@ export function ManageUsers() {
         description="The user will be signed out and blocked from ERRS until reactivated."
         confirmLabel="Suspend user"
         destructive
+      />
+      <ConfirmDialog
+        isOpen={Boolean(restoring)}
+        onClose={() => setRestoring(null)}
+        onConfirm={async () => {
+          if (!restoring) return;
+          try {
+            await restoreUser(restoring.id);
+            addToast({ type: 'success', message: `${restoring.name} restored` });
+            reload();
+          } catch {
+            /* context toast */
+          }
+          setRestoring(null);
+        }}
+        title={`Restore ${restoring?.name ?? 'user'}?`}
+        description="The account returns to the active list. If it was suspended before archive, review status after restore."
+        confirmLabel="Restore user"
       />
     </div>
   );

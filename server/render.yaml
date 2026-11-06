@@ -3,7 +3,8 @@
 #   New Web Service → Root directory: server → use settings below.
 #
 # Before go-live:
-#   1. MongoDB Atlas → Connect → copy mongodb+srv://… into MONGODB_URI on Render.
+#   1. MongoDB Atlas → copy the SAME mongodb+srv://… as local server/.env into MONGODB_URI on Render
+#      (include DB name in the path; URL-encode password specials). Redeploy after saving.
 #   2. Set WEB_ORIGIN to your Vercel URL(s), comma-separated.
 #   3. After first deploy, Shell: npm run seed:admin
 #   4. Do not run seed:demo on production unless you want demo data.
