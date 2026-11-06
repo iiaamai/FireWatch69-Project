@@ -11,6 +11,7 @@ import { paginationMetaFromTotal, slicePage } from '../utils/clientPagination.js
 import { fetchNotificationsPage } from '../services/notificationService.js';
 import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.js';
 import { toUserFacingMessage } from '../utils/userFacingError.js';
+import { ResetFiltersButton, listFilterResetPatch } from '../components/ResetFiltersButton.jsx';
 
 const groups = {
   incidents: ['new_incident', 'verified', 'status_changed', 'contained', 'resolved'],
@@ -81,7 +82,7 @@ export function Notifications() {
         actions={<Button variant="secondary" leftIcon={<CheckCheckIcon className="h-4 w-4" />} disabled={!unreadCount} onClick={markAllRead}>Mark all as read</Button>}
       />
       {liveError && <p className="mb-3 text-sm text-alert-critical-text">{liveError}</p>}
-      <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Filter notifications">
+      <div className="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter notifications">
         {Object.keys(labels).map((f) => (
           <button
             key={f}
@@ -96,6 +97,7 @@ export function Notifications() {
             </span>
           </button>
         ))}
+        <ResetFiltersButton onClick={() => setParams(listFilterResetPatch(QUERY_DEFS))} />
       </div>
       <div className="panel overflow-hidden">
         {list.length ? (

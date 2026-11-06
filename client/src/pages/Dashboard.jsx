@@ -26,6 +26,7 @@ import { Toggle } from '../components/Toggle.jsx';
 import { ConfirmDialog } from '../components/ConfirmDialog.jsx';
 import { useAppData } from '../contexts/AppDataContext.jsx';
 import { INCIDENT_STAGES, incidentStatusMeta, isActiveIncident, severityMeta, severityOrder } from '../utils/status.js';
+import { ResetFiltersButton } from '../components/ResetFiltersButton.jsx';
 
 export function Dashboard() {
   const navigate = useNavigate();
@@ -221,6 +222,14 @@ export function Dashboard() {
               options={[{ value: 'all', label: 'All teams' }, ...teams.map((t) => ({ value: t.id, label: t.name }))]}
             />
             <Select placeholder="Fly to incident…" onChange={(v) => flyTo(v)} options={active.map((i) => ({ value: i.id, label: `${i.incidentCode} · ${i.location}` }))} />
+            <ResetFiltersButton
+              onClick={() => {
+                setSeverity('all');
+                setStatus('all');
+                setTeamFilter('all');
+                setDashParams({ activePage: 1, centersPage: 1 });
+              }}
+            />
           </div>
           <IncidentMap
             className="h-[420px] lg:h-[480px]"

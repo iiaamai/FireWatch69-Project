@@ -127,28 +127,17 @@ class ResidentAppState extends ChangeNotifier {
   }) async {
     liveError = null;
     if (useMock) {
-      await auth.loginResident(email, password);
-      role = AppRole.verified;
-      profile = residentProfileSeed.copyWithEmail(email.trim().toLowerCase());
-    } else {
-      await _authApi.register(
-        accountType: 'registered_resident',
-        fullName: fullName,
-        email: email,
-        password: password,
-        phoneNumber: phoneNumber,
-        homeAddress: homeAddress,
-      );
-      final user = await _authApi.fetchMe();
-      _userId = user['id'] as String?;
-      profile = profileFromApiUser(user);
-      role = AppRole.verified;
-      await refreshLiveData();
+      return;
     }
-    _stack
-      ..clear()
-      ..add(const AppRoute.home());
-    notifyListeners();
+    await _authApi.register(
+      accountType: 'registered_resident',
+      fullName: fullName,
+      email: email,
+      password: password,
+      phoneNumber: phoneNumber,
+      homeAddress: homeAddress,
+    );
+    await _authApi.signOut();
   }
 
   Future<void> signInGuest() async {

@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../fw_screen.dart';
 
-
 import '../app.dart';
 import '../constants.dart';
 import '../password_policy.dart';
 import '../utils/user_facing_error.dart';
 import '../widgets/password_requirements_list.dart';
+import 'register_screen.dart';
 
 enum _ResetStep { closed, request, setPassword }
 
@@ -23,18 +23,9 @@ class _LoginScreenState extends State<LoginScreen> {
   final _password = TextEditingController();
   final _resetNew = TextEditingController();
   final _resetConfirm = TextEditingController();
-  final _regName = TextEditingController();
-  final _regEmail = TextEditingController();
-  final _regPassword = TextEditingController();
-  final _regConfirm = TextEditingController();
-  final _regPhone = TextEditingController();
-  final _regAddress = TextEditingController();
-  final _regDepartment = TextEditingController();
   bool _remember = true;
   bool _loading = false;
-  bool _registerOpen = false;
   String? _error;
-  String? _registerError;
   _ResetStep _resetStep = _ResetStep.closed;
 
   @override
@@ -43,22 +34,10 @@ class _LoginScreenState extends State<LoginScreen> {
     _password.dispose();
     _resetNew.dispose();
     _resetConfirm.dispose();
-    _regName.dispose();
-    _regEmail.dispose();
-    _regPassword.dispose();
-    _regConfirm.dispose();
-    _regPhone.dispose();
-    _regAddress.dispose();
-    _regDepartment.dispose();
     super.dispose();
   }
 
   bool get _resetReady => passwordFormReady(_resetNew.text, confirmPassword: _resetConfirm.text, requireConfirm: true);
-
-  bool get _registerReady =>
-      _regName.text.trim().isNotEmpty &&
-      _regEmail.text.contains('@') &&
-      passwordFormReady(_regPassword.text, confirmPassword: _regConfirm.text, requireConfirm: true);
 
   Future<void> _submit() async {
     setState(() {
@@ -170,10 +149,11 @@ class _LoginScreenState extends State<LoginScreen> {
                               child: Text(_loading ? 'Signing in…' : 'Sign in'),
                             ),
                             TextButton(
-                              onPressed: () => setState(() {
-                                _registerOpen = true;
-                                _registerError = null;
-                              }),
+                              onPressed: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(builder: (_) => const RegisterScreen()),
+                                );
+                              },
                               child: const Text('Create a responder account'),
                             ),
                           ],
@@ -193,24 +173,6 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
             ],
           ),
-          if (_registerOpen)
-            Positioned.fill(
-              child: Material(
-                color: Colors.black54,
-                child: Center(
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.all(24.w),
-                    child: Material(
-                      borderRadius: BorderRadius.circular(12.r),
-                      child: Padding(
-                        padding: EdgeInsets.all(20.w),
-                        child: _buildRegisterForm(),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
           if (_resetStep != _ResetStep.closed)
             Positioned.fill(
               child: Material(
@@ -231,119 +193,6 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
         ],
       ),
-    );
-  }
-
-  Future<void> _submitRegister() async {
-    if (!_registerReady) return;
-    setState(() {
-      _registerError = null;
-      _loading = true;
-    });
-    try {
-      final pending = await ResponderScope.of(context).registerResponder(
-        fullName: _regName.text,
-        email: _regEmail.text,
-        password: _regPassword.text,
-        phoneNumber: _regPhone.text,
-        homeAddress: _regAddress.text,
-        departmentOrTeam: _regDepartment.text,
-      );
-      if (!mounted) return;
-      setState(() {
-        _registerOpen = false;
-        _loading = false;
-      });
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(pending ? 'Account pending activation' : 'Account created'),
-          content: Text(
-            pending
-                ? 'A system admin must activate your responder account before you can sign in.'
-                : 'You can sign in with your new account.',
-          ),
-          actions: [
-            FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
-          ],
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _registerError = userFacingMessage(error: e);
-        _loading = false;
-      });
-    }
-  }
-
-  Widget _buildRegisterForm() {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text('Create responder account', style: TextStyle(fontSize: 18.sp, fontWeight: FontWeight.w700)),
-        SizedBox(height: 8.h),
-        const Text('Your account stays pending until a system admin activates it.'),
-        SizedBox(height: 12.h),
-        TextField(
-          controller: _regName,
-          textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(labelText: 'Full name'),
-          onChanged: (_) => setState(() {}),
-        ),
-        SizedBox(height: 8.h),
-        TextField(
-          controller: _regEmail,
-          keyboardType: TextInputType.emailAddress,
-          decoration: const InputDecoration(labelText: 'Email'),
-          onChanged: (_) => setState(() {}),
-        ),
-        SizedBox(height: 8.h),
-        TextField(
-          controller: _regPhone,
-          keyboardType: TextInputType.phone,
-          decoration: const InputDecoration(labelText: 'Phone number'),
-        ),
-        SizedBox(height: 8.h),
-        TextField(
-          controller: _regAddress,
-          decoration: const InputDecoration(labelText: 'Home address'),
-        ),
-        SizedBox(height: 8.h),
-        TextField(
-          controller: _regDepartment,
-          decoration: const InputDecoration(labelText: 'Department'),
-        ),
-        SizedBox(height: 8.h),
-        TextField(
-          controller: _regPassword,
-          obscureText: true,
-          decoration: const InputDecoration(labelText: 'Password'),
-          onChanged: (_) => setState(() {}),
-        ),
-        PasswordRequirementsList(password: _regPassword.text, confirmPassword: _regConfirm.text),
-        SizedBox(height: 8.h),
-        TextField(
-          controller: _regConfirm,
-          obscureText: true,
-          decoration: const InputDecoration(labelText: 'Confirm password'),
-          onChanged: (_) => setState(() {}),
-        ),
-        if (_registerError != null) ...[
-          SizedBox(height: 12.h),
-          Text(_registerError!, style: TextStyle(color: Fw69Colors.alertCriticalText)),
-        ],
-        SizedBox(height: 16.h),
-        FilledButton(
-          onPressed: _loading || !_registerReady ? null : _submitRegister,
-          child: Text(_loading ? 'Submitting…' : 'Submit for activation'),
-        ),
-        TextButton(
-          onPressed: _loading ? null : () => setState(() => _registerOpen = false),
-          child: const Text('Back to sign in'),
-        ),
-      ],
     );
   }
 

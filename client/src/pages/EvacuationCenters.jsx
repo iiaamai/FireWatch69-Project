@@ -22,6 +22,7 @@ import { ListArchiveTabs } from '../components/ListArchiveTabs.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { isSystemAdmin } from '../utils/rbac.js';
 import { toUserFacingMessage } from '../utils/userFacingError.js';
+import { ResetFiltersButton, listFilterResetPatch } from '../components/ResetFiltersButton.jsx';
 
 const QUERY_DEFS = {
   page: { key: 'page', default: 1, parse: parsePageParam },
@@ -129,13 +130,14 @@ export function EvacuationCenters() {
 
       {liveError && <p className="mb-3 text-sm text-alert-critical-text">{liveError}</p>}
 
-      <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
+      <div className="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by status">
         {['all', ...Object.keys(centerStatusMeta)].map((s) => (
           <button key={s} type="button" aria-pressed={params.filter === s} onClick={() => setParams({ filter: s, page: 1 })} className={`chip ${params.filter === s ? 'border-neutral-active bg-neutral-active text-neutral-on-dark' : 'border-neutral-border bg-neutral-surface text-neutral-text-muted hover:bg-neutral-bg'}`}>
             {s === 'all' ? 'All' : centerStatusMeta[s].label}
             <span className="font-mono opacity-70">{s === 'all' ? contextCenters.length : contextCenters.filter((c) => c.status === s).length}</span>
           </button>
         ))}
+        <ResetFiltersButton onClick={() => setParams(listFilterResetPatch(QUERY_DEFS))} />
       </div>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_440px]">

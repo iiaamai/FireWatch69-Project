@@ -13,6 +13,7 @@ import { TABLE_PAGE_SIZE } from '../constants/pagination.js';
 import { slicePage } from '../utils/clientPagination.js';
 import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.js';
 import { fetchAnalyticsSummary } from '../services/analyticsService.js';
+import { ResetFiltersButton } from '../components/ResetFiltersButton.jsx';
 import { format } from 'date-fns';
 
 const severityWeight = { critical: 1.6, high: 1.25, moderate: 1, low: 0.7 };
@@ -140,6 +141,15 @@ export function Heatmap() {
                 })}
               </div>
             </fieldset>
+            <ResetFiltersButton
+              onClick={() => {
+                setRange('quarter');
+                setSeverities(['critical', 'high', 'moderate', 'low']);
+                setMediaWeighting(false);
+                setShowActive(true);
+                setParams({ page: 1 });
+              }}
+            />
             <div className="space-y-3 border-t border-neutral-border pt-3">
               <Toggle checked={showActive} onChange={setShowActive} label="Show active fire incidents" size="small" />
               <div>

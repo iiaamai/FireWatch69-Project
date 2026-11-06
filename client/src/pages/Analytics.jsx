@@ -14,6 +14,7 @@ import { TablePagination } from '../components/TablePagination.jsx';
 import { TABLE_PAGE_SIZE } from '../constants/pagination.js';
 import { slicePage } from '../utils/clientPagination.js';
 import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.js';
+import { ResetFiltersButton } from '../components/ResetFiltersButton.jsx';
 import { StatusPill } from '../components/StatusPill.jsx';
 import { severityMeta, incidentStatusMetaForRecord } from '../utils/status.js';
 import { fetchAnalyticsSummary } from '../services/analyticsService.js';
@@ -116,6 +117,14 @@ export function Analytics() {
           </div>
         )}
         <p className="font-mono text-xs text-neutral-text-muted lg:ml-auto">{periodLabel}</p>
+        <ResetFiltersButton
+          onClick={() => {
+            setRange('quarter');
+            setFrom('2026-06-01');
+            setTo('2026-09-29');
+            setParams({ page: 1 });
+          }}
+        />
       </div>
 
       <section aria-label="Key metrics" className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">

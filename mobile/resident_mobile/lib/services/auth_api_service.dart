@@ -34,12 +34,7 @@ class AuthApiService {
       payload['departmentOrTeam'] = departmentOrTeam.trim();
     }
     final body = await _http.postJson('/auth/register', body: payload, auth: false);
-    final data = body['data'] as Map<String, dynamic>;
-    final token = data['accessToken'] as String?;
-    if (token != null && token.isNotEmpty) {
-      await _tokenStorage.writeToken(token);
-    }
-    return data;
+    return body['data'] as Map<String, dynamic>;
   }
 
   Future<Map<String, dynamic>> login(String email, String password) async {

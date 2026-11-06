@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
-import { PlusIcon, DownloadIcon, EyeIcon, XIcon, ArchiveIcon, RotateCcwIcon } from 'lucide-react';
+import { PlusIcon, DownloadIcon, EyeIcon, ArchiveIcon, RotateCcwIcon } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader.jsx';
 import { Button } from '../components/Button.jsx';
 import { Input } from '../components/Input.jsx';
@@ -26,6 +26,7 @@ import { apiSeverityFromUi, UI_STATUS_TO_API_STATUSES } from '../utils/incidentA
 import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.js';
 import { isSystemAdmin } from '../utils/rbac.js';
 import { toUserFacingMessage } from '../utils/userFacingError.js';
+import { ResetFiltersButton, listFilterResetPatch } from '../components/ResetFiltersButton.jsx';
 
 const finalLabels = { resolved: 'Resolved', contained: 'Contained', false_alarm: 'False alarm' };
 
@@ -209,20 +210,7 @@ export function IncidentHistory() {
   const paged = useMemo(() => slicePage(filtered, params.page, TABLE_PAGE_SIZE), [filtered, params.page]);
   const rows = useMockData ? paged.rows : liveRows;
   const listMeta = useMockData ? paged.meta : liveMeta;
-  const hasFilters =
-    params.from ||
-    params.to ||
-    params.severity !== 'all' ||
-    params.status !== 'all' ||
-    params.location !== 'all' ||
-    params.team !== 'all';
-
   const resetFilters = (patch) => setParams({ ...patch, page: 1 });
-
-  const clear = () => {
-    setParams({ from: '', to: '', severity: 'all', status: 'all', location: 'all', team: 'all', page: 1 });
-    setFilterKey((k) => k + 1);
-  };
 
   const reload = () => setFilterKey((k) => k + 1);
 
@@ -284,16 +272,16 @@ export function IncidentHistory() {
           <Select label="Location" value={params.location} onChange={(v) => resetFilters({ location: v })} options={[{ value: 'all', label: 'All' }, ...historyLocations.map((l) => ({ value: l, label: l }))]} />
           <Select label="Response team" value={params.team} onChange={(v) => resetFilters({ team: v })} options={[{ value: 'all', label: 'All' }, ...teams.map((t) => ({ value: t.name, label: t.name }))]} />
         </div>
-        <div className="mt-3 flex items-center justify-between text-xs text-neutral-text-muted">
+        <div className="mt-3 flex items-center justify-between gap-3 text-xs text-neutral-text-muted">
           <span>
             <span className="font-semibold text-neutral-text">{useMockData ? filtered.length : listMeta.total}</span> fire incidents
           </span>
-          {hasFilters && (
-            <button type="button" onClick={clear} className="inline-flex items-center gap-1 font-semibold text-neutral-text hover:underline">
-              <XIcon className="h-3.5 w-3.5" />
-              Clear filters
-            </button>
-          )}
+          <ResetFiltersButton
+            onClick={() => {
+              setParams(listFilterResetPatch(HISTORY_QUERY));
+              setFilterKey((k) => k + 1);
+            }}
+          />
         </div>
       </section>
 

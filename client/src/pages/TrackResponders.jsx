@@ -15,6 +15,7 @@ import { TABLE_PAGE_SIZE } from '../constants/pagination.js';
 import { slicePage } from '../utils/clientPagination.js';
 import { TablePagination } from '../components/TablePagination.jsx';
 import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.js';
+import { ResetFiltersButton, listFilterResetPatch } from '../components/ResetFiltersButton.jsx';
 
 const feedTypes = ['dispatched', 'accepted', 'arrived', 'route_changed', 'gps_update', 'status_changed', 'contained', 'resolved'];
 
@@ -103,13 +104,14 @@ export function TrackResponders() {
         <div className="border-b border-neutral-border p-4">
           <h1 id="teams-title" className="text-base font-bold text-neutral-text">Response Teams</h1>
           <p className="text-xs text-neutral-text-muted">Select a team to track its live location and route.</p>
-          <div className="mt-3 flex flex-wrap gap-1" role="group" aria-label="Filter teams by status">
+          <div className="mt-3 flex flex-wrap items-center gap-1" role="group" aria-label="Filter teams by status">
             {statuses.map((s) => (
               <button key={s} type="button" aria-pressed={filter === s} onClick={() => setListParams({ filter: s, page: 1 })} className={`chip py-1 ${filter === s ? 'border-neutral-active bg-neutral-active text-neutral-on-dark' : 'border-neutral-border bg-neutral-surface text-neutral-text-muted hover:bg-neutral-bg'}`}>
                 {s === 'all' ? 'All' : teamStatusMeta[s].label}
                 <span className="font-mono opacity-70">{s === 'all' ? teams.length : teams.filter((t) => t.status === s).length}</span>
               </button>
             ))}
+            <ResetFiltersButton onClick={() => setListParams(listFilterResetPatch(RESPONDER_LIST_QUERY))} />
           </div>
         </div>
         <ul className="min-h-0 flex-1 divide-y divide-neutral-border overflow-y-auto">

@@ -13,6 +13,7 @@ import { paginationMetaFromTotal, slicePage } from '../utils/clientPagination.js
 import { fetchActivityLogsPage } from '../services/activityLogService.js';
 import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.js';
 import { DeferredSearchField } from '../components/DeferredSearchField.jsx';
+import { ResetFiltersButton, listFilterResetPatch } from '../components/ResetFiltersButton.jsx';
 import { formatDateTime } from '../utils/time.js';
 import { toUserFacingMessage } from '../utils/userFacingError.js';
 
@@ -107,7 +108,7 @@ export function ActivityLogs() {
     <div>
       <PageHeader title="Activity Logs" description="Audit trail of every change made in ERRS — who did what, when, and to which fire incident." />
       <section className="panel mb-4 p-4" aria-label="Log filters">
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-[1.5fr_1fr_1fr_1fr_1fr_auto] xl:items-end">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-[1.5fr_1fr_1fr_1fr_1fr_auto_auto] xl:items-end">
           <DeferredSearchField
             label="Search"
             value={params.query}
@@ -126,6 +127,7 @@ export function ActivityLogs() {
           >
             {newestFirst ? 'Newest' : 'Oldest'}
           </Button>
+          <ResetFiltersButton onClick={() => setParams(listFilterResetPatch(QUERY_DEFS))} />
         </div>
       </section>
 

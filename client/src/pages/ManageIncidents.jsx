@@ -19,6 +19,7 @@ import { TablePagination } from '../components/TablePagination.jsx';
 import { paginationMetaFromTotal, slicePage } from '../utils/clientPagination.js';
 import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.js';
 import { DeferredSearchField } from '../components/DeferredSearchField.jsx';
+import { ResetFiltersButton, listFilterResetPatch } from '../components/ResetFiltersButton.jsx';
 import { toUserFacingMessage } from '../utils/userFacingError.js';
 
 const LIST_PAGE_SIZE = TABLE_PAGE_SIZE;
@@ -300,6 +301,7 @@ export function ManageIncidents() {
               options={[{ value: 'all', label: 'All severities' }, ...Object.keys(severityMeta).map((s) => ({ value: s, label: severityMeta[s].label }))]}
             />
           </div>
+          <ResetFiltersButton onClick={() => setListParams(listFilterResetPatch(INCIDENT_LIST_QUERY))} />
         </div>
       </div>
 

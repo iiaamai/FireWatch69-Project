@@ -17,6 +17,7 @@ import { fetchUsersPage } from '../services/userService.js';
 import { uiDisplayRoleToApi } from '../utils/userApiMap.js';
 import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.js';
 import { DeferredSearchField } from '../components/DeferredSearchField.jsx';
+import { ResetFiltersButton, listFilterResetPatch } from '../components/ResetFiltersButton.jsx';
 import { ListArchiveTabs } from '../components/ListArchiveTabs.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { isSystemAdmin } from '../utils/rbac.js';
@@ -154,13 +155,15 @@ export function ManageUsers() {
           </button>
         ))}
       </div>
-      <div className="mb-3 max-w-md">
+      <div className="mb-3 flex max-w-xl flex-col gap-2 sm:flex-row sm:items-end">
         <DeferredSearchField
+          className="min-w-0 flex-1"
           value={query}
           placeholder="Search name, email, department"
           aria-label="Search users"
           onSearch={(q) => setListParams({ query: q, page: 1 })}
         />
+        <ResetFiltersButton onClick={() => setListParams(listFilterResetPatch(USER_LIST_QUERY))} />
       </div>
 
       {listError && (

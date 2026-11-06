@@ -183,6 +183,7 @@ class ResponderAppState extends ChangeNotifier {
       homeAddress: homeAddress,
       departmentOrTeam: departmentOrTeam,
     );
+    await _authApi.signOut();
     return data['requiresActivation'] == true;
   }
 

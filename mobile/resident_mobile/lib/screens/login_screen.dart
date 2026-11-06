@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../fw_screen.dart';
 
-
 import '../constants.dart';
 import '../password_policy.dart';
 import '../state/resident_app_state.dart';
 import '../utils/user_facing_error.dart';
 import '../widgets/password_requirements_list.dart';
+import 'register_screen.dart';
 
 enum _ResetStep { closed, request, setPassword }
 
@@ -23,17 +23,9 @@ class _LoginScreenState extends State<LoginScreen> {
   final _password = TextEditingController();
   final _resetNew = TextEditingController();
   final _resetConfirm = TextEditingController();
-  final _regName = TextEditingController();
-  final _regEmail = TextEditingController();
-  final _regPassword = TextEditingController();
-  final _regConfirm = TextEditingController();
-  final _regPhone = TextEditingController();
-  final _regAddress = TextEditingController();
   bool _showPassword = false;
   bool _loading = false;
-  bool _registerOpen = false;
   String? _error;
-  String? _registerError;
   _ResetStep _resetStep = _ResetStep.closed;
 
   @override
@@ -42,21 +34,10 @@ class _LoginScreenState extends State<LoginScreen> {
     _password.dispose();
     _resetNew.dispose();
     _resetConfirm.dispose();
-    _regName.dispose();
-    _regEmail.dispose();
-    _regPassword.dispose();
-    _regConfirm.dispose();
-    _regPhone.dispose();
-    _regAddress.dispose();
     super.dispose();
   }
 
   bool get _resetReady => passwordFormReady(_resetNew.text, confirmPassword: _resetConfirm.text, requireConfirm: true);
-
-  bool get _registerReady =>
-      _regName.text.trim().isNotEmpty &&
-      _regEmail.text.contains('@') &&
-      passwordFormReady(_regPassword.text, confirmPassword: _regConfirm.text, requireConfirm: true);
 
   bool get _emailLooksValid {
     final v = _email.text.trim();
@@ -203,10 +184,11 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     SizedBox(height: 16.h),
                     TextButton(
-                      onPressed: () => setState(() {
-                        _registerOpen = true;
-                        _registerError = null;
-                      }),
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(builder: (_) => const RegisterScreen()),
+                        );
+                      },
                       child: Text('Create a resident account'),
                     ),
                     OutlinedButton.icon(
@@ -238,25 +220,6 @@ class _LoginScreenState extends State<LoginScreen> {
               ],
             ),
           ),
-          if (_registerOpen)
-            Positioned.fill(
-              child: Material(
-                color: Colors.black54,
-                child: Center(
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.all(24.w),
-                    child: Material(
-                      borderRadius: BorderRadius.circular(12.r),
-                      color: Fw69Colors.neutralSurface,
-                      child: Padding(
-                        padding: EdgeInsets.all(24.w),
-                        child: _buildRegisterForm(),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
           if (_resetStep != _ResetStep.closed)
             Positioned.fill(
               child: Material(
@@ -296,94 +259,6 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
     if (ok == true && mounted) app.signInGuest();
-  }
-
-  Future<void> _submitRegister() async {
-    if (!_registerReady) return;
-    setState(() {
-      _registerError = null;
-      _loading = true;
-    });
-    try {
-      await ResidentScope.of(context).registerResident(
-        fullName: _regName.text,
-        email: _regEmail.text,
-        password: _regPassword.text,
-        phoneNumber: _regPhone.text,
-        homeAddress: _regAddress.text,
-      );
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _registerError = userFacingMessage(error: e));
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  Widget _buildRegisterForm() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text('Create resident account', style: TextStyle(fontSize: 18.sp, fontWeight: FontWeight.bold)),
-        SizedBox(height: 8.h),
-        Text('You can sign in and report as a registered resident right away.'),
-        SizedBox(height: 12.h),
-        TextField(
-          controller: _regName,
-          textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(labelText: 'Full name'),
-          onChanged: (_) => setState(() {}),
-        ),
-        SizedBox(height: 8.h),
-        TextField(
-          controller: _regEmail,
-          keyboardType: TextInputType.emailAddress,
-          decoration: const InputDecoration(labelText: 'Email'),
-          onChanged: (_) => setState(() {}),
-        ),
-        SizedBox(height: 8.h),
-        TextField(
-          controller: _regPhone,
-          keyboardType: TextInputType.phone,
-          decoration: const InputDecoration(labelText: 'Phone number'),
-        ),
-        SizedBox(height: 8.h),
-        TextField(
-          controller: _regAddress,
-          decoration: const InputDecoration(labelText: 'Home address'),
-        ),
-        SizedBox(height: 8.h),
-        TextField(
-          controller: _regPassword,
-          obscureText: true,
-          decoration: const InputDecoration(labelText: 'Password'),
-          onChanged: (_) => setState(() {}),
-        ),
-        PasswordRequirementsList(password: _regPassword.text, confirmPassword: _regConfirm.text),
-        SizedBox(height: 8.h),
-        TextField(
-          controller: _regConfirm,
-          obscureText: true,
-          decoration: const InputDecoration(labelText: 'Confirm password'),
-          onChanged: (_) => setState(() {}),
-        ),
-        if (_registerError != null) ...[
-          SizedBox(height: 12.h),
-          Text(_registerError!, style: TextStyle(color: Fw69Colors.alertCriticalText)),
-        ],
-        SizedBox(height: 16.h),
-        FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: Fw69Colors.neutralActive),
-          onPressed: _loading || !_registerReady ? null : _submitRegister,
-          child: Text(_loading ? 'Creating account…' : 'Create account'),
-        ),
-        TextButton(
-          onPressed: _loading ? null : () => setState(() => _registerOpen = false),
-          child: const Text('Back to sign in'),
-        ),
-      ],
-    );
   }
 
   Widget _buildResetRequest() {
