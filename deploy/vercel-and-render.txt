@@ -25,9 +25,10 @@ Prerequisites
    - URL-encode special characters in the password (@ # % etc.).
    - After changing MONGODB_URI, Manual Deploy the service.
 
-6. Health check path: /api/health
-   - Returns 200 only when MongoDB ping + a read succeed.
-   - If you see 503 here, fix MONGODB_URI / Atlas Network Access before testing Vercel login.
+6. Health check path: /api/health (also GET /health)
+   - Liveness only: 200 JSON { status: "ok" }, no database.
+   - For Mongo: GET /api/health/ready (503 means fix MONGODB_URI / Atlas Network Access).
+   - Free-tier keep-alive: ping GET /api/health every 5–10 minutes (UptimeRobot or similar). Do not ping /robots.txt.
 
 7. After deploy, open Shell in Render (root: server) and run once:
    ALLOW_PROD_SEED=true npm run seed:admin
@@ -56,6 +57,7 @@ Physical devices must use a reachable host (not 10.0.2.2).
 
 --- Smoke test ---
 
-1. GET https://<render-host>/api/health → success JSON with data.db "ok" (503 means fix MONGODB_URI)
+1. GET https://<render-host>/api/health → 200 { status: "ok" }
+   GET https://<render-host>/api/health/ready → data.db "ok" (503 means fix MONGODB_URI)
 2. Open Vercel URL → login with seeded admin (change password after first login in prod)
 3. Confirm network tab calls VITE_API_URL, not localhost

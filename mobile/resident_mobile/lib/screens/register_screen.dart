@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../constants.dart';
 import '../fw_screen.dart';
-import '../password_policy.dart';
 import '../state/resident_app_state.dart';
+import '../utils/form_field_errors.dart';
 import '../utils/user_facing_error.dart';
 import '../widgets/password_requirements_list.dart';
+import '../widgets/wait_splash.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -21,8 +22,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _regConfirm = TextEditingController();
   final _regPhone = TextEditingController();
   final _regAddress = TextEditingController();
-  bool _loading = false;
   String? _registerError;
+  String? _nameError;
+  String? _emailError;
+  String? _phoneError;
+  String? _passwordError;
+  String? _confirmError;
 
   @override
   void dispose() {
@@ -35,24 +40,34 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  bool get _registerReady =>
-      _regName.text.trim().isNotEmpty &&
-      _regEmail.text.contains('@') &&
-      passwordFormReady(_regPassword.text, confirmPassword: _regConfirm.text, requireConfirm: true);
-
   Future<void> _submitRegister() async {
-    if (!_registerReady) return;
+    final nameErr = requiredText(_regName.text, 'Enter your full name.');
+    final emailErr = emailError(_regEmail.text);
+    final phoneErr = optionalPhoneError(_regPhone.text);
+    final passwordErr = passwordPolicyError(_regPassword.text);
+    final confirmErr = confirmPasswordError(_regPassword.text, _regConfirm.text);
     setState(() {
       _registerError = null;
-      _loading = true;
+      _nameError = nameErr;
+      _emailError = emailErr;
+      _phoneError = phoneErr;
+      _passwordError = passwordErr;
+      _confirmError = confirmErr;
     });
+    if (nameErr != null || emailErr != null || phoneErr != null || passwordErr != null || confirmErr != null) {
+      return;
+    }
     try {
-      await ResidentScope.of(context).registerResident(
-        fullName: _regName.text,
-        email: _regEmail.text,
-        password: _regPassword.text,
-        phoneNumber: _regPhone.text,
-        homeAddress: _regAddress.text,
+      await runWithWaitSplash(
+        context: context,
+        status: 'Creating account…',
+        action: () => ResidentScope.of(context).registerResident(
+          fullName: _regName.text,
+          email: _regEmail.text,
+          password: _regPassword.text,
+          phoneNumber: _regPhone.text,
+          homeAddress: _regAddress.text,
+        ),
       );
       if (!mounted) return;
       await showDialog<void>(
@@ -69,132 +84,152 @@ class _RegisterScreenState extends State<RegisterScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _registerError = userFacingMessage(error: e));
-    } finally {
-      if (mounted) setState(() => _loading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Fw69Colors.neutralActive,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(24.w, 32.h, 24.w, 40.h),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: Fw69Colors.neutralOnDark,
-                          borderRadius: BorderRadius.circular(12.r),
-                        ),
-                        child: const Icon(Icons.local_fire_department, color: Fw69Colors.primary),
-                      ),
-                      SizedBox(width: 12.w),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('FireWatch 69', style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 18.sp, fontWeight: FontWeight.w800)),
-                          Text('Barangay 69 · Tondo, Manila', style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 11.sp)),
-                        ],
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 32.h),
-                  Text(
-                    'Fire Incident Reporting',
-                    style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 30.sp, fontWeight: FontWeight.w800, height: 1.1),
-                  ),
-                  SizedBox(height: 12.h),
-                  Text(
-                    'Create a resident account to report fires and follow permitted status updates.',
-                    style: TextStyle(color: Fw69Colors.neutralOnDark, height: 1.4),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Fw69Colors.neutralSurface,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(28.r)),
-                ),
-                child: ListView(
-                  padding: EdgeInsets.fromLTRB(24.w, 28.h, 24.w, 24.h),
+      backgroundColor: Fw69Colors.neutralBg,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ColoredBox(
+            color: Fw69Colors.neutralActive,
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(24.w, 32.h, 24.w, 40.h),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Create resident account', style: TextStyle(fontSize: 18.sp, fontWeight: FontWeight.bold)),
-                    SizedBox(height: 8.h),
-                    const Text('You can sign in and report as a registered resident after your account is created.'),
+                    Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: Fw69Colors.neutralOnDark,
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                          child: const Icon(Icons.local_fire_department, color: Fw69Colors.primary),
+                        ),
+                        SizedBox(width: 12.w),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('FireWatch 69', style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 18.sp, fontWeight: FontWeight.w800)),
+                            Text('Barangay 69 · Tondo, Manila', style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 11.sp)),
+                          ],
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: 32.h),
+                    Text(
+                      'Fire Incident Reporting',
+                      style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 30.sp, fontWeight: FontWeight.w800, height: 1.1),
+                    ),
                     SizedBox(height: 12.h),
-                    TextField(
-                      controller: _regName,
-                      textCapitalization: TextCapitalization.words,
-                      decoration: const InputDecoration(labelText: 'Full name'),
-                      onChanged: (_) => setState(() {}),
-                    ),
-                    SizedBox(height: 8.h),
-                    TextField(
-                      controller: _regEmail,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: const InputDecoration(labelText: 'Email'),
-                      onChanged: (_) => setState(() {}),
-                    ),
-                    SizedBox(height: 8.h),
-                    TextField(
-                      controller: _regPhone,
-                      keyboardType: TextInputType.phone,
-                      decoration: const InputDecoration(labelText: 'Phone number'),
-                    ),
-                    SizedBox(height: 8.h),
-                    TextField(
-                      controller: _regAddress,
-                      decoration: const InputDecoration(labelText: 'Home address'),
-                    ),
-                    SizedBox(height: 8.h),
-                    TextField(
-                      controller: _regPassword,
-                      obscureText: true,
-                      decoration: const InputDecoration(labelText: 'Password'),
-                      onChanged: (_) => setState(() {}),
-                    ),
-                    PasswordRequirementsList(password: _regPassword.text, confirmPassword: _regConfirm.text),
-                    SizedBox(height: 8.h),
-                    TextField(
-                      controller: _regConfirm,
-                      obscureText: true,
-                      decoration: const InputDecoration(labelText: 'Confirm password'),
-                      onChanged: (_) => setState(() {}),
-                    ),
-                    if (_registerError != null) ...[
-                      SizedBox(height: 12.h),
-                      Text(_registerError!, style: TextStyle(color: Fw69Colors.alertCriticalText)),
-                    ],
-                    SizedBox(height: 16.h),
-                    FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Fw69Colors.neutralActive,
-                        minimumSize: Size.fromHeight(52.h),
-                      ),
-                      onPressed: _loading || !_registerReady ? null : _submitRegister,
-                      child: Text(_loading ? 'Creating account…' : 'Create account'),
-                    ),
-                    TextButton(
-                      onPressed: _loading ? null : () => Navigator.pop(context),
-                      child: const Text('Back to sign in'),
+                    Text(
+                      'Create a resident account to report fires and follow permitted status updates.',
+                      style: TextStyle(color: Fw69Colors.neutralOnDark, height: 1.4),
                     ),
                   ],
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+          Expanded(
+            child: ColoredBox(
+              color: Fw69Colors.neutralBg,
+              child: ListView(
+                clipBehavior: Clip.none,
+                padding: EdgeInsets.fromLTRB(16.w, 0.h, 16.w, 24.h),
+                children: [
+                  Transform.translate(
+                    offset: const Offset(0, -24),
+                    child: Card(
+                      child: Padding(
+                        padding: EdgeInsets.all(20.w),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text('Create resident account', style: TextStyle(fontSize: 18.sp, fontWeight: FontWeight.bold)),
+                            SizedBox(height: 8.h),
+                            const Text('You can sign in and report as a registered resident after your account is created.'),
+                            SizedBox(height: 12.h),
+                            TextField(
+                              controller: _regName,
+                              textCapitalization: TextCapitalization.words,
+                              decoration: InputDecoration(labelText: 'Full name', errorText: _nameError),
+                              onChanged: (_) => setState(() {}),
+                            ),
+                            SizedBox(height: 8.h),
+                            TextField(
+                              controller: _regEmail,
+                              keyboardType: TextInputType.emailAddress,
+                              decoration: InputDecoration(labelText: 'Email', errorText: _emailError),
+                              onChanged: (_) => setState(() {}),
+                            ),
+                            SizedBox(height: 8.h),
+                            TextField(
+                              controller: _regPhone,
+                              keyboardType: TextInputType.phone,
+                              decoration: InputDecoration(labelText: 'Phone number', errorText: _phoneError),
+                            ),
+                            SizedBox(height: 8.h),
+                            TextField(
+                              controller: _regAddress,
+                              decoration: const InputDecoration(labelText: 'Home address'),
+                            ),
+                            SizedBox(height: 8.h),
+                            TextField(
+                              controller: _regPassword,
+                              obscureText: true,
+                              decoration: InputDecoration(labelText: 'Password', errorText: _passwordError),
+                              onChanged: (_) => setState(() {}),
+                            ),
+                            PasswordRequirementsList(password: _regPassword.text, confirmPassword: _regConfirm.text),
+                            SizedBox(height: 8.h),
+                            TextField(
+                              controller: _regConfirm,
+                              obscureText: true,
+                              decoration: InputDecoration(labelText: 'Confirm password', errorText: _confirmError),
+                              onChanged: (_) => setState(() {}),
+                            ),
+                            if (_registerError != null) ...[
+                              SizedBox(height: 12.h),
+                              Text(_registerError!, style: TextStyle(color: Fw69Colors.alertCriticalText)),
+                            ],
+                            SizedBox(height: 16.h),
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: Fw69Colors.neutralActive,
+                                minimumSize: Size.fromHeight(52.h),
+                              ),
+                              onPressed: _submitRegister,
+                              child: const Text('Create account'),
+                            ),
+                            TextButton(
+                              onPressed: () => Navigator.pop(context),
+                              child: const Text('Back to sign in'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: 20.h),
+                  Text(
+                    'Barangay 69 · Tondo, Manila',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 11.sp, color: Fw69Colors.neutralTextMuted),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

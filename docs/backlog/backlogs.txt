@@ -1,182 +1,102 @@
-FIREWATCH 69 — IMPLEMENTATION BACKLOG (Layer C+)
-================================================
-Source: Layer C clarify session + Phase 3 mobile CRUD plan (MVP E2E, REST-only).
-
-CONSTRAINTS (all slices)
-------------------------
-- REST only this initiative: no Socket.IO, FCM, Mapbox, binary media upload.
-- List endpoints: server-side pagination (page + limit, capped; meta with total/totalPages).
-- Authorization enforced on server; UI visibility is not security.
-- Keep mock/fixture paths where useful (client VITE_USE_MOCK; Flutter mock services).
-- Out of scope this pass: blotter, hydrant admin, guest abuse/rate limits, Layer D services.
-
-DEFINITION OF DONE (MVP E2E)
-----------------------------
-Live API path: resident report → officials review/assign/dispatch → responder status updates,
-with append-only incident events as audit trail. Officials web on same API (Phase 2 complete).
-
-COMPLETED — Officials web + server (Phase 1–2)
-----------------------------------------------
-Phase 1 — Incident core + auth on client/ (live API) — DONE
-Phase 2 — Teams, users, evacuation, logs, notifications, history, analytics — DONE
-
-See git history and server routes for detail. Mobile Layer C starts after this foundation.
-
-BUILD ORDER (remaining)
------------------------
-Phase 0 — Server role-scoped routes (mobile prerequisites; see SERVER GAPS below)
-Phase 3.1 — resident_mobile Layer C (report + read paths)
-Phase 3.2 — responder_mobile Layer C (assignments + status + reinforcement)
-Phase 4 — Follow-ups (blotter, hydrants, guest limits, Layer D)
-
-Align models with docs/model/*.txt, lifecycle with docs/lifecycle.txt,
-permissions with docs/permissions_matrix.txt.
-
-================================================================================
-PHASE 3 — MOBILE LAYER C (CRUD BY APP)
-================================================================================
-Layer C = REST + JWT, paginated lists. Map/video/GPS UI stays placeholder until Layer D.
+FIREWATCH 69 — CURRENT BACKLOG
+==============================
+Source: 2026-11-07 clarify (responder register bug, form field errors, wait splash).
+Do not implement until Agent mode + explicit apply. REST/API policy in docs/ still proposals.
 
 --------------------------------------------------------------------------------
-SHARED (resident_mobile + responder_mobile)
+1. RESPONDER REGISTER — ResponderScope
 --------------------------------------------------------------------------------
+Bug: full-screen register is pushed with Navigator. ResponderScope sits on
+MaterialApp home, so the new route is not under the scope. Submit throws
+ResponderScope not found; POST /api/auth/register never runs.
 
-Auth & session
-  C  POST /auth/login                    Replace MockAuthService sign-in
-  R  GET /auth/me                        Bootstrap profile, role, user id
-  U  PATCH own profile / password        Target: PATCH /users/me (or equivalent)
-                                       Today /users is admin-only — add self-service or defer profile edits
-  D  Sign out                            Local only (clear token)
+Fix: wrap MaterialApp with ResponderScope (same pattern as resident_mobile
+ResidentScope). Rebuild the responder APK after.
 
---------------------------------------------------------------------------------
-resident_mobile (Phase 3.1 — report + own history)
---------------------------------------------------------------------------------
+Resident register already works (scope is above MaterialApp).
 
-Auth & profile
-  C  Login; Continue as guest            Session create; guest = no account CRUD
-  R  Profile screen                      Read from /auth/me
-  U  Edit name / phone / address         Update own user (needs self PATCH route)
-  D  Sign out                            Local
-
-Incidents (core)
-  C  SOS / report flow                    POST incident:
-                                       reportSource resident_app (verified) or guest_app (guest)
-                                       status submitted, location (GeoJSON Point), addressText,
-                                       description, incidentType, severity; reporterGuest for guest
-                                       No binary media upload in Layer C
-  R  Home nearby alerts, Alerts tab, Map fire list
-                                       Read paginated public/active incidents (approved fields only)
-                                       Requires resident/guest-scoped GET (not official-only)
-  R  My Reports / guest My Report        Read paginated own reports (reportedBy / guest scope)
-  R  Incident detail + timeline          GET /incidents/:id (allowed ids) + GET /incidents/:id/events
-  U  —                                   Residents do not update response status (permissions matrix)
-  D  —                                   No incident delete on mobile
-
-Evacuation & home feed (read-mostly)
-  R  Map evac chips                      Read evacuation centers (public fields; scoped GET needed)
-  R  Latest incident updates on home     Read from events or projection on active incidents
-  U  Refresh alerts                      Re-fetch lists only (not a server write)
-
-NOT Layer C CRUD (keep mock / Layer D)
-  - SOS video, hasVideo flags            No media Create
-  - Tracking screen                        Read status copy only; no live GPS Create/Update
-  - Camera/mic permission toggles        Device/OS + local prefs
+Related: new responders are accountStatus pending until an admin sets Active.
+Pending login is 403 (activation), not 401 (wrong password). Use a responder
+email (not Carlo / resident) on the responder app.
 
 --------------------------------------------------------------------------------
-responder_mobile (Phase 3.2 — assignments, detail, status, reinforcement)
+2. PER-FIELD ERRORS — both Flutter apps
 --------------------------------------------------------------------------------
+Today: almost no InputDecoration.errorText. Login/register use one banner or
+disable the button. Guest SOS has red text under name/phone, not on the field.
 
-Assignments & incidents
-  R  Incidents buckets (en route / on scene / completed)
-                                       Read paginated GET /teams/assignments/list scoped to this responder/team
-  R  Incident detail, timeline, team     GET /incidents/:id + GET /incidents/:id/events (assigned only)
-  U  Status actions on detail            PATCH /incidents/:id/status (allowed lifecycle transitions)
-                                       Append IncidentEvent on server
-  C/U Request reinforcement              Set assignment reinforcementRequested + reinforcementNotes
-                                       Model exists; dedicated REST route TBD (backlog item)
-  D  —                                   No delete incidents/assignments on mobile
+When: after submit only (not live-while-typing). Optional blanks stay quiet
+(phone, address, department, landmark). Invalid required fields get errorText
+on that field. Submit stays enabled.
 
-Notifications & feed
-  R  Notifications tab, unread badge     Read paginated GET /notifications (responder allowed)
-  U  Mark one read / mark all read       PATCH notification read + PATCH /notifications/read-all
-  R  Home / incidents feed               Read notifications and/or incident events (no mobile Create)
+API errors stay as a form-level line (wrong password, duplicate email, pending
+activation) after the splash dismisses.
 
-Team
-  R  Team screen, member sheet            Read roster from assignment payload or GET /teams/:id (read-only)
-  U  Team admin / availability           Out of Phase 3 unless explicitly added
+Forms in scope (every TextField form in both apps):
 
-Profile
-  R/U Profile fields                     Same as shared auth (me + optional PATCH /users/me)
-  U  Permission toggles on profile       Local / Layer D unless server prefs added later
+  Both apps
+    Login              email, password
+    Register           name, email, phone, address, password, confirm
+                       (+ department on responder; optional)
+    Forgot password    new password, confirm
 
-NOT Layer C CRUD (keep mock / Layer D)
-  - Navigation mock, map, live GPS       No location stream Create/Update
-  - Video placeholder                      No media CRUD
-
---------------------------------------------------------------------------------
-NEITHER MOBILE APP (Phase 3)
---------------------------------------------------------------------------------
-  - Incident / team / user Delete
-  - Blotter, hydrant admin
-  - Media upload
-  - Live GPS posts
-  - Analytics admin, activity log Create from mobile
-
-================================================================================
-SERVER GAPS (Phase 0 before / with mobile wire-up)
-================================================================================
-Today many routes are official-only (e.g. incidentRoutes use INCIDENT_OFFICIAL_ROLES on all methods).
-Mobile Layer C typically adds role-scoped endpoints (or controller checks):
-
-  Registered resident
-    POST /incidents (own report)
-    GET own reports + public/active subset (paginated)
-    GET events for allowed incident ids
-
-  Guest
-    POST /incidents with reporterGuest (auth policy TBD: open vs limited token)
+  Resident
+    Guest SOS          name, mobile required; landmark optional
+    Edit profile       name, phone, address (email read-only)
 
   Responder
-    GET assignments for current user/team (paginated)
-    GET assigned incident + events
-    PATCH /incidents/:id/status on assigned work
-    PATCH or POST reinforcement on Assignment
+    Edit profile       name, phone (email read-only)
+    Change password    new password, confirm
 
-  Both mobile (optional but UI expects)
-    PATCH /users/me (profile)
-    GET evacuation centers (public read list)
+Validation (on submit): empty required, email must contain @, password policy
+(8+, upper, lower, digit, special), confirm must match. Keep existing PH
+mobile checks where the guest SOS flow already has them.
 
-Reference existing official API:
-  POST/GET/PATCH /incidents, GET /incidents/:id/events, PATCH /incidents/:id/status
-  GET /teams/assignments/list, POST /incidents/:id/assign (officials)
-  GET/PATCH /notifications, POST /auth/login, GET /auth/me
+--------------------------------------------------------------------------------
+3. WAIT SPLASH — both Flutter apps (identical)
+--------------------------------------------------------------------------------
+Replace button labels like “Signing in…” / “Creating account…” with a blocking
+full-screen splash on every API wait: login, register, guest continue (if it
+hits the network), save profile, change password, send SOS, and other submits
+that wait on the API.
 
-================================================================================
-PHASE 3 CHECKLIST SUMMARY
-================================================================================
+Layout (same on resident and responder):
+  - Full-screen white
+  - Centered column, empty white around it
+  - Dark rounded square, red fire icon
+  - Title: FireWatch 69
+  - Status line only thing that changes, e.g.
+      Signing in…
+      Creating account…
+      Saving…
+      Sending report…
+  - Circular progress under the status
 
-Resident mobile — writes
-  1× Create incident (SOS/report)
+Behavior:
+  - Covers the form until the request succeeds, then go to the next screen
+    (home, or login after the register OK dialog).
+  - On error: dismiss splash, show field/form errors on the page underneath.
+  - No minimum display time unless added later.
 
-Resident mobile — reads
-  Auth me; own reports (paginated); public/nearby active incidents (paginated);
-  incident detail + events; optional evac list; home updates (read)
+Icon motion (rounded square only):
+  - Rotate in place: clockwise then counterclockwise, repeat (gentle twist).
+  - About ±12°, about 0.7s per full cycle.
+  - Loop until splash dismisses.
+  - Jiggle even if the device has Reduce Motion on.
 
-Responder mobile — writes
-  Status updates (lifecycle); reinforcement request; notification read state
-
-Responder mobile — reads
-  Assignments list (paginated); incident detail + events; notifications (paginated);
-  team/roster (read)
-
-================================================================================
-PHASE 4 — Follow-ups (separate backlog)
-================================================================================
-- Blotter, hydrant admin, guest abuse/rate limits
-- Socket.IO, FCM, Mapbox, media/object storage (Layer D / docs/phases.txt)
+--------------------------------------------------------------------------------
+4. OUT OF THIS SLICE
+--------------------------------------------------------------------------------
+- Officials web Reset filters (already implemented unless a follow-up is asked).
+- INTERNET permission / resident .env API_BASE_URL space (already done).
+- Hydrants page (none in client).
+- Rebuild/release APKs unless asked in the implement pass.
+- Socket.IO, FCM, Mapbox, media upload.
 
 NOTES
 -----
-- Mobile order: resident_mobile (3.1) then responder_mobile (3.2) after server role routes stable.
-- Wire Flutter: HTTP client + token storage; keep MockAuthService path for offline demo if useful.
-- Guest report and public incident visibility must match stakeholder-validated policy before production.
+- After the ResponderScope fix, a new responder account still cannot sign in
+  until an admin activates it.
+- Login 401 ~150ms = unknown email; ~670ms = email found, wrong password.
+  200 + /me + scope=public|mine = resident app. Responder success would load
+  assignments/teams, not public/mine.

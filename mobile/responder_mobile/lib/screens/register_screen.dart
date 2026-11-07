@@ -3,9 +3,10 @@ import 'package:flutter/material.dart';
 import '../app.dart';
 import '../constants.dart';
 import '../fw_screen.dart';
-import '../password_policy.dart';
+import '../utils/form_field_errors.dart';
 import '../utils/user_facing_error.dart';
 import '../widgets/password_requirements_list.dart';
+import '../widgets/wait_splash.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -22,8 +23,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _regPhone = TextEditingController();
   final _regAddress = TextEditingController();
   final _regDepartment = TextEditingController();
-  bool _loading = false;
   String? _registerError;
+  String? _nameError;
+  String? _emailError;
+  String? _phoneError;
+  String? _passwordError;
+  String? _confirmError;
 
   @override
   void dispose() {
@@ -37,25 +42,35 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  bool get _registerReady =>
-      _regName.text.trim().isNotEmpty &&
-      _regEmail.text.contains('@') &&
-      passwordFormReady(_regPassword.text, confirmPassword: _regConfirm.text, requireConfirm: true);
-
   Future<void> _submitRegister() async {
-    if (!_registerReady) return;
+    final nameErr = requiredText(_regName.text, 'Enter your full name.');
+    final emailErr = emailError(_regEmail.text);
+    final phoneErr = optionalPhoneError(_regPhone.text);
+    final passwordErr = passwordPolicyError(_regPassword.text);
+    final confirmErr = confirmPasswordError(_regPassword.text, _regConfirm.text);
     setState(() {
       _registerError = null;
-      _loading = true;
+      _nameError = nameErr;
+      _emailError = emailErr;
+      _phoneError = phoneErr;
+      _passwordError = passwordErr;
+      _confirmError = confirmErr;
     });
+    if (nameErr != null || emailErr != null || phoneErr != null || passwordErr != null || confirmErr != null) {
+      return;
+    }
     try {
-      final pending = await ResponderScope.of(context).registerResponder(
-        fullName: _regName.text,
-        email: _regEmail.text,
-        password: _regPassword.text,
-        phoneNumber: _regPhone.text,
-        homeAddress: _regAddress.text,
-        departmentOrTeam: _regDepartment.text,
+      final pending = await runWithWaitSplash(
+        context: context,
+        status: 'Creating account…',
+        action: () => ResponderScope.of(context).registerResponder(
+          fullName: _regName.text,
+          email: _regEmail.text,
+          password: _regPassword.text,
+          phoneNumber: _regPhone.text,
+          homeAddress: _regAddress.text,
+          departmentOrTeam: _regDepartment.text,
+        ),
       );
       if (!mounted) return;
       await showDialog<void>(
@@ -76,8 +91,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _registerError = userFacingMessage(error: e));
-    } finally {
-      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -143,21 +156,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             TextField(
                               controller: _regName,
                               textCapitalization: TextCapitalization.words,
-                              decoration: const InputDecoration(labelText: 'Full name'),
+                              decoration: InputDecoration(labelText: 'Full name', errorText: _nameError),
                               onChanged: (_) => setState(() {}),
                             ),
                             SizedBox(height: 8.h),
                             TextField(
                               controller: _regEmail,
                               keyboardType: TextInputType.emailAddress,
-                              decoration: const InputDecoration(labelText: 'Email'),
+                              decoration: InputDecoration(labelText: 'Email', errorText: _emailError),
                               onChanged: (_) => setState(() {}),
                             ),
                             SizedBox(height: 8.h),
                             TextField(
                               controller: _regPhone,
                               keyboardType: TextInputType.phone,
-                              decoration: const InputDecoration(labelText: 'Phone number'),
+                              decoration: InputDecoration(labelText: 'Phone number', errorText: _phoneError),
                             ),
                             SizedBox(height: 8.h),
                             TextField(
@@ -173,7 +186,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             TextField(
                               controller: _regPassword,
                               obscureText: true,
-                              decoration: const InputDecoration(labelText: 'Password'),
+                              decoration: InputDecoration(labelText: 'Password', errorText: _passwordError),
                               onChanged: (_) => setState(() {}),
                             ),
                             PasswordRequirementsList(password: _regPassword.text, confirmPassword: _regConfirm.text),
@@ -181,7 +194,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             TextField(
                               controller: _regConfirm,
                               obscureText: true,
-                              decoration: const InputDecoration(labelText: 'Confirm password'),
+                              decoration: InputDecoration(labelText: 'Confirm password', errorText: _confirmError),
                               onChanged: (_) => setState(() {}),
                             ),
                             if (_registerError != null) ...[
@@ -190,11 +203,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             ],
                             SizedBox(height: 16.h),
                             FilledButton(
-                              onPressed: _loading || !_registerReady ? null : _submitRegister,
-                              child: Text(_loading ? 'Submitting…' : 'Submit for activation'),
+                              onPressed: _submitRegister,
+                              child: const Text('Submit for activation'),
                             ),
                             TextButton(
-                              onPressed: _loading ? null : () => Navigator.pop(context),
+                              onPressed: () => Navigator.pop(context),
                               child: const Text('Back to sign in'),
                             ),
                           ],

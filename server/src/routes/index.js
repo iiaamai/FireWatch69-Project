@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getHealth } from '../controllers/healthController.js';
+import { getHealth, getReady } from '../controllers/healthController.js';
 import authRoutes from './authRoutes.js';
 import userRoutes from './userRoutes.js';
 import incidentRoutes from './incidentRoutes.js';
@@ -11,6 +11,7 @@ import analyticsRoutes from './analyticsRoutes.js';
 
 const router = Router();
 
+router.get('/health/ready', getReady);
 router.get('/health', getHealth);
 router.use('/auth', authRoutes);
 router.use('/users', userRoutes);

@@ -2,7 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import morgan from 'morgan';
 import routes from './routes/index.js';
-import { getRoot } from './controllers/healthController.js';
+import { getRoot, getHealth } from './controllers/healthController.js';
 import { notFound } from './middleware/notFound.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { getEnv } from './config/env.js';
@@ -19,6 +19,7 @@ if (!isTest) {
 }
 
 app.get('/', getRoot);
+app.get('/health', getHealth);
 app.use('/api', routes);
 app.use(notFound);
 app.use(errorHandler);

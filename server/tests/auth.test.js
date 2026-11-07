@@ -25,8 +25,22 @@ test('GET / returns API info', async () => {
   assert.equal(res.body.data.health, '/api/health');
 });
 
-test('GET /api/health returns ok', async () => {
+test('GET /health returns ok without db', async () => {
+  const res = await request(app).get('/health');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.data.status, 'ok');
+  assert.equal(res.body.data.db, undefined);
+});
+
+test('GET /api/health returns ok without db', async () => {
   const res = await request(app).get('/api/health');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.data.status, 'ok');
+  assert.equal(res.body.data.db, undefined);
+});
+
+test('GET /api/health/ready pings the database', async () => {
+  const res = await request(app).get('/api/health/ready');
   assert.equal(res.status, 200);
   assert.equal(res.body.data.status, 'ok');
   assert.equal(res.body.data.db, 'ok');

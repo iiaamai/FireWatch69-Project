@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../fw_screen.dart';
 import '../constants.dart';
-import '../password_policy.dart';
+import '../utils/form_field_errors.dart';
 import 'password_requirements_list.dart';
 
 typedef EditProfileSheetResult = ({String fullName, String phone});
@@ -27,45 +27,59 @@ class ProfileFormSheet {
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
         builder: (ctx) {
-          return _SheetScaffold(
-            title: 'Edit profile',
-            onClose: () => Navigator.pop(ctx),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _LabeledField(label: 'Full name', controller: name),
-                SizedBox(height: 16.h),
-                _LabeledField(
-                  label: 'Email',
-                  controller: emailCtrl,
-                  readOnly: true,
-                  prefixIcon: Icons.mail_outline,
+          String? nameError;
+          String? phoneError;
+          return StatefulBuilder(
+            builder: (ctx, setModal) {
+              return _SheetScaffold(
+                title: 'Edit profile',
+                onClose: () => Navigator.pop(ctx),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _LabeledField(label: 'Full name', controller: name, errorText: nameError),
+                    SizedBox(height: 16.h),
+                    _LabeledField(
+                      label: 'Email',
+                      controller: emailCtrl,
+                      readOnly: true,
+                      prefixIcon: Icons.mail_outline,
+                    ),
+                    SizedBox(height: 16.h),
+                    _LabeledField(
+                      label: 'Mobile number',
+                      controller: phoneCtrl,
+                      prefixIcon: Icons.phone_outlined,
+                      keyboardType: TextInputType.phone,
+                      errorText: phoneError,
+                    ),
+                    SizedBox(height: 12.h),
+                    Text(
+                      'Rank, station and team are managed by your station administrator.',
+                      style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted, height: 1.4),
+                    ),
+                    SizedBox(height: 20.h),
+                    _PrimarySheetButton(
+                      label: 'Save changes',
+                      onPressed: () {
+                        final n = requiredText(name.text, 'Enter your full name.');
+                        final p = optionalPhoneError(phoneCtrl.text);
+                        setModal(() {
+                          nameError = n;
+                          phoneError = p;
+                        });
+                        if (n != null || p != null) return;
+                        Navigator.pop(
+                          ctx,
+                          (fullName: name.text.trim(), phone: phoneCtrl.text.trim()),
+                        );
+                      },
+                    ),
+                  ],
                 ),
-                SizedBox(height: 16.h),
-                _LabeledField(
-                  label: 'Mobile number',
-                  controller: phoneCtrl,
-                  prefixIcon: Icons.phone_outlined,
-                  keyboardType: TextInputType.phone,
-                ),
-                SizedBox(height: 12.h),
-                Text(
-                  'Rank, station and team are managed by your station administrator.',
-                  style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted, height: 1.4),
-                ),
-                SizedBox(height: 20.h),
-                _PrimarySheetButton(
-                  label: 'Save changes',
-                  onPressed: () {
-                    Navigator.pop(
-                      ctx,
-                      (fullName: name.text.trim(), phone: phoneCtrl.text.trim()),
-                    );
-                  },
-                ),
-              ],
-            ),
+              );
+            },
           );
         },
       );
@@ -86,13 +100,10 @@ class ProfileFormSheet {
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
         builder: (ctx) {
+          String? pwError;
+          String? confirmError;
           return StatefulBuilder(
-            builder: (ctx, setModalState) {
-              final ready = passwordFormReady(
-                newPw.text,
-                confirmPassword: confirm.text,
-                requireConfirm: true,
-              );
+            builder: (ctx, setModal) {
               return _SheetScaffold(
                 title: 'Change password',
                 onClose: () => Navigator.pop(ctx),
@@ -104,21 +115,32 @@ class ProfileFormSheet {
                       label: 'New password',
                       controller: newPw,
                       obscureText: true,
-                      onChanged: (_) => setModalState(() {}),
+                      errorText: pwError,
+                      onChanged: (_) => setModal(() {}),
                     ),
                     SizedBox(height: 16.h),
                     _LabeledField(
                       label: 'Confirm new password',
                       controller: confirm,
                       obscureText: true,
-                      onChanged: (_) => setModalState(() {}),
+                      errorText: confirmError,
+                      onChanged: (_) => setModal(() {}),
                     ),
                     SizedBox(height: 12.h),
                     PasswordRequirementsList(password: newPw.text, confirmPassword: confirm.text),
                     SizedBox(height: 20.h),
                     _PrimarySheetButton(
                       label: 'Update password',
-                      onPressed: ready ? () => Navigator.pop(ctx, newPw.text) : null,
+                      onPressed: () {
+                        final p = passwordPolicyError(newPw.text);
+                        final c = confirmPasswordError(newPw.text, confirm.text);
+                        setModal(() {
+                          pwError = p;
+                          confirmError = c;
+                        });
+                        if (p != null || c != null) return;
+                        Navigator.pop(ctx, newPw.text);
+                      },
                     ),
                   ],
                 ),
@@ -219,6 +241,7 @@ class _LabeledField extends StatelessWidget {
     this.obscureText = false,
     this.keyboardType,
     this.onChanged,
+    this.errorText,
   });
 
   final String label;
@@ -228,6 +251,7 @@ class _LabeledField extends StatelessWidget {
   final bool obscureText;
   final TextInputType? keyboardType;
   final ValueChanged<String>? onChanged;
+  final String? errorText;
 
   @override
   Widget build(BuildContext context) {
@@ -253,6 +277,7 @@ class _LabeledField extends StatelessWidget {
           decoration: InputDecoration(
             filled: true,
             fillColor: readOnly ? Fw69Colors.neutralBg : Fw69Colors.neutralSurface,
+            errorText: errorText,
             prefixIcon: prefixIcon != null
                 ? Icon(prefixIcon, size: 20.sp, color: Fw69Colors.neutralTextMuted)
                 : null,

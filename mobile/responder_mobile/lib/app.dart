@@ -29,27 +29,27 @@ class _ResponderAppState extends State<ResponderApp> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _state,
-      builder: (context, _) {
-        return ScreenUtilInit(
-          designSize: Fw69Design.size,
-          minTextAdapt: true,
-          splitScreenMode: true,
-          builder: (context, child) {
-            return MaterialApp(
-              debugShowCheckedModeBanner: false,
-              title: 'FireWatch 69 Responder',
-              theme: Fw69Theme.light(),
-              home: ResponderScope(
-                state: _state,
-                child: child ?? const AppShell(),
-              ),
-            );
-          },
-          child: const AppShell(),
-        );
-      },
+    return ResponderScope(
+      state: _state,
+      child: ListenableBuilder(
+        listenable: _state,
+        builder: (context, _) {
+          return ScreenUtilInit(
+            designSize: Fw69Design.size,
+            minTextAdapt: true,
+            splitScreenMode: true,
+            builder: (context, child) {
+              return MaterialApp(
+                debugShowCheckedModeBanner: false,
+                title: 'FireWatch 69 Responder',
+                theme: Fw69Theme.light(),
+                home: child ?? const AppShell(),
+              );
+            },
+            child: const AppShell(),
+          );
+        },
+      ),
     );
   }
 }

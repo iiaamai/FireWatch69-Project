@@ -9,8 +9,10 @@ import '../fw_screen.dart';
 import '../constants.dart';
 import '../models/models.dart';
 import '../state/resident_app_state.dart';
+import '../utils/form_field_errors.dart';
 import '../widgets/fw_widgets.dart';
 import '../widgets/profile_form_sheet.dart';
+import '../widgets/wait_splash.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -38,10 +40,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
       address: p.address,
     );
     if (result == null || !context.mounted) return;
-    final err = await app.saveProfile(
-      fullName: result.fullName,
-      phone: result.phone,
-      address: result.address,
+    final err = await runWithWaitSplash(
+      context: context,
+      status: 'Saving…',
+      action: () => app.saveProfile(
+        fullName: result.fullName,
+        phone: result.phone,
+        address: result.address,
+      ),
     );
     if (!context.mounted) return;
     if (err != null) {
@@ -477,18 +483,20 @@ class _ReportFireScreenState extends State<ReportFireScreen> {
           onConfirm: () async {
             final guest = app.isGuest;
             final digits = _phone.text.replaceAll(RegExp(r'\D'), '');
-            final nameError = guest && _name.text.trim().length < 2 ? 'Enter your name or a display name.' : null;
-            final phoneError = guest && !RegExp(r'^(09\d{9}|639\d{9})$').hasMatch(digits)
-                ? 'Enter an 11-digit mobile number (09XX XXX XXXX).'
-                : null;
+            final nameError = guest ? requiredNameError(_name.text) : null;
+            final phoneError = guest ? requiredPhoneError(_phone.text) : null;
             setState(() => _touched = true);
             if (nameError != null || phoneError != null) return;
-            final err = await app.startReport(
-              ReportDraft(
-                location: '',
-                reporterName: guest ? _name.text.trim() : app.profile.fullName,
-                reporterPhone: guest ? digits : app.profile.phone.replaceAll(RegExp(r'\D'), ''),
-                notes: _notes.text,
+            final err = await runWithWaitSplash(
+              context: context,
+              status: 'Sending report…',
+              action: () => app.startReport(
+                ReportDraft(
+                  location: '',
+                  reporterName: guest ? _name.text.trim() : app.profile.fullName,
+                  reporterPhone: guest ? digits : app.profile.phone.replaceAll(RegExp(r'\D'), ''),
+                  notes: _notes.text,
+                ),
               ),
             );
             if (!context.mounted) return;
@@ -582,13 +590,8 @@ class _ReportConfirmStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final guest = app.isGuest;
-    final digits = phoneController.text.replaceAll(RegExp(r'\D'), '');
-    final nameError = guest && touched && nameController.text.trim().length < 2
-        ? 'Enter your name or a display name.'
-        : null;
-    final phoneError = guest && touched && !RegExp(r'^(09\d{9}|639\d{9})$').hasMatch(digits)
-        ? 'Enter an 11-digit mobile number (09XX XXX XXXX).'
-        : null;
+    final nameError = guest && touched ? requiredNameError(nameController.text) : null;
+    final phoneError = guest && touched ? requiredPhoneError(phoneController.text) : null;
     final reportedStamp = _reportConfirmStamp(confirmAt);
 
     return ColoredBox(
@@ -634,23 +637,20 @@ class _ReportConfirmStep extends StatelessWidget {
                   SizedBox(height: 10.h),
                   TextField(
                     controller: nameController,
-                    decoration: const InputDecoration(labelText: 'Name or display name'),
-                  ),
-                  if (nameError != null)
-                    Padding(
-                      padding: EdgeInsets.only(top: 4.h),
-                      child: Text(nameError, style: TextStyle(color: Fw69Colors.alertCriticalText, fontSize: 12.sp)),
+                    decoration: InputDecoration(
+                      labelText: 'Name or display name',
+                      errorText: nameError,
                     ),
+                  ),
                   SizedBox(height: 8.h),
                   TextField(
                     controller: phoneController,
-                    decoration: const InputDecoration(labelText: 'Mobile number', hintText: '09XX XXX XXXX'),
-                  ),
-                  if (phoneError != null)
-                    Padding(
-                      padding: EdgeInsets.only(top: 4.h),
-                      child: Text(phoneError, style: TextStyle(color: Fw69Colors.alertCriticalText, fontSize: 12.sp)),
+                    decoration: InputDecoration(
+                      labelText: 'Mobile number',
+                      hintText: '09XX XXX XXXX',
+                      errorText: phoneError,
                     ),
+                  ),
                   SizedBox(height: 8.h),
                   TextField(
                     controller: notesController,

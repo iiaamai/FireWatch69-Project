@@ -3,10 +3,11 @@ import 'package:flutter/material.dart';
 import '../fw_screen.dart';
 
 import '../constants.dart';
-import '../password_policy.dart';
 import '../state/resident_app_state.dart';
+import '../utils/form_field_errors.dart';
 import '../utils/user_facing_error.dart';
 import '../widgets/password_requirements_list.dart';
+import '../widgets/wait_splash.dart';
 import 'register_screen.dart';
 
 enum _ResetStep { closed, request, setPassword }
@@ -24,8 +25,11 @@ class _LoginScreenState extends State<LoginScreen> {
   final _resetNew = TextEditingController();
   final _resetConfirm = TextEditingController();
   bool _showPassword = false;
-  bool _loading = false;
   String? _error;
+  String? _emailFieldError;
+  String? _passwordFieldError;
+  String? _resetNewError;
+  String? _resetConfirmError;
   _ResetStep _resetStep = _ResetStep.closed;
 
   @override
@@ -37,32 +41,26 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  bool get _resetReady => passwordFormReady(_resetNew.text, confirmPassword: _resetConfirm.text, requireConfirm: true);
-
-  bool get _emailLooksValid {
-    final v = _email.text.trim();
-    return v.contains('@') || v.length >= 3;
-  }
+  bool get _emailLooksValid => _email.text.trim().contains('@');
 
   Future<void> _submit() async {
-    if (!_emailLooksValid) {
-      setState(() => _error = 'Enter your email or username.');
-      return;
-    }
-    if (_password.text.length < 8) {
-      setState(() => _error = 'Password must be at least 8 characters.');
-      return;
-    }
+    final emailErr = loginEmailError(_email.text);
+    final passwordErr = loginPasswordError(_password.text);
     setState(() {
+      _emailFieldError = emailErr;
+      _passwordFieldError = passwordErr;
       _error = null;
-      _loading = true;
     });
+    if (emailErr != null || passwordErr != null) return;
     try {
-      await ResidentScope.of(context).signInVerified(_email.text, _password.text);
+      await runWithWaitSplash(
+        context: context,
+        status: 'Signing in…',
+        action: () => ResidentScope.of(context).signInVerified(_email.text, _password.text),
+      );
     } catch (e) {
+      if (!mounted) return;
       setState(() => _error = userFacingMessage(error: e, context: UserFacingContext.login));
-    } finally {
-      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -70,155 +68,173 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     final app = ResidentScope.of(context);
     return Scaffold(
-      backgroundColor: Fw69Colors.neutralActive,
+      backgroundColor: Fw69Colors.neutralBg,
       body: Stack(
         children: [
-          SafeArea(
-            child: Column(
-              children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(24.w, 32.h, 24.w, 40.h),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ColoredBox(
+                color: Fw69Colors.neutralActive,
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(24.w, 32.h, 24.w, 40.h),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: Fw69Colors.neutralOnDark,
+                                borderRadius: BorderRadius.circular(12.r),
+                              ),
+                              child: const Icon(Icons.local_fire_department, color: Fw69Colors.primary),
+                            ),
+                            SizedBox(width: 12.w),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('FireWatch 69', style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 18.sp, fontWeight: FontWeight.w800)),
+                                Text('Barangay 69 · Tondo, Manila', style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 11.sp)),
+                              ],
+                            ),
+                          ],
+                        ),
+                        SizedBox(height: 32.h),
+                        Text(
+                          'Fire Incident Reporting',
+                          style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 30.sp, fontWeight: FontWeight.w800, height: 1.1),
+                        ),
+                        SizedBox(height: 12.h),
+                        Text(
+                          'Report a fire in seconds and follow permitted status updates until it is resolved.',
+                          style: TextStyle(color: Fw69Colors.neutralOnDark, height: 1.4),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: ColoredBox(
+                  color: Fw69Colors.neutralBg,
+                  child: ListView(
+                    clipBehavior: Clip.none,
+                    padding: EdgeInsets.fromLTRB(16.w, 0.h, 16.w, 24.h),
                     children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: Fw69Colors.neutralOnDark,
-                          borderRadius: BorderRadius.circular(12.r),
+                      Transform.translate(
+                        offset: const Offset(0, -24),
+                        child: Card(
+                          child: Padding(
+                            padding: EdgeInsets.all(20.w),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text('Email or username', style: TextStyle(fontWeight: FontWeight.w600)),
+                                SizedBox(height: 8.h),
+                                TextField(
+                                  controller: _email,
+                                  keyboardType: TextInputType.emailAddress,
+                                  decoration: InputDecoration(
+                                    prefixIcon: const Icon(Icons.mail_outline),
+                                    errorText: _emailFieldError,
+                                  ),
+                                ),
+                                if (_emailLooksValid) ...[
+                                  SizedBox(height: 8.h),
+                                  Text(
+                                    'Registered resident email',
+                                    style: TextStyle(color: Fw69Colors.neutralTextMuted, fontSize: 12.sp, fontWeight: FontWeight.w600),
+                                  ),
+                                ],
+                                SizedBox(height: 16.h),
+                                Row(
+                                  children: [
+                                    Expanded(child: Text('Password', style: TextStyle(fontWeight: FontWeight.w600))),
+                                    TextButton(
+                                      onPressed: () => setState(() => _resetStep = _ResetStep.request),
+                                      child: Text('Forgot password?'),
+                                    ),
+                                  ],
+                                ),
+                                TextField(
+                                  controller: _password,
+                                  obscureText: !_showPassword,
+                                  decoration: InputDecoration(
+                                    prefixIcon: const Icon(Icons.lock_outline),
+                                    errorText: _passwordFieldError,
+                                    suffixIcon: IconButton(
+                                      onPressed: () => setState(() => _showPassword = !_showPassword),
+                                      icon: Icon(_showPassword ? Icons.visibility_off : Icons.visibility),
+                                    ),
+                                  ),
+                                ),
+                                if (_error != null) ...[
+                                  SizedBox(height: 12.h),
+                                  Text(_error!, style: TextStyle(color: Fw69Colors.alertCriticalText)),
+                                ],
+                                SizedBox(height: 16.h),
+                                FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: Fw69Colors.neutralActive,
+                                    minimumSize: Size.fromHeight(52.h),
+                                  ),
+                                  onPressed: _submit,
+                                  child: const Text('Log in'),
+                                ),
+                                SizedBox(height: 20.h),
+                                Row(
+                                  children: [
+                                    Expanded(child: Divider()),
+                                    Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Text('or')),
+                                    Expanded(child: Divider()),
+                                  ],
+                                ),
+                                SizedBox(height: 16.h),
+                                TextButton(
+                                  onPressed: () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute<void>(builder: (_) => const RegisterScreen()),
+                                    );
+                                  },
+                                  child: Text('Create a resident account'),
+                                ),
+                                OutlinedButton.icon(
+                                  onPressed: () => _confirmGuest(app),
+                                  icon: const Icon(Icons.person_outline),
+                                  label: Text('Continue as Guest'),
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: Size.fromHeight(52.h),
+                                    foregroundColor: Fw69Colors.neutralText,
+                                    side: const BorderSide(color: Fw69Colors.neutralActive, width: 2),
+                                  ),
+                                ),
+                                SizedBox(height: 12.h),
+                                Text(
+                                  'Report a fire without an account. Guests only need a name and mobile number.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(color: Fw69Colors.neutralTextMuted),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                        child: const Icon(Icons.local_fire_department, color: Fw69Colors.primary),
                       ),
-                      SizedBox(width: 12.w),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('FireWatch 69', style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 18.sp, fontWeight: FontWeight.w800)),
-                          Text('Barangay 69 · Tondo, Manila', style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 11.sp)),
-                        ],
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 32.h),
-                  Text(
-                    'Fire Incident Reporting',
-                    style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 30.sp, fontWeight: FontWeight.w800, height: 1.1),
-                  ),
-                  SizedBox(height: 12.h),
-                  Text(
-                    'Report a fire in seconds and follow permitted status updates until it is resolved.',
-                    style: TextStyle(color: Fw69Colors.neutralOnDark, height: 1.4),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Fw69Colors.neutralSurface,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(28.r)),
-                ),
-                child: ListView(
-                  padding: EdgeInsets.fromLTRB(24.w, 28.h, 24.w, 24.h),
-                  children: [
-                    Text('Email or username', style: TextStyle(fontWeight: FontWeight.w600)),
-                    SizedBox(height: 8.h),
-                    TextField(
-                      controller: _email,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: const InputDecoration(
-                        prefixIcon: Icon(Icons.mail_outline),
-                      ),
-                    ),
-                    if (_emailLooksValid) ...[
-                      SizedBox(height: 8.h),
+                      SizedBox(height: 20.h),
                       Text(
-                        'Registered resident email',
-                        style: TextStyle(color: Fw69Colors.neutralTextMuted, fontSize: 12.sp, fontWeight: FontWeight.w600),
+                        'Barangay 69 · Tondo, Manila',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 11.sp, color: Fw69Colors.neutralTextMuted),
                       ),
                     ],
-                    SizedBox(height: 16.h),
-                    Row(
-                      children: [
-                        Expanded(child: Text('Password', style: TextStyle(fontWeight: FontWeight.w600))),
-                        TextButton(
-                          onPressed: () => setState(() => _resetStep = _ResetStep.request),
-                          child: Text('Forgot password?'),
-                        ),
-                      ],
-                    ),
-                    TextField(
-                      controller: _password,
-                      obscureText: !_showPassword,
-                      decoration: InputDecoration(
-                        prefixIcon: const Icon(Icons.lock_outline),
-                        suffixIcon: IconButton(
-                          onPressed: () => setState(() => _showPassword = !_showPassword),
-                          icon: Icon(_showPassword ? Icons.visibility_off : Icons.visibility),
-                        ),
-                      ),
-                    ),
-                    if (_error != null) ...[
-                      SizedBox(height: 12.h),
-                      Text(_error!, style: TextStyle(color: Fw69Colors.alertCriticalText)),
-                    ],
-                    SizedBox(height: 16.h),
-                    FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Fw69Colors.neutralActive,
-                        minimumSize: Size.fromHeight(52.h),
-                      ),
-                      onPressed: _loading ? null : _submit,
-                      child: Text(_loading ? 'Signing in…' : 'Log in'),
-                    ),
-                    SizedBox(height: 20.h),
-                    Row(
-                      children: [
-                        Expanded(child: Divider()),
-                        Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Text('or')),
-                        Expanded(child: Divider()),
-                      ],
-                    ),
-                    SizedBox(height: 16.h),
-                    TextButton(
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(builder: (_) => const RegisterScreen()),
-                        );
-                      },
-                      child: Text('Create a resident account'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () => _confirmGuest(app),
-                      icon: const Icon(Icons.person_outline),
-                      label: Text('Continue as Guest'),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: Size.fromHeight(52.h),
-                        foregroundColor: Fw69Colors.neutralText,
-                        side: const BorderSide(color: Fw69Colors.neutralActive, width: 2),
-                      ),
-                    ),
-                    SizedBox(height: 12.h),
-                    Text(
-                      'Report a fire without an account. Guests only need a name and mobile number.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Fw69Colors.neutralTextMuted),
-                    ),
-                    SizedBox(height: 24.h),
-                    Text(
-                      'Barangay 69 · Tondo, Manila',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 11.sp, color: Fw69Colors.neutralTextMuted),
-                    ),
-                  ],
+                  ),
                 ),
               ),
-            ),
-              ],
-            ),
+            ],
           ),
           if (_resetStep != _ResetStep.closed)
             Positioned.fill(
@@ -258,7 +274,20 @@ class _LoginScreenState extends State<LoginScreen> {
         ],
       ),
     );
-    if (ok == true && mounted) app.signInGuest();
+    if (ok == true && mounted) {
+      try {
+        await runWithWaitSplash(
+          context: context,
+          status: 'Signing in…',
+          action: () async {
+            await app.signInGuest();
+          },
+        );
+      } catch (e) {
+        if (!mounted) return;
+        setState(() => _error = userFacingMessage(error: e, context: UserFacingContext.login));
+      }
+    }
   }
 
   Widget _buildResetRequest() {
@@ -290,7 +319,7 @@ class _LoginScreenState extends State<LoginScreen> {
         TextField(
           controller: _resetNew,
           obscureText: true,
-          decoration: const InputDecoration(labelText: 'New password'),
+          decoration: InputDecoration(labelText: 'New password', errorText: _resetNewError),
           onChanged: (_) => setState(() {}),
         ),
         PasswordRequirementsList(password: _resetNew.text, confirmPassword: _resetConfirm.text),
@@ -298,24 +327,31 @@ class _LoginScreenState extends State<LoginScreen> {
         TextField(
           controller: _resetConfirm,
           obscureText: true,
-          decoration: const InputDecoration(labelText: 'Confirm new password'),
+          decoration: InputDecoration(labelText: 'Confirm new password', errorText: _resetConfirmError),
           onChanged: (_) => setState(() {}),
         ),
         SizedBox(height: 16.h),
         FilledButton(
           style: FilledButton.styleFrom(backgroundColor: Fw69Colors.neutralActive),
-          onPressed: _resetReady
-              ? () {
-                  setState(() {
-                    _resetStep = _ResetStep.closed;
-                    _resetNew.clear();
-                    _resetConfirm.clear();
-                  });
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Password updated')),
-                  );
-                }
-              : null,
+          onPressed: () {
+            final pwErr = passwordPolicyError(_resetNew.text);
+            final confirmErr = confirmPasswordError(_resetNew.text, _resetConfirm.text);
+            setState(() {
+              _resetNewError = pwErr;
+              _resetConfirmError = confirmErr;
+            });
+            if (pwErr != null || confirmErr != null) return;
+            setState(() {
+              _resetStep = _ResetStep.closed;
+              _resetNew.clear();
+              _resetConfirm.clear();
+              _resetNewError = null;
+              _resetConfirmError = null;
+            });
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Password updated')),
+            );
+          },
           child: Text('Save new password'),
         ),
         TextButton(onPressed: () => setState(() => _resetStep = _ResetStep.closed), child: Text('Cancel')),

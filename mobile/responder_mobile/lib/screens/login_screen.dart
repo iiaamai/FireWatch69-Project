@@ -4,9 +4,10 @@ import '../fw_screen.dart';
 
 import '../app.dart';
 import '../constants.dart';
-import '../password_policy.dart';
+import '../utils/form_field_errors.dart';
 import '../utils/user_facing_error.dart';
 import '../widgets/password_requirements_list.dart';
+import '../widgets/wait_splash.dart';
 import 'register_screen.dart';
 
 enum _ResetStep { closed, request, setPassword }
@@ -24,8 +25,11 @@ class _LoginScreenState extends State<LoginScreen> {
   final _resetNew = TextEditingController();
   final _resetConfirm = TextEditingController();
   bool _remember = true;
-  bool _loading = false;
   String? _error;
+  String? _emailFieldError;
+  String? _passwordFieldError;
+  String? _resetNewError;
+  String? _resetConfirmError;
   _ResetStep _resetStep = _ResetStep.closed;
 
   @override
@@ -37,20 +41,24 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  bool get _resetReady => passwordFormReady(_resetNew.text, confirmPassword: _resetConfirm.text, requireConfirm: true);
-
   Future<void> _submit() async {
+    final emailErr = loginEmailError(_email.text);
+    final passwordErr = loginPasswordError(_password.text);
     setState(() {
+      _emailFieldError = emailErr;
+      _passwordFieldError = passwordErr;
       _error = null;
-      _loading = true;
     });
+    if (emailErr != null || passwordErr != null) return;
     try {
-      await ResponderScope.of(context).signIn(_email.text, _password.text);
+      await runWithWaitSplash(
+        context: context,
+        status: 'Signing in…',
+        action: () => ResponderScope.of(context).signIn(_email.text, _password.text),
+      );
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = userFacingMessage(error: e, context: UserFacingContext.login));
-    } finally {
-      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -122,13 +130,19 @@ class _LoginScreenState extends State<LoginScreen> {
                             TextField(
                               controller: _email,
                               keyboardType: TextInputType.emailAddress,
-                              decoration: const InputDecoration(labelText: 'Email or username'),
+                              decoration: InputDecoration(
+                                labelText: 'Email or username',
+                                errorText: _emailFieldError,
+                              ),
                             ),
                             SizedBox(height: 12.h),
                             TextField(
                               controller: _password,
                               obscureText: true,
-                              decoration: const InputDecoration(labelText: 'Password'),
+                              decoration: InputDecoration(
+                                labelText: 'Password',
+                                errorText: _passwordFieldError,
+                              ),
                             ),
                             CheckboxListTile(
                               contentPadding: EdgeInsets.zero,
@@ -145,8 +159,8 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                             ),
                             FilledButton(
-                              onPressed: _loading ? null : _submit,
-                              child: Text(_loading ? 'Signing in…' : 'Sign in'),
+                              onPressed: _submit,
+                              child: const Text('Sign in'),
                             ),
                             TextButton(
                               onPressed: () {
@@ -227,7 +241,7 @@ class _LoginScreenState extends State<LoginScreen> {
         TextField(
           controller: _resetNew,
           obscureText: true,
-          decoration: const InputDecoration(labelText: 'New password'),
+          decoration: InputDecoration(labelText: 'New password', errorText: _resetNewError),
           onChanged: (_) => setState(() {}),
         ),
         PasswordRequirementsList(password: _resetNew.text, confirmPassword: _resetConfirm.text),
@@ -235,23 +249,30 @@ class _LoginScreenState extends State<LoginScreen> {
         TextField(
           controller: _resetConfirm,
           obscureText: true,
-          decoration: const InputDecoration(labelText: 'Confirm new password'),
+          decoration: InputDecoration(labelText: 'Confirm new password', errorText: _resetConfirmError),
           onChanged: (_) => setState(() {}),
         ),
         SizedBox(height: 16.h),
         FilledButton(
-          onPressed: _resetReady
-              ? () {
-                  setState(() {
-                    _resetStep = _ResetStep.closed;
-                    _resetNew.clear();
-                    _resetConfirm.clear();
-                  });
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Password updated')),
-                  );
-                }
-              : null,
+          onPressed: () {
+            final pwErr = passwordPolicyError(_resetNew.text);
+            final confirmErr = confirmPasswordError(_resetNew.text, _resetConfirm.text);
+            setState(() {
+              _resetNewError = pwErr;
+              _resetConfirmError = confirmErr;
+            });
+            if (pwErr != null || confirmErr != null) return;
+            setState(() {
+              _resetStep = _ResetStep.closed;
+              _resetNew.clear();
+              _resetConfirm.clear();
+              _resetNewError = null;
+              _resetConfirmError = null;
+            });
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Password updated')),
+            );
+          },
           child: Text('Save new password'),
         ),
         TextButton(

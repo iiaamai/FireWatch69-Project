@@ -10,6 +10,7 @@ import '../data/seed_data.dart';
 import '../models/models.dart';
 import '../widgets/fw_widgets.dart';
 import '../widgets/profile_form_sheet.dart';
+import '../widgets/wait_splash.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -116,7 +117,11 @@ class ProfileScreen extends StatelessWidget {
       phone: p.phone,
     );
     if (result == null || !context.mounted) return;
-    final err = await state.saveProfileFields(fullName: result.fullName, phone: result.phone);
+    final err = await runWithWaitSplash(
+      context: context,
+      status: 'Saving…',
+      action: () => state.saveProfileFields(fullName: result.fullName, phone: result.phone),
+    );
     if (!context.mounted) return;
     if (err != null) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
@@ -128,7 +133,11 @@ class ProfileScreen extends StatelessWidget {
   static Future<void> _changePassword(BuildContext context, ResponderAppState state) async {
     final password = await ProfileFormSheet.showChangePassword(context);
     if (password == null || !context.mounted) return;
-    final err = await state.changePassword(password);
+    final err = await runWithWaitSplash(
+      context: context,
+      status: 'Saving…',
+      action: () => state.changePassword(password),
+    );
     if (!context.mounted) return;
     if (err != null) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
@@ -161,7 +170,7 @@ class _ProfileCard extends StatelessWidget {
             GestureDetector(
               onTap: () => ProfileScreen._mockSnack(
                 context,
-                'Profile photo upload isn\'t available yet.',
+                'This isn\'t available yet. Please try again later.',
               ),
               child: Stack(
                 clipBehavior: Clip.none,

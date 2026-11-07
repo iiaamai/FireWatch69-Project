@@ -224,18 +224,13 @@ class ResponderAppState extends ChangeNotifier {
       reinforcements.clear();
 
       final loaded = <AssignedIncident>[];
-      final loadErrors = <String>[];
-
-      if (assignmentRows.isEmpty) {
-        liveError =
-            'No assignments returned from the server. Check that your account is on a dispatched team and seed data is loaded.';
-      }
+      var loadFailed = false;
 
       for (final row in assignmentRows) {
         final incidentId = row['incidentId'] as String?;
         final assignmentId = row['id'] as String?;
         if (incidentId == null || assignmentId == null) {
-          loadErrors.add('Skipped assignment with missing ids');
+          loadFailed = true;
           continue;
         }
         try {
@@ -260,19 +255,14 @@ class ResponderAppState extends ChangeNotifier {
               assignmentJson: row,
             ),
           );
-        } catch (e) {
-          loadErrors.add(
-            '${row['incidentId'] ?? '?'}: ${userFacingMessage(error: e)}',
-          );
+        } catch (_) {
+          loadFailed = true;
         }
       }
       incidents = loaded;
 
-      if (loadErrors.isNotEmpty) {
-        final partial = loadErrors.join(' · ');
-        liveError = loaded.isEmpty
-            ? 'Could not load assignments. $partial'
-            : 'Some assignments failed to load. $partial';
+      if (loadFailed) {
+        liveError = 'Something went wrong. Please try again.';
       }
 
       final teamId = _primaryTeamIdFromAssignments(assignmentRows);
@@ -328,11 +318,10 @@ class ResponderAppState extends ChangeNotifier {
         currentUserId: _userId,
       );
     } on ApiException catch (e) {
-      liveError = liveError == null
-          ? userFacingMessage(error: e)
-          : '${liveError!} · ${userFacingMessage(error: e)}';
+      liveError ??= userFacingMessage(error: e);
       _liveTeamMembers = [];
     } catch (_) {
+      liveError ??= 'Something went wrong. Please try again.';
       _liveTeamMembers = [];
     }
   }
