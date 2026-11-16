@@ -5,7 +5,7 @@ import { Input } from '../components/Input.jsx';
 import { Button } from '../components/Button.jsx';
 import { Checkbox } from '../components/Checkbox.jsx';
 import { PasswordRequirements } from '../components/PasswordRequirements.jsx';
-import { ErrsLogo } from '../components/layout/ErrsLogo.jsx';
+import { FireWatchLogo } from '../components/layout/FireWatchLogo.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { passwordFormReady } from '../utils/password.js';
 import { toUserFacingMessage } from '../utils/userFacingError.js';
@@ -63,7 +63,7 @@ export function Login() {
   return (
     <div className="grid min-h-screen w-full bg-canvas lg:grid-cols-[1.05fr_1fr]">
       <aside className="relative hidden flex-col justify-between bg-neutral-active p-10 text-neutral-on-dark lg:flex">
-        <ErrsLogo inverted />
+        <FireWatchLogo inverted />
         <div className="max-w-md">
           <p className="font-mono text-xs uppercase tracking-wider text-neutral-on-dark/70">Emergency Response & Reporting System</p>
           <h1 className="mt-3 text-5xl font-extrabold leading-[1.05] tracking-tight">Fire Incident Monitoring & Management</h1>
@@ -86,8 +86,8 @@ export function Login() {
       <main className="flex items-center justify-center p-6">
         <div className="w-full max-w-[420px]">
           <div className="mb-8 lg:hidden">
-            <ErrsLogo />
-            <p className="mt-3 text-sm font-semibold text-neutral-text-muted">Fire Incident Monitoring & Management</p>
+            <FireWatchLogo />
+            <p className="mt-3 text-sm font-semibold text-neutral-text-muted">Fire incident monitoring for Barangay 69</p>
           </div>
 
           {mode === 'sent' ? (

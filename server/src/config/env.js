@@ -27,6 +27,8 @@ export function getEnv() {
       "mongodb://localhost:27017/aurellano-firewatch69",
     jwtAccessSecret,
     jwtAccessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || "1h",
+    jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || "7d",
+    refreshCookieName: process.env.REFRESH_COOKIE_NAME || "fw69_refresh",
     webOrigin,
     logLevel: process.env.LOG_LEVEL || "info",
   };

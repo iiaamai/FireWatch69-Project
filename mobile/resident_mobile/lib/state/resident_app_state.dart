@@ -9,6 +9,7 @@ import '../services/evacuation_api_service.dart';
 import '../services/http_client.dart';
 import '../services/incident_api_service.dart';
 import '../services/mock_auth_service.dart';
+import '../services/session_guard.dart';
 import '../utils/incident_api_map.dart';
 import '../utils/user_facing_error.dart';
 
@@ -22,10 +23,13 @@ class ResidentAppState extends ChangeNotifier {
         _authApi = authApi ?? AuthApiService(),
         _incidentApi = incidentApi ?? IncidentApiService(),
         _evacuationApi = evacuationApi ?? EvacuationApiService() {
+    _authApi.bindSessionGuard(SessionGuard.shared);
     if (useMock) {
       _loadMockCatalog();
     }
   }
+
+  void Function()? onSessionExpired;
 
   final MockAuthService auth;
   final AuthApiService _authApi;
@@ -96,6 +100,36 @@ class ResidentAppState extends ChangeNotifier {
       ..clear()
       ..add(route);
     notifyListeners();
+  }
+
+  Future<void> bootstrapSession() async {
+    if (useMock) return;
+    SessionGuard.shared.onSessionExpired = () => onSessionExpired?.call();
+    try {
+      var token = await _authApi.readToken();
+      final refresh = await _authApi.readRefreshToken();
+      if ((token == null || token.isEmpty) && (refresh != null && refresh.isNotEmpty)) {
+        await _authApi.refreshSession();
+        token = await _authApi.readToken();
+      }
+      if (token == null || token.isEmpty) return;
+
+      final user = await _authApi.fetchMe();
+      if (user['role'] != 'registered_resident') {
+        await _authApi.signOut();
+        return;
+      }
+      _userId = user['id'] as String?;
+      profile = profileFromApiUser(user);
+      role = AppRole.verified;
+      await refreshLiveData();
+      _stack
+        ..clear()
+        ..add(const AppRoute.home());
+      notifyListeners();
+    } catch (_) {
+      await _authApi.signOut();
+    }
   }
 
   Future<void> signInVerified(String email, String password) async {

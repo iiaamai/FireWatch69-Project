@@ -30,6 +30,7 @@ class ProfileFormSheet {
         builder: (ctx) {
           String? nameError;
           String? phoneError;
+          String? addressError;
           return StatefulBuilder(
             builder: (ctx, setModal) {
               return _SheetScaffold(
@@ -62,6 +63,7 @@ class ProfileFormSheet {
                         controller: addressCtrl,
                         prefixIcon: Icons.place_outlined,
                         maxLines: 2,
+                        errorText: addressError,
                       ),
                       SizedBox(height: 12.h),
                       Text(
@@ -74,11 +76,13 @@ class ProfileFormSheet {
                         onPressed: () {
                           final n = requiredText(name.text, 'Enter your full name.');
                           final p = optionalPhoneError(phoneCtrl.text);
+                          final a = requiredText(addressCtrl.text, 'Enter your home address.');
                           setModal(() {
                             nameError = n;
                             phoneError = p;
+                            addressError = a;
                           });
-                          if (n != null || p != null) return;
+                          if (n != null || p != null || a != null) return;
                           Navigator.pop(
                             ctx,
                             (

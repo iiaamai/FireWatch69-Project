@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import morgan from 'morgan';
 import routes from './routes/index.js';
 import { getRoot, getHealth } from './controllers/healthController.js';
@@ -11,7 +12,13 @@ const { webOrigin, isTest } = getEnv();
 
 const app = express();
 
-app.use(cors({ origin: webOrigin.length > 0 ? webOrigin : true }));
+app.use(
+  cors({
+    origin: webOrigin.length > 0 ? webOrigin : true,
+    credentials: true,
+  }),
+);
+app.use(cookieParser());
 app.use(express.json());
 
 if (!isTest) {

@@ -2,48 +2,81 @@ import { getClientEnv } from '../config/env.js';
 import { getStoredToken } from './tokenStorage.js';
 import { beginApiLoading, endApiLoading } from './apiLoading.js';
 import { userFacingError } from '../utils/userFacingError.js';
+import { refreshSession } from './authSession.js';
+import { emitSessionExpired } from './sessionEvents.js';
+import { webClientHeaders } from './clientHeaders.js';
 
 const FETCH_TIMEOUT_MS = 15_000;
 
+const NO_REFRESH_PATHS = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout'];
+
+function shouldAttemptRefresh(path) {
+  return !NO_REFRESH_PATHS.some((p) => path.startsWith(p));
+}
+
 export async function apiFetch(path, options = {}) {
   const { apiUrl } = getClientEnv();
-  const token = getStoredToken();
-  const headers = {
-    'Content-Type': 'application/json',
-    ...(options.headers ?? {}),
-  };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
+  const skipRefresh = options.skipAuthRefresh === true;
 
-  const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-
-  beginApiLoading();
-  try {
-    const res = await fetch(`${apiUrl}${path}`, {
-      ...options,
-      headers,
-      signal: controller.signal,
-    });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const err = userFacingError({
-        status: res.status,
-        serverMessage: body.message,
-        cause: { details: body.details, message: body.message },
-      });
-      err.details = body.details;
-      throw err;
+  async function doFetch() {
+    const token = getStoredToken();
+    const headers = {
+      'Content-Type': 'application/json',
+      ...webClientHeaders(),
+      ...(options.headers ?? {}),
+    };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
     }
-    return body;
-  } catch (err) {
-    if (err?.isUserFacing) throw err;
-    throw userFacingError({ cause: err, status: err?.name === 'AbortError' ? 408 : undefined });
-  } finally {
-    window.clearTimeout(timeoutId);
-    endApiLoading();
+
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+
+    beginApiLoading();
+    try {
+      const res = await fetch(`${apiUrl}${path}`, {
+        ...options,
+        headers,
+        credentials: 'include',
+        signal: controller.signal,
+      });
+      const body = await res.json().catch(() => ({}));
+      return { res, body };
+    } finally {
+      window.clearTimeout(timeoutId);
+      endApiLoading();
+    }
   }
+
+  let result = await doFetch();
+  if (
+    !skipRefresh &&
+    result.res.status === 401 &&
+    shouldAttemptRefresh(path)
+  ) {
+    try {
+      await refreshSession();
+      result = await doFetch();
+    } catch {
+      emitSessionExpired();
+      throw userFacingError({ status: 401 });
+    }
+  }
+
+  const { res, body } = result;
+  if (!res.ok) {
+    if (!skipRefresh && res.status === 401 && shouldAttemptRefresh(path)) {
+      emitSessionExpired();
+    }
+    const err = userFacingError({
+      status: res.status,
+      serverMessage: body.message,
+      cause: { details: body.details, message: body.message },
+    });
+    err.details = body.details;
+    throw err;
+  }
+  return body;
 }
 
 export function buildQuery(params) {

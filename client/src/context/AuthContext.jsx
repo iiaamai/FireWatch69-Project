@@ -3,17 +3,27 @@ import * as authService from '../services/authService.js';
 import { getClientEnv } from '../config/env.js';
 import { AuthContext } from './authContext.js';
 import { toUserFacingMessage } from '../utils/userFacingError.js';
+import { emitSessionExpired, onSessionExpired } from '../services/sessionEvents.js';
 
 const SESSION_CHECK_TIMEOUT_MS = 12_000;
 
 export function AuthProvider({ children }) {
+  const { useMock } = getClientEnv();
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(() => Boolean(authService.getStoredToken()));
+  const [loading, setLoading] = useState(() => !useMock || Boolean(authService.getStoredToken()));
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    const token = authService.getStoredToken();
-    if (!token) {
+    return onSessionExpired(() => {
+      authService.logout();
+      setUser(null);
+      setError('Your session expired. Sign in again.');
+    });
+  }, []);
+
+  useEffect(() => {
+    if (useMock && !authService.getStoredToken()) {
+      setLoading(false);
       return;
     }
 
@@ -24,10 +34,11 @@ export function AuthProvider({ children }) {
       setUser(null);
       setError('Session check timed out. Please sign in again.');
       setLoading(false);
+      emitSessionExpired();
     }, SESSION_CHECK_TIMEOUT_MS);
 
     authService
-      .fetchMe()
+      .bootstrapSession()
       .then((me) => {
         if (!cancelled) {
           setError(null);
@@ -52,7 +63,14 @@ export function AuthProvider({ children }) {
       cancelled = true;
       window.clearTimeout(timeoutId);
     };
-  }, []);
+  }, [useMock]);
+
+  useEffect(() => {
+    if (!user || useMock) return undefined;
+    return authService.scheduleSilentRefresh(() => {
+      authService.fetchMe().then(setUser).catch(() => {});
+    });
+  }, [user, useMock]);
 
   const login = useCallback(async (email, password) => {
     setLoading(true);
@@ -93,9 +111,9 @@ export function AuthProvider({ children }) {
       logout,
       refreshUser,
       isAuthenticated: Boolean(user),
-      useMock: getClientEnv().useMock,
+      useMock,
     }),
-    [user, loading, error, login, logout, refreshUser],
+    [user, loading, error, login, logout, refreshUser, useMock],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

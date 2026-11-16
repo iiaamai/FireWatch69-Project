@@ -15,13 +15,14 @@ Backend (server/) — Phase 1 (use now):
 - MONGODB_URI=
 - JWT_ACCESS_SECRET=
 - JWT_ACCESS_EXPIRES_IN= (optional; default 1h)
+- JWT_REFRESH_EXPIRES_IN= (optional; default 7d)
+- REFRESH_COOKIE_NAME= (optional; default fw69_refresh)
 - WEB_ORIGIN= (comma-separated; e.g. http://localhost:5173)
 - LOG_LEVEL=info
 - SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD, SEED_ADMIN_NAME (npm run seed:admin only)
 - ALLOW_PROD_SEED= (only if seeding with NODE_ENV=production)
 
 Backend (server/) — later phases:
-- JWT_REFRESH_SECRET= (if refresh tokens are implemented; not Phase 1)
 - MOBILE_DEEP_LINK_SCHEME= (if needed)
 - MAPBOX_TOKEN_SERVER_SIDE= (only if a server-side token is needed)
 - FIREBASE_PROJECT_ID=

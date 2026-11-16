@@ -4,11 +4,36 @@ import { User } from '../models/User.js';
 import { hashPassword, verifyPassword } from '../utils/password.js';
 import { signAccessToken } from '../utils/token.js';
 import { ACCOUNT_STATUS, ROLES } from '../constants/roles.js';
+import { issueRefreshToken, rotateRefreshToken, revokeRefreshFromRequest } from '../utils/refreshToken.js';
+import { setRefreshCookie, clearRefreshCookie } from '../utils/cookies.js';
+import { getEnv } from '../config/env.js';
+import { isWebClient } from '../utils/clientPlatform.js';
+
+async function issueSession(user, req, res) {
+  const accessToken = signAccessToken(user);
+  const refreshToken = await issueRefreshToken(user._id);
+  const payload = {
+    accessToken,
+    user: user.toSafeJSON(),
+  };
+
+  if (isWebClient(req)) {
+    setRefreshCookie(res, refreshToken);
+    return payload;
+  }
+
+  payload.refreshToken = refreshToken;
+  return payload;
+}
+
+function readRefreshFromRequest(req) {
+  const { refreshCookieName } = getEnv();
+  return req.cookies?.[refreshCookieName] || req.body?.refreshToken || null;
+}
 
 export const login = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
 
-  // passwordHash is select:false, so request it explicitly.
   const user = await User.findOne({ email }).select('+passwordHash');
 
   const ok = user && (await verifyPassword(password, user.passwordHash));
@@ -20,10 +45,10 @@ export const login = asyncHandler(async (req, res) => {
     throw new AppError('Account is not active', 403);
   }
 
-  const accessToken = signAccessToken(user);
+  const data = await issueSession(user, req, res);
   res.status(200).json({
     success: true,
-    data: { accessToken, user: user.toSafeJSON() },
+    data,
   });
 });
 
@@ -55,15 +80,41 @@ export const register = asyncHandler(async (req, res) => {
     });
   }
 
-  const accessToken = signAccessToken(user);
+  const data = await issueSession(user, req, res);
   res.status(201).json({
     success: true,
     data: {
-      accessToken,
-      user: user.toSafeJSON(),
+      ...data,
       requiresActivation: false,
     },
   });
+});
+
+export const refresh = asyncHandler(async (req, res) => {
+  const presented = readRefreshFromRequest(req);
+  const { rawToken: newRefresh, userId } = await rotateRefreshToken(presented);
+
+  const user = await User.findById(userId);
+  if (!user || user.accountStatus !== ACCOUNT_STATUS.ACTIVE) {
+    throw new AppError('Invalid or expired session', 401);
+  }
+
+  const accessToken = signAccessToken(user);
+  const data = { accessToken };
+
+  if (isWebClient(req)) {
+    setRefreshCookie(res, newRefresh);
+  } else {
+    data.refreshToken = newRefresh;
+  }
+
+  res.status(200).json({ success: true, data });
+});
+
+export const logout = asyncHandler(async (req, res) => {
+  await revokeRefreshFromRequest(req);
+  clearRefreshCookie(res);
+  res.status(200).json({ success: true, data: null });
 });
 
 export const me = asyncHandler(async (req, res) => {

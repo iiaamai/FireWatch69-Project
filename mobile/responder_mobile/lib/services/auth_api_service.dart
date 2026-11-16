@@ -1,13 +1,39 @@
+import 'client_headers.dart';
 import 'http_client.dart';
+import 'session_guard.dart';
 import 'token_storage.dart';
 
 class AuthApiService {
-  AuthApiService({HttpClient? http, TokenStorage? tokenStorage})
-      : _http = http ?? HttpClient(tokenStorage: tokenStorage ?? TokenStorage()),
-        _tokenStorage = tokenStorage ?? TokenStorage();
+  AuthApiService({
+    HttpClient? http,
+    TokenStorage? tokenStorage,
+    SessionGuard? sessionGuard,
+  })  : _tokenStorage = tokenStorage ?? TokenStorage(),
+        _http = http ??
+            HttpClient(
+              tokenStorage: tokenStorage ?? TokenStorage(),
+              sessionGuard: sessionGuard ?? SessionGuard.shared,
+              clientId: clientResponder,
+            ) {
+  }
 
   final HttpClient _http;
   final TokenStorage _tokenStorage;
+
+  void bindSessionGuard(SessionGuard guard) {
+    guard.refreshSession = refreshSession;
+  }
+
+  Future<void> _persistSession(Map<String, dynamic> data) async {
+    final token = data['accessToken'] as String?;
+    if (token != null) {
+      await _tokenStorage.writeToken(token);
+    }
+    final refresh = data['refreshToken'] as String?;
+    if (refresh != null) {
+      await _tokenStorage.writeRefreshToken(refresh);
+    }
+  }
 
   Future<Map<String, dynamic>> register({
     required String accountType,
@@ -34,7 +60,9 @@ class AuthApiService {
       payload['departmentOrTeam'] = departmentOrTeam.trim();
     }
     final body = await _http.postJson('/auth/register', body: payload, auth: false);
-    return body['data'] as Map<String, dynamic>;
+    final data = body['data'] as Map<String, dynamic>;
+    await _persistSession(data);
+    return data;
   }
 
   Future<Map<String, dynamic>> login(String email, String password) async {
@@ -44,9 +72,23 @@ class AuthApiService {
       auth: false,
     );
     final data = body['data'] as Map<String, dynamic>;
-    final token = data['accessToken'] as String;
-    await _tokenStorage.writeToken(token);
+    await _persistSession(data);
     return data;
+  }
+
+  Future<void> refreshSession() async {
+    final refresh = await _tokenStorage.readRefreshToken();
+    if (refresh == null || refresh.isEmpty) {
+      throw Exception('No refresh token');
+    }
+    final body = await _http.postJson(
+      '/auth/refresh',
+      body: {'refreshToken': refresh},
+      auth: false,
+      skipAuthRetry: true,
+    );
+    final data = body['data'] as Map<String, dynamic>;
+    await _persistSession(data);
   }
 
   Future<Map<String, dynamic>> fetchMe() async {
@@ -60,8 +102,21 @@ class AuthApiService {
   }
 
   Future<void> signOut() async {
-    await _tokenStorage.writeToken(null);
+    final refresh = await _tokenStorage.readRefreshToken();
+    try {
+      await _http.postJson(
+        '/auth/logout',
+        body: refresh != null ? {'refreshToken': refresh} : <String, dynamic>{},
+        auth: false,
+        skipAuthRetry: true,
+      );
+    } catch (_) {
+      /* best-effort */
+    }
+    await _tokenStorage.clearAll();
   }
 
   Future<String?> readToken() => _tokenStorage.readToken();
+
+  Future<String?> readRefreshToken() => _tokenStorage.readRefreshToken();
 }

@@ -19,6 +19,7 @@ import { ActivityLogs } from './pages/ActivityLogs.jsx';
 import { ManageUsers } from './pages/ManageUsers.jsx';
 import { Account } from './pages/Account.jsx';
 import { RequireSystemAdmin } from './components/RequireSystemAdmin.jsx';
+import { SessionExpiredDialog } from './components/SessionExpiredDialog.jsx';
 
 function AuthGate({ children }) {
   const { loading } = useAuth();
@@ -51,6 +52,7 @@ export default function App() {
       <ToastProvider>
         <LoadingOverlay />
         <AuthProvider>
+          <SessionExpiredDialog />
           <AuthGate>
             <Routes>
               <Route path="/login" element={<LoginRoute />} />

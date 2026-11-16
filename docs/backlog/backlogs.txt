@@ -1,102 +1,27 @@
-FIREWATCH 69 — CURRENT BACKLOG
-==============================
-Source: 2026-11-07 clarify (responder register bug, form field errors, wait splash).
-Do not implement until Agent mode + explicit apply. REST/API policy in docs/ still proposals.
+FIREWATCH 69 — BACKLOG
+======================
+REST/API policy in docs/ remains proposals where not enforced in code.
 
---------------------------------------------------------------------------------
-1. RESPONDER REGISTER — ResponderScope
---------------------------------------------------------------------------------
-Bug: full-screen register is pushed with Navigator. ResponderScope sits on
-MaterialApp home, so the new route is not under the scope. Submit throws
-ResponderScope not found; POST /api/auth/register never runs.
+================================================================================
+SLICE A — MOBILE UX (2026-11-07) [DONE]
+================================================================================
+ResponderScope, field errors, wait splash, related fixes — see git history.
 
-Fix: wrap MaterialApp with ResponderScope (same pattern as resident_mobile
-ResidentScope). Rebuild the responder APK after.
+================================================================================
+SLICE B — OFFICIAL LOGO (2026-11-15) [DONE]
+================================================================================
+Master: docs/assets/Logo/FirewatchLogo (1).png
+Mirrors: client/public|src/assets/brand, mobile/*/assets/images/firewatch_logo.png
 
-Resident register already works (scope is above MaterialApp).
+- Launcher icons (Android + iOS) both apps via flutter_launcher_icons
+- Web: favicon + apple-touch, FireWatchLogo component, LoadingOverlay crest
+- Mobile: login/register headers, wait splash square (both apps)
+- ERRS branding removed; page title FireWatch 69
 
-Related: new responders are accountStatus pending until an admin sets Active.
-Pending login is 403 (activation), not 401 (wrong password). Use a responder
-email (not Carlo / resident) on the responder app.
+Ops: rebuild release APKs to see launcher on device; hard-refresh web for favicon.
 
---------------------------------------------------------------------------------
-2. PER-FIELD ERRORS — both Flutter apps
---------------------------------------------------------------------------------
-Today: almost no InputDecoration.errorText. Login/register use one banner or
-disable the button. Guest SOS has red text under name/phone, not on the field.
-
-When: after submit only (not live-while-typing). Optional blanks stay quiet
-(phone, address, department, landmark). Invalid required fields get errorText
-on that field. Submit stays enabled.
-
-API errors stay as a form-level line (wrong password, duplicate email, pending
-activation) after the splash dismisses.
-
-Forms in scope (every TextField form in both apps):
-
-  Both apps
-    Login              email, password
-    Register           name, email, phone, address, password, confirm
-                       (+ department on responder; optional)
-    Forgot password    new password, confirm
-
-  Resident
-    Guest SOS          name, mobile required; landmark optional
-    Edit profile       name, phone, address (email read-only)
-
-  Responder
-    Edit profile       name, phone (email read-only)
-    Change password    new password, confirm
-
-Validation (on submit): empty required, email must contain @, password policy
-(8+, upper, lower, digit, special), confirm must match. Keep existing PH
-mobile checks where the guest SOS flow already has them.
-
---------------------------------------------------------------------------------
-3. WAIT SPLASH — both Flutter apps (identical)
---------------------------------------------------------------------------------
-Replace button labels like “Signing in…” / “Creating account…” with a blocking
-full-screen splash on every API wait: login, register, guest continue (if it
-hits the network), save profile, change password, send SOS, and other submits
-that wait on the API.
-
-Layout (same on resident and responder):
-  - Full-screen white
-  - Centered column, empty white around it
-  - Dark rounded square, red fire icon
-  - Title: FireWatch 69
-  - Status line only thing that changes, e.g.
-      Signing in…
-      Creating account…
-      Saving…
-      Sending report…
-  - Circular progress under the status
-
-Behavior:
-  - Covers the form until the request succeeds, then go to the next screen
-    (home, or login after the register OK dialog).
-  - On error: dismiss splash, show field/form errors on the page underneath.
-  - No minimum display time unless added later.
-
-Icon motion (rounded square only):
-  - Rotate in place: clockwise then counterclockwise, repeat (gentle twist).
-  - About ±12°, about 0.7s per full cycle.
-  - Loop until splash dismisses.
-  - Jiggle even if the device has Reduce Motion on.
-
---------------------------------------------------------------------------------
-4. OUT OF THIS SLICE
---------------------------------------------------------------------------------
-- Officials web Reset filters (already implemented unless a follow-up is asked).
-- INTERNET permission / resident .env API_BASE_URL space (already done).
-- Hydrants page (none in client).
-- Rebuild/release APKs unless asked in the implement pass.
-- Socket.IO, FCM, Mapbox, media upload.
-
+================================================================================
 NOTES
------
-- After the ResponderScope fix, a new responder account still cannot sign in
-  until an admin activates it.
-- Login 401 ~150ms = unknown email; ~670ms = email found, wrong password.
-  200 + /me + scope=public|mine = resident app. Responder success would load
-  assignments/teams, not public/mine.
+================================================================================
+- Login 401 ~150ms unknown email; ~670ms wrong password. Pending responder = 403.
+- Forgot-password splash still N/A until reset API exists.

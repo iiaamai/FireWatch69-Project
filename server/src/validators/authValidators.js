@@ -15,3 +15,7 @@ export const registerSchema = z.object({
   homeAddress: z.string().trim().optional(),
   departmentOrTeam: z.string().trim().optional(),
 });
+
+export const refreshSchema = z.object({
+  refreshToken: z.string().min(1).optional(),
+});

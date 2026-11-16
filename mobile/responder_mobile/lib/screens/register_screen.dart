@@ -6,6 +6,7 @@ import '../fw_screen.dart';
 import '../utils/form_field_errors.dart';
 import '../utils/user_facing_error.dart';
 import '../widgets/password_requirements_list.dart';
+import '../widgets/firewatch_logo_mark.dart';
 import '../widgets/wait_splash.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -110,14 +111,29 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'FireWatch 69',
-                      style: TextStyle(color: Colors.white, fontSize: 20.sp, fontWeight: FontWeight.w800),
-                    ),
-                    SizedBox(height: 4.h),
-                    Text(
-                      'RESPONDER',
-                      style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 11.sp, letterSpacing: 1.2),
+                    Row(
+                      children: [
+                        FirewatchLogoMark(size: 44, borderRadius: BorderRadius.circular(12.r)),
+                        SizedBox(width: 12.w),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'FireWatch 69',
+                              style: TextStyle(color: Colors.white, fontSize: 20.sp, fontWeight: FontWeight.w800),
+                            ),
+                            SizedBox(height: 4.h),
+                            Text(
+                              'RESPONDER',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.7),
+                                fontSize: 11.sp,
+                                letterSpacing: 1.2,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                     SizedBox(height: 28.h),
                     Text(

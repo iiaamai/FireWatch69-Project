@@ -3,7 +3,7 @@ import { NavLink } from 'react-router-dom';
 import { ChevronsLeftIcon, ChevronsRightIcon, LogOutIcon } from 'lucide-react';
 import { ConfirmDialog } from '../ConfirmDialog.jsx';
 import { Avatar } from '../Avatar.jsx';
-import { ErrsLogo } from './ErrsLogo.jsx';
+import { FireWatchLogo } from './FireWatchLogo.jsx';
 import { navItems } from '../../data/navigation.js';
 import { useAppData } from '../../contexts/AppDataContext.jsx';
 import { useAuth } from '../../contexts/AuthContext.jsx';
@@ -22,7 +22,7 @@ export function Sidebar({ collapsed, onToggleCollapse, onNavigate }) {
   return (
     <nav aria-label="Main navigation" className="flex h-full flex-col bg-neutral-surface">
       <div className={`flex h-16 items-center border-b border-neutral-border ${collapsed ? 'justify-center px-2' : 'justify-between px-4'}`}>
-        <ErrsLogo collapsed={collapsed} />
+        <FireWatchLogo collapsed={collapsed} />
         {onToggleCollapse && !collapsed && (
           <button type="button" onClick={onToggleCollapse} className="rounded-md p-1.5 text-neutral-text-muted hover:bg-neutral-bg focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-border" aria-label="Collapse sidebar">
             <ChevronsLeftIcon className="h-4 w-4" />

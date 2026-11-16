@@ -163,3 +163,90 @@ test('GET /auth/me with an invalid token returns 401', async () => {
     .set('Authorization', 'Bearer not.a.real.token');
   assert.equal(res.status, 401);
 });
+
+test('web login sets refresh cookie and omits refreshToken in JSON', async () => {
+  await createTestUser({ email: 'web@example.com', password: 'Password123!' });
+  const res = await request(app)
+    .post('/api/auth/login')
+    .set('X-Fw69-Client', 'web')
+    .send({ email: 'web@example.com', password: 'Password123!' });
+  assert.equal(res.status, 200);
+  assert.ok(res.body.data.accessToken);
+  assert.equal(res.body.data.refreshToken, undefined);
+  const cookies = res.headers['set-cookie'];
+  assert.ok(cookies?.some((c) => c.startsWith('fw69_refresh=')));
+});
+
+test('mobile login returns refreshToken in JSON', async () => {
+  await createTestUser({ email: 'mobile@example.com', password: 'Password123!' });
+  const res = await request(app)
+    .post('/api/auth/login')
+    .set('X-Fw69-Client', 'resident')
+    .send({ email: 'mobile@example.com', password: 'Password123!' });
+  assert.equal(res.status, 200);
+  assert.ok(res.body.data.accessToken);
+  assert.ok(res.body.data.refreshToken);
+});
+
+test('refresh rotates tokens for mobile client', async () => {
+  await createTestUser({ email: 'rotate@example.com', password: 'Password123!' });
+  const login = await request(app)
+    .post('/api/auth/login')
+    .set('X-Fw69-Client', 'resident')
+    .send({ email: 'rotate@example.com', password: 'Password123!' });
+  const firstRefresh = login.body.data.refreshToken;
+  assert.ok(firstRefresh);
+
+  const refreshed = await request(app)
+    .post('/api/auth/refresh')
+    .set('X-Fw69-Client', 'resident')
+    .send({ refreshToken: firstRefresh });
+  assert.equal(refreshed.status, 200);
+  assert.ok(refreshed.body.data.accessToken);
+  assert.ok(refreshed.body.data.refreshToken);
+  assert.notEqual(refreshed.body.data.refreshToken, firstRefresh);
+
+  const reuse = await request(app)
+    .post('/api/auth/refresh')
+    .set('X-Fw69-Client', 'resident')
+    .send({ refreshToken: firstRefresh });
+  assert.equal(reuse.status, 401);
+});
+
+test('web refresh uses httpOnly cookie and rotates', async () => {
+  await createTestUser({ email: 'cook@example.com', password: 'Password123!' });
+  const agent = request.agent(app);
+  const login = await agent
+    .post('/api/auth/login')
+    .set('X-Fw69-Client', 'web')
+    .send({ email: 'cook@example.com', password: 'Password123!' });
+  assert.equal(login.status, 200);
+
+  const refreshed = await agent
+    .post('/api/auth/refresh')
+    .set('X-Fw69-Client', 'web')
+    .send({});
+  assert.equal(refreshed.status, 200);
+  assert.ok(refreshed.body.data.accessToken);
+  assert.equal(refreshed.body.data.refreshToken, undefined);
+});
+
+test('logout revokes mobile refresh token', async () => {
+  await createTestUser({ email: 'out@example.com', password: 'Password123!' });
+  const login = await request(app)
+    .post('/api/auth/login')
+    .set('X-Fw69-Client', 'resident')
+    .send({ email: 'out@example.com', password: 'Password123!' });
+  const refreshToken = login.body.data.refreshToken;
+
+  const logout = await request(app)
+    .post('/api/auth/logout')
+    .send({ refreshToken });
+  assert.equal(logout.status, 200);
+
+  const refreshed = await request(app)
+    .post('/api/auth/refresh')
+    .set('X-Fw69-Client', 'resident')
+    .send({ refreshToken });
+  assert.equal(refreshed.status, 401);
+});

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../constants.dart';
 import '../fw_screen.dart';
+import 'firewatch_logo_mark.dart';
 
 Future<T> runWithWaitSplash<T>({
   required BuildContext context,
@@ -95,14 +96,9 @@ class _JiggleMarkState extends State<_JiggleMark> with SingleTickerProviderState
   Widget build(BuildContext context) {
     return RotationTransition(
       turns: _turns,
-      child: Container(
-        width: 56,
-        height: 56,
-        decoration: BoxDecoration(
-          color: Fw69Colors.neutralActive,
-          borderRadius: BorderRadius.circular(12.r),
-        ),
-        child: const Icon(Icons.local_fire_department, color: Fw69Colors.primary, size: 28),
+      child: const FirewatchLogoMark(
+        size: 56,
+        fit: BoxFit.contain,
       ),
     );
   }

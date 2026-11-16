@@ -6,6 +6,7 @@ import '../state/resident_app_state.dart';
 import '../utils/form_field_errors.dart';
 import '../utils/user_facing_error.dart';
 import '../widgets/password_requirements_list.dart';
+import '../widgets/firewatch_logo_mark.dart';
 import '../widgets/wait_splash.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -105,14 +106,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   children: [
                     Row(
                       children: [
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: Fw69Colors.neutralOnDark,
-                            borderRadius: BorderRadius.circular(12.r),
-                          ),
-                          child: const Icon(Icons.local_fire_department, color: Fw69Colors.primary),
+                        FirewatchLogoMark(
+                          size: 44,
+                          borderRadius: BorderRadius.circular(12.r),
                         ),
                         SizedBox(width: 12.w),
                         Column(

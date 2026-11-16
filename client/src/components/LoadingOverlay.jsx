@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { FlameIcon } from 'lucide-react';
+import firewatchLogo from '../assets/brand/firewatch-logo.png';
 import { subscribeApiLoading } from '../services/apiLoading.js';
 
 function LoadingDots() {
@@ -30,8 +30,14 @@ export function LoadingOverlay() {
     >
       <div className="absolute inset-0 bg-black/40" aria-hidden="true" />
       <div className="relative flex flex-col items-center gap-4 rounded-lg border border-neutral-border bg-neutral-surface px-10 py-8 shadow-lg">
-        <div className="loading-logo-wiggle flex h-12 w-12 items-center justify-center rounded-md bg-neutral-active">
-          <FlameIcon className="h-7 w-7 text-primary" aria-hidden="true" />
+        <div className="loading-logo-wiggle shrink-0">
+          <img
+            src={firewatchLogo}
+            alt=""
+            className="h-12 w-12 object-contain"
+            width={48}
+            height={48}
+          />
         </div>
         <p id="fw69-loading-title" className="flex items-center text-sm font-semibold text-neutral-text" role="status" aria-live="polite">
           Loading

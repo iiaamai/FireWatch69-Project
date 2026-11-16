@@ -8,6 +8,7 @@ import '../models/models.dart';
 import '../services/auth_api_service.dart';
 import '../services/http_client.dart';
 import '../services/mock_auth_service.dart';
+import '../services/session_guard.dart';
 import '../services/responder_api_service.dart';
 import '../utils/responder_api_map.dart';
 import '../utils/user_facing_error.dart';
@@ -29,10 +30,13 @@ class ResponderAppState extends ChangeNotifier {
         _incidentApi = incidentApi ?? ResponderIncidentApiService(),
         _notificationApi = notificationApi ?? NotificationApiService(),
         _teamApi = teamApi ?? TeamApiService() {
+    _authApi.bindSessionGuard(SessionGuard.shared);
     if (useMock) {
       _loadMockCatalog();
     }
   }
+
+  void Function()? onSessionExpired;
 
   final MockAuthService auth;
   final AuthApiService _authApi;
@@ -109,8 +113,14 @@ class ResponderAppState extends ChangeNotifier {
 
   Future<void> bootstrapSession() async {
     if (useMock) return;
+    SessionGuard.shared.onSessionExpired = () => onSessionExpired?.call();
     try {
-      final token = await _authApi.readToken();
+      var token = await _authApi.readToken();
+      final refresh = await _authApi.readRefreshToken();
+      if ((token == null || token.isEmpty) && (refresh != null && refresh.isNotEmpty)) {
+        await _authApi.refreshSession();
+        token = await _authApi.readToken();
+      }
       if (token == null || token.isEmpty) return;
       final user = await _authApi.fetchMe();
       if (user['role'] != 'responder') {
