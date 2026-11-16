@@ -17,6 +17,7 @@ export function Input({
   startAdornment,
   size = 'md',
   className = '',
+  onDark = false,
   disabled,
   ...props
 }) {
@@ -24,13 +25,24 @@ export function Input({
   return (
     <div className={cn('w-full', className)}>
       {label && (
-        <label htmlFor={id} className="mb-1 block text-sm font-medium text-neutral-text">
+        <label
+          htmlFor={id}
+          className={cn(
+            'mb-1 block text-sm font-medium',
+            onDark ? 'text-neutral-on-dark' : 'text-neutral-text',
+          )}
+        >
           {label}
         </label>
       )}
       <div className="relative">
         {startAdornment && (
-          <span className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-neutral-text-muted">
+          <span
+            className={cn(
+              'pointer-events-none absolute inset-y-0 left-2.5 flex items-center',
+              onDark ? 'text-neutral-on-dark/70' : 'text-neutral-text-muted',
+            )}
+          >
             {startAdornment}
           </span>
         )}
@@ -43,10 +55,16 @@ export function Input({
           aria-invalid={Boolean(error)}
           aria-describedby={describedBy}
           className={cn(
-            'w-full rounded-md border bg-neutral-surface text-neutral-text placeholder:text-neutral-text-muted focus:outline-none focus:ring-2 disabled:bg-neutral-bg disabled:text-neutral-text-muted',
+            'w-full cursor-text rounded-md border focus:outline-none focus:ring-2 disabled:cursor-not-allowed',
+            onDark
+              ? 'border-neutral-on-dark/25 bg-neutral-on-dark/10 text-neutral-on-dark placeholder:text-neutral-on-dark/45 disabled:bg-neutral-on-dark/5 disabled:text-neutral-on-dark/50'
+              : 'bg-neutral-surface text-neutral-text placeholder:text-neutral-text-muted disabled:bg-neutral-bg disabled:text-neutral-text-muted',
             error
               ? 'border-alert-critical-border focus:border-primary focus:ring-alert-critical-bg'
-              : 'border-neutral-border focus:border-neutral-text-muted focus:ring-neutral-border',
+              : onDark
+                ? 'focus:border-neutral-on-dark/60 focus:ring-neutral-on-dark/20'
+                : 'border-neutral-border focus:border-neutral-text-muted focus:ring-neutral-border',
+            !error && !onDark && 'border-neutral-border',
             sizes[size] ?? sizes.md,
             startAdornment && 'pl-8',
           )}

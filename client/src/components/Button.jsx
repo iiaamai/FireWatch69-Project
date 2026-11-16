@@ -5,6 +5,7 @@ const variants = {
   secondary: 'border border-neutral-border bg-neutral-surface text-neutral-text hover:bg-neutral-bg',
   tertiary: 'text-neutral-text-muted hover:bg-neutral-bg',
   destructive: 'bg-primary text-neutral-on-dark hover:bg-primary-shade-1',
+  link: 'h-auto min-h-0 bg-transparent px-0 py-0 font-medium text-neutral-text underline-offset-2 hover:bg-transparent hover:underline',
 };
 
 const sizes = {
@@ -32,14 +33,17 @@ export function Button({
   children,
   ...props
 }) {
+  const isLink = variant === 'link';
+
   return (
     <button
       type={type}
       disabled={disabled || loading}
       className={cn(
-        'inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-border disabled:cursor-not-allowed disabled:opacity-60',
+        'inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-border',
+        'cursor-pointer disabled:cursor-not-allowed disabled:opacity-60',
         variants[variant] ?? variants.primary,
-        iconOnly ? (iconSizes[size] ?? iconSizes.md) : (sizes[size] ?? sizes.md),
+        isLink ? 'text-sm' : iconOnly ? (iconSizes[size] ?? iconSizes.md) : (sizes[size] ?? sizes.md),
         className,
       )}
       {...props}
