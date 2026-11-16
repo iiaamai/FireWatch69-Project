@@ -1,4 +1,4 @@
-import firewatchLogo from '../../assets/brand/firewatch-logo.png';
+import firewatchLogo from '../../assets/brand/firewatch-logo-signin.png';
 
 export function FireWatchLogo({ collapsed = false, inverted = false }) {
   return (
