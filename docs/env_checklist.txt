@@ -15,7 +15,7 @@ Backend (server/) — Phase 1 (use now):
 - MONGODB_URI=
 - JWT_ACCESS_SECRET=
 - JWT_ACCESS_EXPIRES_IN= (optional; default 1h)
-- JWT_REFRESH_EXPIRES_IN= (optional; default 7d)
+- JWT_REFRESH_EXPIRES_IN= (optional; default 7d — registered-user session on web cookie + mobile refresh token; access stays JWT_ACCESS_EXPIRES_IN)
 - REFRESH_COOKIE_NAME= (optional; default fw69_refresh)
 - WEB_ORIGIN= (comma-separated; e.g. http://localhost:5173)
 - LOG_LEVEL=info

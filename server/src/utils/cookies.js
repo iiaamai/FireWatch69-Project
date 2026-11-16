@@ -1,15 +1,9 @@
 import { getEnv } from '../config/env.js';
+import { parseJwtDurationMs } from './refreshToken.js';
 
 export function setRefreshCookie(res, rawToken) {
   const { refreshCookieName, jwtRefreshExpiresIn, isProd } = getEnv();
-  const maxAgeMs = (() => {
-    const match = /^(\d+)([smhd])$/.exec(String(jwtRefreshExpiresIn).trim());
-    if (!match) return 7 * 24 * 60 * 60 * 1000;
-    const n = Number(match[1]);
-    const unit = match[2];
-    const multipliers = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
-    return n * multipliers[unit];
-  })();
+  const maxAgeMs = parseJwtDurationMs(jwtRefreshExpiresIn);
 
   res.cookie(refreshCookieName, rawToken, {
     httpOnly: true,

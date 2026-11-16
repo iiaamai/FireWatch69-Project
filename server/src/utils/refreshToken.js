@@ -7,7 +7,7 @@ function hashToken(raw) {
   return crypto.createHash('sha256').update(raw).digest('hex');
 }
 
-function parseDurationToMs(duration) {
+export function parseJwtDurationMs(duration) {
   const match = /^(\d+)([smhd])$/.exec(String(duration).trim());
   if (!match) {
     return 7 * 24 * 60 * 60 * 1000;
@@ -22,7 +22,7 @@ export async function issueRefreshToken(userId) {
   const { jwtRefreshExpiresIn } = getEnv();
   const raw = crypto.randomBytes(32).toString('base64url');
   const tokenHash = hashToken(raw);
-  const expiresAt = new Date(Date.now() + parseDurationToMs(jwtRefreshExpiresIn));
+  const expiresAt = new Date(Date.now() + parseJwtDurationMs(jwtRefreshExpiresIn));
 
   await RefreshToken.create({
     userId,
@@ -51,7 +51,7 @@ export async function rotateRefreshToken(rawToken) {
   const { jwtRefreshExpiresIn } = getEnv();
   const newRaw = crypto.randomBytes(32).toString('base64url');
   const newHash = hashToken(newRaw);
-  const expiresAt = new Date(Date.now() + parseDurationToMs(jwtRefreshExpiresIn));
+  const expiresAt = new Date(Date.now() + parseJwtDurationMs(jwtRefreshExpiresIn));
 
   const next = await RefreshToken.create({
     userId: existing.userId,
