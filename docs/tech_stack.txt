@@ -19,6 +19,11 @@ Recommended stack:
 - Input validation: Zod or equivalent; use server-side validation regardless of client validation
 - API testing: Postman
 - Version control: Git + GitHub
+- Live SOS video: LiveKit (WebRTC). Flutter SDK livekit_client (resident publishes,
+  responder views), React SDK (officials web views), Node server SDK
+  (livekit-server-sdk) mints short-lived room tokens in Express after JWT/role checks.
+  Recording via LiveKit Egress to object storage. Start on LiveKit Cloud; can move to
+  self-hosted LiveKit server later without app changes. Fallback: Agora.
 - Media: object storage or media service; keep binaries out of MongoDB where practical
 - Hosting: choose after budget, connectivity, and deployment requirements are known
 
@@ -34,4 +39,9 @@ Important design choices:
 - Decide whether to build one Flutter app with role-based experiences or separate app packages; a single codebase can reduce duplication, but guest/resident/responder workflows need careful navigation and access separation.
 - Confirm Mapbox coverage, pricing, token restrictions, navigation requirements, and alternatives before locking the map provider.
 - FCM covers push delivery, while Socket.IO covers active real-time connections.
+- Live video uses LiveKit rooms (one per incident: incident-<id>), not Socket.IO. Chosen over
+  AWS IVS / Mux Live because those rely on RTMP publish (weak Flutter support) and HLS
+  playback (several seconds of delay); WebRTC is under 1 second. Still confirm with
+  barangay/BFP: live video required, cloud vs local hosting, recording retention, whether
+  responders may view, and resident consent (docs/phases.txt).
 - Choose email delivery only if email is a confirmed requirement.

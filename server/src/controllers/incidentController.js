@@ -22,6 +22,8 @@ import {
   getIncidentDocumentById,
 } from '../services/mobileAccessService.js';
 import { PUBLIC_ACTIVE_INCIDENT_STATUSES } from '../constants/mobileAccess.js';
+import { emitToOfficials } from '../sockets/realtime.js';
+import { Incident } from '../models/Incident.js';
 
 function stripStaffOnlyIncidentFields(body) {
   const {
@@ -128,6 +130,7 @@ export const postIncident = asyncHandler(async (req, res) => {
 
   const actorId = user?._id ?? null;
   const incident = await createIncident(body, actorId);
+  emitToOfficials('incident:created', incident);
   res.status(201).json({
     success: true,
     data: { incident },
@@ -145,6 +148,7 @@ export const patchIncidentStatus = asyncHandler(async (req, res) => {
     user._id,
     user.role,
   );
+  emitToOfficials('incident:updated', incident);
   res.status(200).json({
     success: true,
     data: { incident },
@@ -153,10 +157,13 @@ export const patchIncidentStatus = asyncHandler(async (req, res) => {
 
 export const removeIncident = asyncHandler(async (req, res) => {
   const result = await archiveIncidentById(req.params.id, req.user._id);
+  const incident = await Incident.findById(req.params.id);
+  emitToOfficials('incident:updated', incident);
   res.status(200).json({ success: true, data: result });
 });
 
 export const restoreIncident = asyncHandler(async (req, res) => {
   const incident = await restoreIncidentById(req.params.id);
+  emitToOfficials('incident:updated', incident);
   res.status(200).json({ success: true, data: { incident } });
 });

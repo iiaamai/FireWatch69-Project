@@ -8,6 +8,7 @@ import { incidentStatusMeta } from '../utils/status.js';
 import { getClientEnv } from '../config/env.js';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { toUserFacingMessage } from '../utils/userFacingError.js';
+import { connectIncidentUpdates } from '../services/realtimeService.js';
 import {
   fetchIncidentsPage,
   fetchHistoryIncidentsPage,
@@ -115,6 +116,8 @@ export function AppDataProvider({ children }) {
   const [history, setHistory] = useState(() => seed.history);
   const [incidentsLoading, setIncidentsLoading] = useState(false);
   const [incidentsError, setIncidentsError] = useState(null);
+  const [incidentsVersion, setIncidentsVersion] = useState(0);
+  const [realtimeConnected, setRealtimeConnected] = useState(false);
   const [incidentsMeta, setIncidentsMeta] = useState({
     page: 1,
     limit: 25,
@@ -271,6 +274,45 @@ export function AppDataProvider({ children }) {
     refreshHistory,
     refreshNotifications,
   ]);
+
+  useEffect(() => {
+    if (useMockData || !authUser) return undefined;
+    let refreshTimer;
+    const onIncidentEvent = (event) => {
+      setIncidentsVersion((version) => version + 1);
+      if (event.reportSource === 'resident_app' || event.reportSource === 'guest_app') {
+        addToast({ type: 'info', message: `New SOS #${event.incidentCode}` });
+      }
+      window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => {
+        refreshIncidents();
+        refreshNotifications().catch(() => {});
+      }, 500);
+    };
+    const disconnect = connectIncidentUpdates({
+      onCreated: onIncidentEvent,
+      onUpdated: () => {
+        setIncidentsVersion((version) => version + 1);
+        window.clearTimeout(refreshTimer);
+        refreshTimer = window.setTimeout(() => {
+          refreshIncidents();
+          refreshNotifications().catch(() => {});
+        }, 500);
+      },
+      onConnectionChange: setRealtimeConnected,
+    });
+    return () => {
+      disconnect();
+      window.clearTimeout(refreshTimer);
+      setRealtimeConnected(false);
+    };
+  }, [useMockData, authUser, addToast, refreshIncidents, refreshNotifications]);
+
+  useEffect(() => {
+    if (useMockData || !authUser || realtimeConnected) return undefined;
+    const poll = window.setInterval(() => refreshIncidents(), 30_000);
+    return () => window.clearInterval(poll);
+  }, [useMockData, authUser, realtimeConnected, refreshIncidents]);
 
   const teamsForUi = useMemo(
     () => (useMockData ? teams : enrichTeamsWithIncidentPositions(teams, incidents)),
@@ -820,6 +862,7 @@ export function AppDataProvider({ children }) {
   const unreadCount = useMemo(() => notifications.filter((n) => !n.read).length, [notifications]);
 
   const value = {
+    incidentsVersion,
     incidents,
     teams: teamsForUi,
     centers,

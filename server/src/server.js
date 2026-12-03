@@ -5,6 +5,7 @@ import app from './app.js';
 import { getEnv } from './config/env.js';
 import { connectDb } from './config/db.js';
 import { initSockets } from './sockets/index.js';
+import { setIo } from './sockets/realtime.js';
 
 const { port, nodeEnv, webOrigin } = getEnv();
 
@@ -24,6 +25,7 @@ async function start() {
     },
   });
   initSockets(io);
+  setIo(io);
 
   httpServer.listen(port, () => {
     console.log(`Server listening on port ${port} (${nodeEnv})`);

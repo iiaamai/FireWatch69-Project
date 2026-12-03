@@ -901,9 +901,10 @@ class _ReportLiveVideoStepState extends State<_ReportLiveVideoStep> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                     Row(
                       children: [
                         Container(
@@ -931,12 +932,15 @@ class _ReportLiveVideoStepState extends State<_ReportLiveVideoStep> {
                     ),
                     SizedBox(height: 8.h),
                     Text(
-                      'Streaming to BFP Tondo dispatch',
+                      'Report sent to barangay — recording saved on your phone',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: Fw69Colors.neutralOnDark.withValues(alpha: 0.9), fontSize: 13.sp),
                     ),
-                  ],
+                    ],
+                  ),
                 ),
-                const Spacer(),
+                SizedBox(width: 8.w),
                 Material(
                   color: Colors.black38,
                   shape: const CircleBorder(),
@@ -961,6 +965,7 @@ class _ReportLiveVideoStepState extends State<_ReportLiveVideoStep> {
                 child: Padding(
                   padding: EdgeInsets.all(18.w),
                   child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Row(

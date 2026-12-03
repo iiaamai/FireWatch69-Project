@@ -37,6 +37,7 @@ export function ManageIncidents() {
     teams,
     useMockData,
     hydrateIncident,
+    incidentsVersion,
   } = useAppData();
   const [searchParams, setSearchParams] = useSearchParams();
   const [listParams, setListParams] = useListQueryParams(INCIDENT_LIST_QUERY);
@@ -107,7 +108,7 @@ export function ManageIncidents() {
     return () => {
       cancelled = true;
     };
-  }, [useMockData, page, statusFilter, severity, query]);
+  }, [useMockData, page, statusFilter, severity, query, incidentsVersion]);
 
   const selectedId = searchParams.get('id');
   const tabParam = searchParams.get('tab') ?? 'overview';
