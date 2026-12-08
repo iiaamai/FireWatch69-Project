@@ -120,6 +120,7 @@ AssignedIncident mapApiToAssignedIncident({
     timeline: timelineFromUpdates(updates, status),
     updates: updates,
     hasVideo: (incidentJson['media'] as List?)?.isNotEmpty == true,
+    supportsLiveVideo: const ['resident_app', 'guest_app'].contains(incidentJson['reportSource']),
   );
 }
 

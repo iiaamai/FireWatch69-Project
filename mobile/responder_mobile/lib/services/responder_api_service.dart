@@ -35,6 +35,11 @@ class ResponderIncidentApiService {
 
   final HttpClient _http;
 
+  Future<Map<String, dynamic>> fetchLiveViewToken(String incidentId) async {
+    final body = await _http.getJson('/incidents/$incidentId/live/token');
+    return Map<String, dynamic>.from(body['data'] as Map);
+  }
+
   Future<Map<String, dynamic>> fetchIncident(String id) async {
     final body = await _http.getJson('/incidents/$id');
     return body['data']['incident'] as Map<String, dynamic>;

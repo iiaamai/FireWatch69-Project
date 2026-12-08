@@ -39,6 +39,7 @@ dependencies:
   flutter_dotenv: ^5.2.1
   http: ^1.2.2
   shared_preferences: ^2.3.3
+  livekit_client: 2.15.0
 
 dev_dependencies:
   flutter_test:

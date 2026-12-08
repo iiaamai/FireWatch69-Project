@@ -31,5 +31,8 @@ export function getEnv() {
     refreshCookieName: process.env.REFRESH_COOKIE_NAME || "fw69_refresh",
     webOrigin,
     logLevel: process.env.LOG_LEVEL || "info",
+    livekitUrl: process.env.LIVEKIT_URL,
+    livekitApiKey: process.env.LIVEKIT_API_KEY,
+    livekitApiSecret: process.env.LIVEKIT_API_SECRET,
   };
 }

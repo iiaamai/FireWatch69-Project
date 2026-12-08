@@ -92,6 +92,7 @@ class AssignedIncident {
     required this.timeline,
     required this.updates,
     this.hasVideo = false,
+    this.supportsLiveVideo = false,
     this.assignmentId = '',
   });
 
@@ -115,6 +116,7 @@ class AssignedIncident {
   final List<TimelineEvent> timeline;
   final List<IncidentUpdate> updates;
   final bool hasVideo;
+  final bool supportsLiveVideo;
 
   AssignedIncident copyWith({IncidentStatus? status, List<TimelineEvent>? timeline}) {
     return AssignedIncident(
@@ -138,6 +140,7 @@ class AssignedIncident {
       timeline: timeline ?? this.timeline,
       updates: updates,
       hasVideo: hasVideo,
+      supportsLiveVideo: supportsLiveVideo,
     );
   }
 }

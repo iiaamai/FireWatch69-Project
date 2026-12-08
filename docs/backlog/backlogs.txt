@@ -1,122 +1,70 @@
 FIREWATCH 69 — BACKLOG
 ======================
-REST/API policy in docs/ remains proposals where not enforced in code.
 
-================================================================================
-SLICE A — MOBILE UX (2026-11-07) [DONE]
-================================================================================
-ResponderScope, field errors, wait splash, related fixes — see git history.
+December 2026 capacity: one developer, half days on Saturdays and Sundays.
+December acceptance target: a resident or guest confirms an SOS, publishes live
+video, an admin or barangay official watches it in the web incident view, and
+an assigned responder can watch it in the responder app.
+LiveKit Cloud free tier is the test environment. This is a tested demo target.
 
-================================================================================
-SLICE B — OFFICIAL LOGO (2026-11-15) [DONE]
-================================================================================
-Master: docs/assets/Logo/FirewatchLogo (1).png
-Mirrors: client/public|src/assets/brand, mobile/*/assets/images/firewatch_logo.png
+DECEMBER WEEKEND DEVELOPMENT — LIVE SOS VIDEO
+---------------------------------------------
 
-- Launcher icons (Android + iOS) both apps via flutter_launcher_icons
-- Web: favicon + apple-touch, FireWatchLogo component, LoadingOverlay crest
-- Mobile: login/register headers, wait splash square (both apps)
-- ERRS branding removed; page title FireWatch 69
+DECEMBER 5–6 — LIVEKIT ACCESS AND TOKEN API [PENDING TESTING]
+- Configure the LiveKit Cloud test project and keep its keys on the server.
+- Add incident-specific, short-lived publishing tokens for signed-in resident
+  reporters and viewing-only tokens for authorized officials.
+- Return a short-lived, incident-bound guest credential with a newly created
+  guest report. It may request a publishing token only for that report.
+- Add server tests for ownership, guest scope, expiration, and viewing roles.
+- Connect each alerted incident's web detail view for system admins and barangay
+  officials, and the assigned incident view in the responder mobile app.
+- Allow only responders actively assigned to that incident to receive a
+  view-only token. No viewer can publish into the reporter's room.
+- Implemented locally: the token API and both viewer integrations are in the
+  working tree. All three targeted LiveKit token tests pass, including admin,
+  barangay, assigned responder, and unassigned responder access. Credentials
+  passed a read-only cloud API check. The web production build and responder
+  Android debug build pass. Pending device-to-cloud stream testing.
 
-Ops: rebuild release APKs to see launcher on device; hard-refresh web for favicon.
+DECEMBER 12–13 — RESIDENT AND GUEST PUBLISHING [IMPLEMENTED EARLY; PENDING TESTING]
+- After Confirm creates an incident, connect the existing mobile video step to
+  its LiveKit room for both registered residents and guests.
+- Use the LiveKit camera track for the preview and stream. Keep camera switching
+  and End video working, and release the room and camera on exit.
+- A failed connection or denied camera permission must leave the SOS submitted
+  and show a clear error.
+- Run the first full flow with a resident or guest publishing while an admin,
+  barangay official, and assigned responder watch the same incident room.
+- The mobile publishing code and Android debug build are complete locally;
+  physical-device streaming and the three viewer roles still need testing.
 
-================================================================================
-SLICE C — SOS VISIBLE TO OFFICIALS ON CONFIRM (2026-11-17) [PLANNED]
-================================================================================
-Goal: officials web shows a new resident/guest SOS within seconds of Confirm,
-while the resident is still on the LIVE video step. Real video streaming is
-Slice D (not in this slice).
+DECEMBER 19–20 — LIVE VIEWER HARDENING [PLANNED]
+- Test system admin and barangay official viewing from each alerted incident in
+  the web portal, plus assigned responder viewing in the responder app.
+- Show the video when published and a waiting state when the incident is opened
+  before the reporter joins. Refresh an expired viewing token when reconnecting.
+- Verify an unassigned responder cannot join and a reassigned responder cannot
+  get a new token. Decide whether an already connected viewer must be removed
+  immediately after reassignment or incident closure.
+- The existing Slice C incident alert remains the entry point for officials.
 
-Finding (verified in code):
-- Resident app already POSTs /api/incidents on Confirm (startReport), BEFORE
-  the video step. End video only sets local hasVideo; no second API call.
-- Officials web loads incidents once on login (AppDataContext useEffect) and
-  ManageIncidents only refetches when filters/page change. No polling, no
-  Socket.IO client. Server sockets/index.js is an empty stub; nothing emits.
-- So the incident is in MongoDB on Confirm; the web just never re-reads it
-  until a reload or navigation (which happened to follow End video).
+DECEMBER 26–27 — DEVICE QA AND FIXES [PLANNED]
+- Test resident and guest publishing on physical devices with both official
+  portal roles and an assigned responder watching in their respective apps.
+- Check camera switching, End video, early viewer arrival, denied permissions,
+  lost connectivity, expired tokens, unauthorized viewing, and reassignment.
+- Fix issues found within the remaining weekend time. Acceptance requires a
+  successful live stream for both reporter types and authorized viewing.
 
-Files:
-- server/src/sockets/realtime.js (new)   holds io instance; emit helpers no-op
-                                           when io unset (tests import app only)
-- server/src/sockets/index.js            JWT handshake auth; join "officials"
-                                           room for isIncidentOfficial roles
-- server/src/server.js                   register io with realtime.js
-- server/src/controllers/incidentController.js
-                                           emit after postIncident,
-                                           patchIncidentStatus, remove/restore
-- server/tests/sockets.test.js (new)     handshake auth + room + emit payload
-- client/package.json                    add socket.io-client
-- client/src/services/realtimeService.js (new)
-                                           connect with stored access token,
-                                           reconnect, disconnect on logout
-- client/src/contexts/AppDataContext.jsx subscribe; refresh incidents +
-                                           notifications; toast on new SOS
-- client/src/pages/ManageIncidents.jsx   refetch current page on event
-- mobile/resident_mobile/lib/screens/profile_report.dart
-                                           honest copy on LIVE step
+AFTER DECEMBER — RECORDING AND REPLAY [DEFERRED]
+------------------------------------------------
 
-Steps:
-1. server realtime.js: setIo(io), emitToOfficials(event, payload). Payload is
-   minimal: { incidentId, incidentCode, status, severity, reportSource,
-   reportedAt } (no reporter PII; web refetches via REST for full data).
-2. server sockets/index.js: io.use() middleware reads
-   socket.handshake.auth.token, verifyAccessToken, loads User, rejects if not
-   ACTIVE. Officials (isIncidentOfficial) join room "officials". Others are
-   accepted but join no room in this slice.
-3. server.js: call setIo(io) next to initSockets(io).
-4. incidentController: after successful create -> "incident:created";
-   status patch -> "incident:updated"; archive/restore -> "incident:updated".
-   Emit after the DB write; socket is notify-only, REST stays source of truth.
-5. tests: sockets.test.js starts http server + io on ephemeral port, asserts
-   no-token reject, resident not in officials room, official receives
-   incident:created after POST /api/incidents (guest_app body).
-6. client: npm i socket.io-client. realtimeService.js derives socket origin
-   from VITE_API_URL (strip /api), auth: { token: getStoredToken() }.
-   Re-auth on reconnect with latest token (refresh rotates it).
-7. AppDataContext: when !useMockData && authUser, connect; on
-   incident:created / incident:updated -> refreshIncidents() and
-   refreshNotifications(); on created with reportSource resident_app or
-   guest_app -> addToast "New SOS #<code>". Disconnect on logout/unmount.
-   Fallback: 30s poll of refreshIncidents only while socket is disconnected.
-8. ManageIncidents: expose an incidentsVersion counter from context (bumped
-   on events) and add it to the fetch effect deps so the current page/filter
-   refetches without losing filter state.
-9. resident profile_report.dart: replace "Streaming to BFP Tondo dispatch"
-   with copy that is true today (report already sent; video saved on device).
+- Add LiveKit Egress, a supported storage destination, recording metadata, and
+  authorized playback after the live demo. Cloudinary requires an additional
+  upload path and is not yet selected as the recording destination.
+- Confirm consent, retention, cost, and access rules before recording actual
+  incident video.
 
-Edge cases:
-- Mock mode (VITE_USE_MOCK / USE_MOCK=true): no socket; nothing changes.
-- Expired access token at handshake: connect_error -> trigger existing refresh
-  flow, then reconnect; session-expired modal if refresh fails.
-- Socket down / proxy blocks websockets: polling fallback in step 7.
-- Burst of events: debounce refetch (~500ms) to avoid request storms.
-- Officials filtered to a status that excludes "submitted": list does not
-  change, but toast still alerts them.
-- Server tests import app without io: emit helpers must no-op.
-
-Out of scope (later):
-- Responder mobile live updates (needs Flutter socket client) — Slice D+.
-- Real live video (ingest + playback for officials web + responder mobile).
-  Stack: LiveKit (WebRTC), see docs/tech_stack.txt; fallback Agora.
-  Resident publishes to room incident-<id> with token from
-  POST /incidents/:id/live/token (owner only); officials/responders get
-  view-only token from GET /incidents/:id/live/token (role-checked).
-  LiveKit Egress records to object storage; metadata to IncidentAttachment /
-  incident media[]; IncidentEvent live_started / live_ended (server time).
-  Needs stakeholder sign-off on cost, cloud vs local hosting, retention,
-  responder viewing, and consent (docs/document_acl.txt,
-  docs/permissions_matrix.txt).
-
-Decisions (2026-11-17):
-- New SOS alert on web: toast only (no sound/badge).
-- Polling fallback while socket disconnected: every 30s.
-- Resident LIVE-step copy: "Report sent to barangay — recording saved on
-  your phone".
-- Status: plan only; implement when user says go.
-
-================================================================================
-NOTES
-================================================================================
-- Login 401 ~150ms unknown email; ~670ms wrong password. Pending responder = 403.
-- Forgot-password splash still N/A until reset API exists.
+Planning references: docs/tech_stack.txt, docs/phases.txt,
+docs/document_acl.txt, and docs/permissions_matrix.txt.

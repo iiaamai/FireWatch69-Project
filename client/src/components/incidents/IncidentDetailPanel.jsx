@@ -19,6 +19,7 @@ import { StatusPill } from '../StatusPill.jsx';
 import { Tabs, TabList, Tab, TabPanel } from '../Tabs.jsx';
 import { WorkflowStepper } from './WorkflowStepper.jsx';
 import { MediaReviewPanel } from './MediaReviewPanel.jsx';
+import { IncidentLiveVideo } from './IncidentLiveVideo.jsx';
 import { ActivityTimeline } from './ActivityTimeline.jsx';
 import { AssignTeamDialog } from './AssignTeamDialog.jsx';
 import { ConfirmDialog } from '../ConfirmDialog.jsx';
@@ -40,6 +41,7 @@ export function IncidentDetailPanel({ incident, initialTab = 'overview', onClose
   const team = teams.find((t) => t.id === incident.assignedTeamId);
   const next = INCIDENT_STAGES[INCIDENT_STAGES.indexOf(incident.status) + 1];
   const resolved = incident.status === 'resolved';
+  const liveVideoAvailable = !resolved && ['resident_app', 'guest_app'].includes(incident.reportSource);
   const pendingMedia = incident.media.filter((m) => m.status === 'pending').length;
   const miniFocus = useMemo(() => ({ point: incident.position, key: 1, zoom: 2 }), [incident.position]);
 
@@ -151,6 +153,7 @@ export function IncidentDetailPanel({ incident, initialTab = 'overview', onClose
             <Tab id="media" badge={incident.media.length ? <span className="font-mono text-[11px]">{incident.media.length}</span> : undefined}>
               Media
             </Tab>
+            {liveVideoAvailable && <Tab id="live">Live video</Tab>}
             <Tab id="timeline">Timeline</Tab>
           </TabList>
           <TabPanel id="overview" className="pt-4">
@@ -177,6 +180,7 @@ export function IncidentDetailPanel({ incident, initialTab = 'overview', onClose
           <TabPanel id="media" className="pt-4">
             <MediaReviewPanel incident={incident} onSetStatus={(mediaId, status) => setMediaStatus(incident.id, mediaId, status)} />
           </TabPanel>
+          {liveVideoAvailable && <TabPanel id="live" className="pt-4"><IncidentLiveVideo incidentId={incident.id} /></TabPanel>}
           <TabPanel id="timeline" className="pt-4">
             <ActivityTimeline entries={incident.timeline} />
           </TabPanel>

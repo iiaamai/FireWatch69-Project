@@ -1,13 +1,14 @@
 import 'dart:async';
 
-import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:livekit_client/livekit_client.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../fw_screen.dart';
 
 import '../constants.dart';
 import '../models/models.dart';
+import '../services/incident_api_service.dart';
 import '../state/resident_app_state.dart';
 import '../utils/form_field_errors.dart';
 import '../widgets/fw_widgets.dart';
@@ -463,7 +464,6 @@ class _ReportFireScreenState extends State<ReportFireScreen> {
   }
 
   void _finishVideo(ResidentAppState app) {
-    app.markMyReportHasVideo();
     setState(() => _step = 'sent');
   }
 
@@ -510,6 +510,7 @@ class _ReportFireScreenState extends State<ReportFireScreen> {
         ),
       'video' => _ReportLiveVideoStep(
           incidentCode: app.myIncident?.incidentCode ?? '',
+          requestToken: app.requestMyLiveToken,
           onEndVideo: () => _finishVideo(app),
         ),
       _ => _ReportSentStep(app: app),
@@ -686,9 +687,10 @@ class _ReportConfirmStep extends StatelessWidget {
 }
 
 class _ReportLiveVideoStep extends StatefulWidget {
-  const _ReportLiveVideoStep({required this.incidentCode, required this.onEndVideo});
+  const _ReportLiveVideoStep({required this.incidentCode, required this.requestToken, required this.onEndVideo});
 
   final String incidentCode;
+  final Future<LiveAccess> Function() requestToken;
   final VoidCallback onEndVideo;
 
   @override
@@ -698,13 +700,16 @@ class _ReportLiveVideoStep extends StatefulWidget {
 class _ReportLiveVideoStepState extends State<_ReportLiveVideoStep> {
   int _elapsedSec = 0;
   Timer? _timer;
-  CameraController? _controller;
-  List<CameraDescription> _cameras = [];
-  int _cameraIndex = 0;
+  Room? _room;
+  EventsListener<RoomEvent>? _roomListener;
+  List<MediaDevice> _cameras = [];
+  MediaDevice? _selectedCamera;
+  LocalVideoTrack? _videoTrack;
   bool _cameraReady = false;
   bool _cameraLoading = true;
   String? _cameraError;
-  bool _enableAudio = true;
+  bool _micEnabled = false;
+  bool _ending = false;
 
   @override
   void initState() {
@@ -712,126 +717,151 @@ class _ReportLiveVideoStepState extends State<_ReportLiveVideoStep> {
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => _elapsedSec++);
     });
-    unawaited(_setupCamera());
+    unawaited(_startStream());
   }
 
   @override
   void dispose() {
     _timer?.cancel();
-    final controller = _controller;
-    _controller = null;
-    if (controller != null) {
-      if (controller.value.isRecordingVideo) {
-        unawaited(controller.stopVideoRecording().then((_) => controller.dispose()));
-      } else {
-        unawaited(controller.dispose());
-      }
-    }
+    unawaited(_releaseRoom());
     super.dispose();
   }
 
-  Future<void> _setupCamera() async {
+  Future<void> _startStream() async {
     final cameraStatus = await Permission.camera.request();
     final micStatus = await Permission.microphone.request();
     if (!cameraStatus.isGranted) {
       if (!mounted) return;
       setState(() {
         _cameraLoading = false;
-        _cameraError = 'Camera permission is required to film your report.';
+        _cameraError = 'Camera permission is required to stream your report.';
       });
       return;
     }
-    _enableAudio = micStatus.isGranted;
+    Room? room;
     try {
-      _cameras = await availableCameras();
-      if (_cameras.isEmpty) {
-        throw CameraException('no_camera', 'No camera found on this device.');
+      final access = await widget.requestToken();
+      if (!mounted) return;
+      room = Room();
+      _room = room;
+      _roomListener = room.createListener()
+        ..on<RoomReconnectingEvent>((_) {
+          if (mounted) {
+            setState(() {
+              _cameraReady = false;
+              _cameraError = 'Reconnecting live video…';
+            });
+          }
+        })
+        ..on<RoomReconnectedEvent>((_) {
+          if (mounted) {
+            setState(() {
+              _cameraReady = true;
+              _cameraError = null;
+            });
+          }
+        })
+        ..on<RoomDisconnectedEvent>((_) {
+          if (mounted && !_ending) {
+            setState(() {
+              _cameraReady = false;
+              _cameraError = 'Live video disconnected. Your SOS report is still submitted.';
+            });
+          }
+        });
+      await room.connect(access.url, access.token);
+      if (!mounted) return;
+      final publication = await room.localParticipant?.setCameraEnabled(
+        true,
+        cameraCaptureOptions: const CameraCaptureOptions(cameraPosition: CameraPosition.back),
+      );
+      if (!mounted) return;
+      final track = publication?.track;
+      if (track is! LocalVideoTrack) throw StateError('Camera track unavailable');
+      if (micStatus.isGranted) {
+        try {
+          await room.localParticipant?.setMicrophoneEnabled(true);
+          _micEnabled = true;
+        } catch (_) {
+          // Video remains available when microphone capture fails.
+        }
       }
-      final backIndex = _cameras.indexWhere((c) => c.lensDirection == CameraLensDirection.back);
-      _cameraIndex = backIndex >= 0 ? backIndex : 0;
-      await _bindCamera(_cameraIndex);
-    } catch (e) {
+      _cameras = await Hardware.instance.videoInputs();
+      _selectedCamera = Hardware.instance.selectedVideoInput;
       if (!mounted) return;
       setState(() {
-        _cameraLoading = false;
-        _cameraError = 'Could not start the camera. You can still end the video to continue.';
-      });
-    }
-  }
-
-  Future<void> _bindCamera(int index) async {
-    await _releaseCamera();
-    final description = _cameras[index];
-    var controller = CameraController(
-      description,
-      ResolutionPreset.medium,
-      enableAudio: _enableAudio,
-    );
-    _controller = controller;
-    try {
-      await controller.initialize();
-      if (!mounted) return;
-      await controller.startVideoRecording();
-      if (!mounted) return;
-      setState(() {
+        _videoTrack = track;
         _cameraReady = true;
         _cameraLoading = false;
         _cameraError = null;
       });
     } catch (_) {
-      if (_enableAudio) {
-        _enableAudio = false;
-        await _releaseCamera();
-        controller = CameraController(description, ResolutionPreset.medium, enableAudio: false);
-        _controller = controller;
-        await controller.initialize();
-        if (!mounted) return;
-        await controller.startVideoRecording();
-        if (!mounted) return;
-        setState(() {
-          _cameraReady = true;
-          _cameraLoading = false;
-          _cameraError = null;
-        });
-        return;
-      }
-      rethrow;
+      await _releaseRoom();
+      if (!mounted) return;
+      setState(() {
+        _cameraLoading = false;
+        _cameraError = 'Could not start live video. Your report was sent. Check your connection or end video to continue.';
+      });
     }
   }
 
-  Future<void> _releaseCamera() async {
-    final controller = _controller;
-    _controller = null;
-    if (controller == null) return;
-    if (controller.value.isRecordingVideo) {
-      try {
-        await controller.stopVideoRecording();
-      } catch (_) {}
+  Future<void> _releaseRoom() async {
+    final listener = _roomListener;
+    _roomListener = null;
+    try {
+      await listener?.dispose();
+    } catch (_) {
+      // Continue releasing the room if listener cleanup fails.
     }
-    await controller.dispose();
+    final room = _room;
+    _room = null;
+    _videoTrack = null;
+    if (room == null) return;
+    try {
+      await room.disconnect();
+    } catch (_) {
+      // A failed disconnect must not trap the user on the video step.
+    }
+    try {
+      await room.dispose();
+    } catch (_) {
+      // The room may already have been disposed after a connection failure.
+    }
   }
 
   Future<void> _switchCamera() async {
     if (_cameras.length < 2 || _cameraLoading) return;
-    setState(() {
-      _cameraLoading = true;
-      _cameraReady = false;
-    });
-    _cameraIndex = (_cameraIndex + 1) % _cameras.length;
+    final room = _room;
+    if (room == null) return;
+    final index = _cameras.indexWhere((camera) => camera.deviceId == _selectedCamera?.deviceId);
+    final next = _cameras[(index + 1) % _cameras.length];
     try {
-      await _bindCamera(_cameraIndex);
+      await room.setVideoInputDevice(next);
+      _selectedCamera = next;
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _cameraLoading = false;
         _cameraError = 'Could not switch camera.';
       });
     }
   }
 
   Future<void> _endVideo() async {
-    await _releaseCamera();
+    if (_ending) return;
+    _ending = true;
+    await _releaseRoom();
     if (mounted) widget.onEndVideo();
+  }
+
+  Future<void> _toggleMicrophone() async {
+    final room = _room;
+    if (room == null) return;
+    try {
+      await room.localParticipant?.setMicrophoneEnabled(!_micEnabled);
+      if (mounted) setState(() => _micEnabled = !_micEnabled);
+    } catch (_) {
+      if (mounted) setState(() => _cameraError = 'Could not change microphone state.');
+    }
   }
 
   String _timerLabel() {
@@ -841,20 +871,10 @@ class _ReportLiveVideoStepState extends State<_ReportLiveVideoStep> {
   }
 
   Widget _cameraBackground() {
-    if (_cameraReady && _controller != null && _controller!.value.isInitialized) {
-      final preview = _controller!.value.previewSize;
+    if (_cameraReady && _videoTrack != null) {
       return ColoredBox(
         color: Colors.black,
-        child: preview == null
-            ? CameraPreview(_controller!)
-            : FittedBox(
-                fit: BoxFit.cover,
-                child: SizedBox(
-                  width: preview.height,
-                  height: preview.width,
-                  child: CameraPreview(_controller!),
-                ),
-              ),
+        child: VideoTrackRenderer(_videoTrack!, fit: VideoViewFit.cover),
       );
     }
     if (_cameraLoading) {
@@ -922,7 +942,7 @@ class _ReportLiveVideoStepState extends State<_ReportLiveVideoStep> {
                                 decoration: const BoxDecoration(color: Fw69Colors.neutralOnDark, shape: BoxShape.circle),
                               ),
                               SizedBox(width: 6.w),
-                              Text('LIVE', style: TextStyle(color: Fw69Colors.neutralOnDark, fontWeight: FontWeight.w800, fontSize: 12.sp)),
+                              Text(_cameraReady ? 'LIVE' : (_cameraError == null ? 'CONNECTING' : 'OFFLINE'), style: TextStyle(color: Fw69Colors.neutralOnDark, fontWeight: FontWeight.w800, fontSize: 12.sp)),
                             ],
                           ),
                         ),
@@ -932,7 +952,7 @@ class _ReportLiveVideoStepState extends State<_ReportLiveVideoStep> {
                     ),
                     SizedBox(height: 8.h),
                     Text(
-                      'Report sent to barangay — recording saved on your phone',
+                      _cameraReady ? 'Report sent to barangay — live video connected' : 'Report sent to barangay',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: Fw69Colors.neutralOnDark.withValues(alpha: 0.9), fontSize: 13.sp),
@@ -945,8 +965,8 @@ class _ReportLiveVideoStepState extends State<_ReportLiveVideoStep> {
                   color: Colors.black38,
                   shape: const CircleBorder(),
                   child: IconButton(
-                    onPressed: () {},
-                    icon: Icon(Icons.mic_none, color: Fw69Colors.neutralOnDark, size: 22.sp),
+                    onPressed: _cameraReady ? () => unawaited(_toggleMicrophone()) : null,
+                    icon: Icon(_micEnabled ? Icons.mic : Icons.mic_off, color: Fw69Colors.neutralOnDark, size: 22.sp),
                   ),
                 ),
               ],
@@ -994,7 +1014,7 @@ class _ReportLiveVideoStepState extends State<_ReportLiveVideoStep> {
                       Text('Verifying your report…', style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 20.sp, fontWeight: FontWeight.w800)),
                       SizedBox(height: 6.h),
                       Text(
-                        'Your video helps the team confirm the fire faster.',
+                        _cameraReady ? 'Live video is being shared with the barangay.' : 'Your SOS report is submitted even if video is unavailable.',
                         style: TextStyle(color: Fw69Colors.neutralOnDark.withValues(alpha: 0.85), fontSize: 13.sp, height: 1.35),
                       ),
                       SizedBox(height: 8.h),
@@ -1009,7 +1029,7 @@ class _ReportLiveVideoStepState extends State<_ReportLiveVideoStep> {
                             color: Colors.white.withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(12.r),
                             child: InkWell(
-                              onTap: _cameras.length > 1 ? () => unawaited(_switchCamera()) : null,
+                              onTap: _cameraReady && _cameras.length > 1 ? () => unawaited(_switchCamera()) : null,
                               borderRadius: BorderRadius.circular(12.r),
                               child: SizedBox(
                                 width: 52.w,
@@ -1071,7 +1091,7 @@ class _ReportSentStep extends StatelessWidget {
           Text('Fire Incident Report Sent', textAlign: TextAlign.center, style: TextStyle(fontSize: 22.sp, fontWeight: FontWeight.w800)),
           SizedBox(height: 8.h),
           Text(
-            'Responders have your location and video. We\'ll notify you at every step.',
+          'Your report has been submitted. Check its status for updates.',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 14.sp, color: Fw69Colors.neutralTextMuted, height: 1.45),
           ),

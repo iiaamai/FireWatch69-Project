@@ -24,6 +24,7 @@ import {
 import { PUBLIC_ACTIVE_INCIDENT_STATUSES } from '../constants/mobileAccess.js';
 import { emitToOfficials } from '../sockets/realtime.js';
 import { Incident } from '../models/Incident.js';
+import { createGuestLiveCredential, issueLiveToken } from '../services/liveTokenService.js';
 
 function stripStaffOnlyIncidentFields(body) {
   const {
@@ -133,8 +134,27 @@ export const postIncident = asyncHandler(async (req, res) => {
   emitToOfficials('incident:created', incident);
   res.status(201).json({
     success: true,
-    data: { incident },
+    data: {
+      incident,
+      ...(body.reportSource === REPORT_SOURCE.GUEST_APP
+        ? { guestLiveCredential: createGuestLiveCredential(incident.id) }
+        : {}),
+    },
   });
+});
+
+export const postLivePublishToken = asyncHandler(async (req, res) => {
+  const live = await issueLiveToken({
+    incidentId: req.params.id,
+    user: req.user,
+    guestCredential: req.body?.guestLiveCredential,
+  });
+  res.status(200).json({ success: true, data: live });
+});
+
+export const getLiveViewToken = asyncHandler(async (req, res) => {
+  const live = await issueLiveToken({ incidentId: req.params.id, user: req.user, viewer: true });
+  res.status(200).json({ success: true, data: live });
 });
 
 export const patchIncidentStatus = asyncHandler(async (req, res) => {

@@ -96,7 +96,7 @@ class IncidentApiService {
     return mapApiIncidentToUi(json, currentUserId: userId);
   }
 
-  Future<Incident> submitGuestReport(ReportDraft draft) async {
+  Future<GuestReportResult> submitGuestReport(ReportDraft draft) async {
     final address = draft.location.trim();
     final body = await _http.postJson(
       '/incidents',
@@ -122,6 +122,33 @@ class IncidentApiService {
       },
     );
     final json = body['data']['incident'] as Map<String, dynamic>;
-    return mapApiIncidentToUi(json);
+    return GuestReportResult(
+      incident: mapApiIncidentToUi(json),
+      liveCredential: body['data']['guestLiveCredential'] as String,
+    );
   }
+
+  Future<LiveAccess> requestLiveToken(String incidentId, {String? guestCredential}) async {
+    final body = await _http.postJson(
+      '/incidents/$incidentId/live/token',
+      auth: guestCredential == null,
+      body: guestCredential == null ? {} : {'guestLiveCredential': guestCredential},
+    );
+    final data = body['data'] as Map<String, dynamic>;
+    return LiveAccess(url: data['url'] as String, token: data['token'] as String);
+  }
+}
+
+class GuestReportResult {
+  const GuestReportResult({required this.incident, required this.liveCredential});
+
+  final Incident incident;
+  final String liveCredential;
+}
+
+class LiveAccess {
+  const LiveAccess({required this.url, required this.token});
+
+  final String url;
+  final String token;
 }

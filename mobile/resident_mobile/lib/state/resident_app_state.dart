@@ -41,6 +41,7 @@ class ResidentAppState extends ChangeNotifier {
   AppRole? role;
   final List<AppRoute> _stack = [const AppRoute.login()];
   Incident? myIncident;
+  String? _guestLiveCredential;
   ResidentProfile profile = residentProfileSeed;
   String? bannerText;
   String? bannerIncidentId;
@@ -199,6 +200,7 @@ class ResidentAppState extends ChangeNotifier {
     role = null;
     _userId = null;
     myIncident = null;
+    _guestLiveCredential = null;
     bannerText = null;
     if (!useMock) {
       _nearbyCatalog = [];
@@ -270,15 +272,9 @@ class ResidentAppState extends ChangeNotifier {
     return true;
   }
 
-  void markMyReportHasVideo() {
-    final mine = myIncident;
-    if (mine == null) return;
-    myIncident = mine.copyWith(hasVideo: true);
-    notifyListeners();
-  }
-
   Future<String?> startReport(ReportDraft draft) async {
     liveError = null;
+    _guestLiveCredential = null;
     if (useMock) {
       _startReportMock(draft);
       return null;
@@ -286,7 +282,9 @@ class ResidentAppState extends ChangeNotifier {
     try {
       final Incident created;
       if (isGuest) {
-        created = await _incidentApi.submitGuestReport(draft);
+        final result = await _incidentApi.submitGuestReport(draft);
+        created = result.incident;
+        _guestLiveCredential = result.liveCredential;
       } else if (isVerified && _userId != null) {
         created = await _incidentApi.submitResidentReport(userId: _userId!, draft: draft);
       } else {
@@ -296,6 +294,12 @@ class ResidentAppState extends ChangeNotifier {
       bannerText = 'Report submitted';
       bannerIncidentId = myIncident!.id;
       await refreshLiveData();
+      if (!isGuest) {
+        myIncident = _pastReports
+            .where((incident) => incident.id == created.id)
+            .firstOrNull
+            ?.copyWith(isMine: true) ?? created.copyWith(isMine: true);
+      }
       notifyListeners();
       return null;
     } on ApiException catch (e) {
@@ -307,6 +311,20 @@ class ResidentAppState extends ChangeNotifier {
       notifyListeners();
       return liveError;
     }
+  }
+
+  Future<LiveAccess> requestMyLiveToken() async {
+    final incident = myIncident;
+    if (incident == null || useMock) {
+      throw StateError('Live video is unavailable for this report.');
+    }
+    if (isGuest && _guestLiveCredential == null) {
+      throw StateError('Guest live video access has expired.');
+    }
+    return _incidentApi.requestLiveToken(
+      incident.id,
+      guestCredential: isGuest ? _guestLiveCredential : null,
+    );
   }
 
   void _startReportMock(ReportDraft draft) {

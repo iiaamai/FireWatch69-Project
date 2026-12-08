@@ -1,0 +1,131 @@
+import test, { before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import jwt from 'jsonwebtoken';
+import request from 'supertest';
+import app from '../src/app.js';
+import { connectTestDb, clearTestDb, closeTestDb } from './helpers/db.js';
+import { createTestUser } from './helpers/factories.js';
+import { signAccessToken } from '../src/utils/token.js';
+import { ROLES } from '../src/constants/roles.js';
+import mongoose from 'mongoose';
+import { Assignment } from '../src/models/Assignment.js';
+import { Incident } from '../src/models/Incident.js';
+
+const guestBody = {
+  reportSource: 'guest_app',
+  incidentType: 'structure_fire',
+  description: 'Guest SOS',
+  severity: 'high',
+  location: { type: 'Point', coordinates: [120.97, 14.61] },
+  reporterGuest: { name: 'Guest User' },
+};
+
+before(async () => {
+  process.env.LIVEKIT_URL = 'wss://example.livekit.cloud';
+  process.env.LIVEKIT_API_KEY = 'test-key';
+  process.env.LIVEKIT_API_SECRET = 'test-secret-long-enough-for-livekit';
+  await connectTestDb();
+});
+
+after(async () => {
+  await closeTestDb();
+  delete process.env.LIVEKIT_URL;
+  delete process.env.LIVEKIT_API_KEY;
+  delete process.env.LIVEKIT_API_SECRET;
+});
+
+beforeEach(clearTestDb);
+
+test('guest credential publishes only to its incident and expires', async () => {
+  const first = await request(app).post('/api/incidents').send(guestBody);
+  const second = await request(app).post('/api/incidents').send(guestBody);
+  assert.equal(first.status, 201);
+  const credential = first.body.data.guestLiveCredential;
+  assert.ok(credential);
+  const incidentId = first.body.data.incident.id;
+
+  const allowed = await request(app)
+    .post(`/api/incidents/${incidentId}/live/token`)
+    .send({ guestLiveCredential: credential });
+  assert.equal(allowed.status, 200);
+  assert.equal(allowed.body.data.url, process.env.LIVEKIT_URL);
+  const claims = jwt.verify(allowed.body.data.token, process.env.LIVEKIT_API_SECRET);
+  assert.equal(claims.video.room, `incident-${incidentId}`);
+  assert.equal(claims.video.canPublish, true);
+  assert.equal(claims.video.canSubscribe, false);
+  assert.ok(claims.exp - Math.floor(Date.now() / 1000) <= 600);
+
+  const wrongIncident = await request(app)
+    .post(`/api/incidents/${second.body.data.incident.id}/live/token`)
+    .send({ guestLiveCredential: credential });
+  assert.equal(wrongIncident.status, 403);
+
+  const expired = jwt.sign(
+    { incidentId, purpose: 'publish-live' },
+    process.env.JWT_ACCESS_SECRET || 'dev-access-secret-change-me',
+    { audience: 'firewatch-guest-live', expiresIn: -1 },
+  );
+  const denied = await request(app)
+    .post(`/api/incidents/${incidentId}/live/token`)
+    .send({ guestLiveCredential: expired });
+  assert.equal(denied.status, 403);
+});
+
+test('resident owner can publish, another resident cannot', async () => {
+  const { user: owner } = await createTestUser({ email: 'owner@example.com' });
+  const { user: other } = await createTestUser({ email: 'other@example.com' });
+  const created = await request(app)
+    .post('/api/incidents')
+    .set('Authorization', `Bearer ${signAccessToken(owner)}`)
+    .send({ ...guestBody, reportSource: 'resident_app', reporterGuest: undefined });
+  assert.equal(created.status, 201);
+  assert.equal(created.body.data.guestLiveCredential, undefined);
+  const path = `/api/incidents/${created.body.data.incident.id}/live/token`;
+  const allowed = await request(app).post(path)
+    .set('Authorization', `Bearer ${signAccessToken(owner)}`).send({});
+  assert.equal(allowed.status, 200);
+  const denied = await request(app).post(path)
+    .set('Authorization', `Bearer ${signAccessToken(other)}`).send({});
+  assert.equal(denied.status, 403);
+});
+
+test('officials and assigned responders receive view-only tokens', async () => {
+  const created = await request(app).post('/api/incidents').send(guestBody);
+  const path = `/api/incidents/${created.body.data.incident.id}/live/token`;
+  const { user: official } = await createTestUser({ email: 'official@example.com', role: ROLES.BARANGAY_OFFICIAL });
+  const { user: admin } = await createTestUser({ email: 'admin@example.com', role: ROLES.SYSTEM_ADMIN });
+  const { user: responder } = await createTestUser({ email: 'responder@example.com', role: ROLES.RESPONDER });
+  const allowed = await request(app).get(path)
+    .set('Authorization', `Bearer ${signAccessToken(official)}`);
+  assert.equal(allowed.status, 200);
+  const claims = jwt.verify(allowed.body.data.token, process.env.LIVEKIT_API_SECRET);
+  assert.equal(claims.video.canPublish, false);
+  assert.equal(claims.video.canSubscribe, true);
+  const adminView = await request(app).get(path)
+    .set('Authorization', `Bearer ${signAccessToken(admin)}`);
+  assert.equal(adminView.status, 200);
+  const denied = await request(app).get(path)
+    .set('Authorization', `Bearer ${signAccessToken(responder)}`);
+  assert.equal(denied.status, 403);
+  const assignment = await Assignment.create({
+    incident: created.body.data.incident.id,
+    team: new mongoose.Types.ObjectId(),
+    responders: [responder._id],
+    status: 'assigned',
+  });
+  await Incident.findByIdAndUpdate(created.body.data.incident.id, {
+    currentAssignment: String(assignment._id),
+  });
+  const assigned = await request(app).get(path)
+    .set('Authorization', `Bearer ${signAccessToken(responder)}`);
+  assert.equal(assigned.status, 200);
+  const responderClaims = jwt.verify(assigned.body.data.token, process.env.LIVEKIT_API_SECRET);
+  assert.equal(responderClaims.video.canPublish, false);
+  assert.equal(responderClaims.video.canSubscribe, true);
+  assert.notEqual(responderClaims.sub, claims.sub);
+  await Incident.findByIdAndUpdate(created.body.data.incident.id, { currentAssignment: null });
+  const unassigned = await request(app).get(path)
+    .set('Authorization', `Bearer ${signAccessToken(responder)}`);
+  assert.equal(unassigned.status, 403);
+  assert.equal((await request(app).get(path)).status, 401);
+});

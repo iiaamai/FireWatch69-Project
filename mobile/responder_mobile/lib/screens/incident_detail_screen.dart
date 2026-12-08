@@ -4,6 +4,7 @@ import '../app.dart';
 import '../constants.dart';
 import '../fw_screen.dart';
 import '../models/models.dart';
+import '../widgets/incident_live_viewer.dart';
 import '../widgets/fw_widgets.dart';
 
 const _detailAutoUpdateLabel = 'Auto-updating · 5s ago';
@@ -45,11 +46,11 @@ class IncidentDetailScreen extends StatelessWidget {
                   _MapStatsCard(incident: incident, onOpenNavigation: () => state.startNavigation(incident.id)),
                   SizedBox(height: 16.h),
                   _SummaryCard(incident: incident),
-                  if (incident.hasVideo) ...[
+                  if (!incident.status.isComplete && incident.supportsLiveVideo) ...[
                     SizedBox(height: 20.h),
-                    Text('LIVE VIDEO & INCIDENT MEDIA', style: _sectionLabel),
+                    Text('LIVE INCIDENT VIDEO', style: _sectionLabel),
                     SizedBox(height: 8.h),
-                    _LiveMediaCard(incident: incident),
+                    IncidentLiveViewer(incidentId: incident.id),
                   ],
                   SizedBox(height: 20.h),
                   Text('INCIDENT UPDATES', style: _sectionLabel),
@@ -514,133 +515,6 @@ class _SummaryCard extends StatelessWidget {
   }
 }
 
-class _LiveMediaCard extends StatelessWidget {
-  const _LiveMediaCard({required this.incident});
-
-  final AssignedIncident incident;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: EdgeInsets.all(12.w),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10.r),
-              child: Stack(
-                children: [
-                  AspectRatio(
-                    aspectRatio: 16 / 9,
-                    child: ColoredBox(
-                      color: Fw69Colors.neutralText,
-                      child: Center(
-                        child: Icon(Icons.videocam, size: 48.sp, color: Colors.white24),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    top: 10.h,
-                    left: 10.w,
-                    child: Container(
-                      padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
-                      decoration: BoxDecoration(color: Fw69Colors.primary, borderRadius: BorderRadius.circular(6.r)),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.circle, size: 8.sp, color: Colors.white),
-                          SizedBox(width: 4.w),
-                          Text('LIVE', style: TextStyle(color: Colors.white, fontSize: 10.sp, fontWeight: FontWeight.w800)),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    top: 10.h,
-                    right: 10.w,
-                    child: Text('28:00', style: TextStyle(color: Colors.white, fontSize: 12.sp, fontWeight: FontWeight.w600)),
-                  ),
-                  Positioned(
-                    right: 10.w,
-                    bottom: 10.h,
-                    child: Row(
-                      children: [
-                        _MediaOverlayButton(icon: Icons.volume_off_outlined),
-                        SizedBox(width: 8.w),
-                        _MediaOverlayButton(icon: Icons.open_in_full),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(height: 10.h),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Barangay CCTV · Cam 04 Herbosa',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.sp),
-                  ),
-                ),
-                Container(
-                  padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
-                  decoration: BoxDecoration(
-                    color: Fw69Colors.teamAvailableBg,
-                    borderRadius: BorderRadius.circular(6.r),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.verified_user_outlined, size: 14.sp, color: Fw69Colors.teamAvailableText),
-                      SizedBox(width: 4.w),
-                      Text('Verified', style: TextStyle(fontSize: 11.sp, fontWeight: FontWeight.w600, color: Fw69Colors.teamAvailableText)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: 4.h),
-            Text(
-              'Herbosa St, facing north · Since 14:10 · Brgy. 69 CCTV',
-              style: TextStyle(fontSize: 11.sp, color: Fw69Colors.neutralTextMuted),
-            ),
-            SizedBox(height: 10.h),
-            Row(
-              children: [
-                _MediaThumb(label: 'LIVE', active: true),
-                SizedBox(width: 8.w),
-                _MediaThumb(label: 'VIDEO'),
-                SizedBox(width: 8.w),
-                _MediaThumb(label: 'PHOTO'),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MediaOverlayButton extends StatelessWidget {
-  const _MediaOverlayButton({required this.icon});
-
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.black45,
-      borderRadius: BorderRadius.circular(8.r),
-      child: Padding(
-        padding: EdgeInsets.all(6.w),
-        child: Icon(icon, color: Colors.white, size: 18.sp),
-      ),
-    );
-  }
-}
 
 class _UpdatesSection extends StatelessWidget {
   const _UpdatesSection({required this.updates});
@@ -681,36 +555,6 @@ class _UpdatesSection extends StatelessWidget {
   }
 }
 
-class _MediaThumb extends StatelessWidget {
-  const _MediaThumb({required this.label, this.active = false});
-
-  final String label;
-  final bool active;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: AspectRatio(
-        aspectRatio: 16 / 10,
-        child: Container(
-          decoration: BoxDecoration(
-            color: Fw69Colors.neutralBg,
-            borderRadius: BorderRadius.circular(8.r),
-            border: Border.all(color: active ? Fw69Colors.primary : Fw69Colors.neutralBorder, width: active ? 2.w : 1),
-          ),
-          alignment: Alignment.bottomLeft,
-          child: Padding(
-            padding: EdgeInsets.all(6.w),
-            child: Text(
-              label,
-              style: TextStyle(fontSize: 9.sp, fontWeight: FontWeight.w800, color: Fw69Colors.neutralTextMuted),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 class _ReinforcementCard extends StatelessWidget {
   const _ReinforcementCard({required this.reinforcement, this.onRequest});
