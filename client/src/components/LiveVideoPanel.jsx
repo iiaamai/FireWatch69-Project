@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { IncidentLiveVideo } from './incidents/IncidentLiveVideo.jsx';
 import { fetchActiveLiveIncidents } from '../services/incidentService.js';
+import { Button } from './Button.jsx';
+import { Dialog, DialogContent, DialogHeader, DialogCloseButton } from './Dialog.jsx';
 
 export function LiveVideoPanel() {
   const navigate = useNavigate();
@@ -9,6 +11,9 @@ export function LiveVideoPanel() {
   const [selectedId, setSelectedId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [expanded, setExpanded] = useState(false);
+  const [incidentSearch, setIncidentSearch] = useState('');
+  const [searchError, setSearchError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -31,42 +36,83 @@ export function LiveVideoPanel() {
   }, []);
 
   const selected = streams.find((incident) => incident.id === selectedId);
+  const selectedIndex = streams.findIndex((incident) => incident.id === selectedId);
+  const moveStream = (step) => {
+    if (streams.length < 2) return;
+    const nextIndex = (selectedIndex + step + streams.length) % streams.length;
+    setSelectedId(streams[nextIndex].id);
+  };
+
+  const searchStream = (event) => {
+    event.preventDefault();
+    const query = incidentSearch.trim().toLowerCase();
+    const match = streams.find((incident) => incident.incidentCode?.toLowerCase() === query)
+      ?? streams.find((incident) => incident.incidentCode?.toLowerCase().includes(query));
+    if (!query || !match) {
+      setSearchError('No live incident matches that incident ID.');
+      return;
+    }
+    setSelectedId(match.id);
+    setSearchError('');
+  };
+
+  const streamContent = (inModal) => selected ? (
+    <>
+      <div className="mb-2 flex items-center justify-between gap-2 text-xs">
+        <span className="font-semibold text-neutral-text">{selected.incidentCode}</span>
+        <button type="button" className="underline" onClick={() => navigate(`/incidents?id=${selected.id}&tab=live`)}>Open incident</button>
+      </div>
+      <IncidentLiveVideo key={selected.id} incidentId={selected.id} />
+      {streams.length > 1 && (
+        <div className="mt-3 flex items-center justify-between gap-2" aria-label="Live stream navigation">
+          <Button variant="secondary" size="small" onClick={() => moveStream(-1)} aria-label="Previous live incident">← Previous</Button>
+          <span className="text-xs text-neutral-text-muted" aria-live="polite">{selectedIndex + 1} of {streams.length}</span>
+          <Button variant="secondary" size="small" onClick={() => moveStream(1)} aria-label="Next live incident">Next →</Button>
+        </div>
+      )}
+      {!inModal && streams.length > 1 && (
+        <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Other live incidents">
+          {streams.map((incident) => (
+            <button key={incident.id} type="button" aria-pressed={incident.id === selected.id}
+              onClick={() => setSelectedId(incident.id)}
+              className={`rounded border px-2 py-1 text-xs ${incident.id === selected.id ? 'border-neutral-active bg-neutral-active text-neutral-on-dark' : 'border-neutral-border text-neutral-text'}`}>
+              {incident.incidentCode}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  ) : (
+    <div className="flex aspect-[16/10] items-center justify-center rounded-md bg-neutral-bg p-4 text-center text-sm text-neutral-text-muted">
+      {loading ? 'Checking for live SOS streams…' : error ? 'Live stream status is unavailable.' : 'No live SOS streams right now.'}
+    </div>
+  );
 
   return (
     <section className="panel p-4" aria-labelledby="live-video-title">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 id="live-video-title" className="text-sm font-bold text-neutral-text">Live Incident Video</h2>
-        {streams.length > 0 && <span className="rounded bg-alert-critical-bg px-2 py-0.5 text-xs font-semibold text-alert-critical-text">{streams.length} live</span>}
+        <div className="flex items-center gap-2">
+          {streams.length > 0 && <span className="rounded bg-alert-critical-bg px-2 py-0.5 text-xs font-semibold text-alert-critical-text">{streams.length} live</span>}
+          <Button variant="secondary" size="small" onClick={() => setExpanded(true)}>Expand</Button>
+        </div>
       </div>
       {error && <p role="alert" className="mb-2 text-xs text-alert-critical-text">{error}</p>}
-      {selected ? (
-        <>
-          <div className="mb-2 flex items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-neutral-text">{selected.incidentCode}</span>
-            <button type="button" className="underline" onClick={() => navigate(`/incidents?id=${selected.id}&tab=live`)}>Open incident</button>
-          </div>
-          <IncidentLiveVideo key={selected.id} incidentId={selected.id} />
-          {streams.length > 1 && (
-            <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Other live incidents">
-              {streams.map((incident) => (
-                <button
-                  key={incident.id}
-                  type="button"
-                  aria-pressed={incident.id === selected.id}
-                  onClick={() => setSelectedId(incident.id)}
-                  className={`rounded border px-2 py-1 text-xs ${incident.id === selected.id ? 'border-neutral-active bg-neutral-active text-neutral-on-dark' : 'border-neutral-border text-neutral-text'}`}
-                >
-                  {incident.incidentCode}
-                </button>
-              ))}
-            </div>
-          )}
-        </>
-      ) : (
-        <div className="flex aspect-[16/10] items-center justify-center rounded-md bg-neutral-bg p-4 text-center text-sm text-neutral-text-muted">
-          {loading ? 'Checking for live SOS streams…' : error ? 'Live stream status is unavailable.' : 'No live SOS streams right now.'}
-        </div>
-      )}
+      {expanded ? <p className="py-8 text-center text-sm text-neutral-text-muted">Live video is open in the expanded view.</p> : streamContent(false)}
+      <Dialog isOpen={expanded} onClose={() => setExpanded(false)} size="lg">
+        <DialogHeader>Live Incident Video</DialogHeader>
+        <DialogCloseButton onClose={() => setExpanded(false)} />
+        <DialogContent>
+          <form onSubmit={searchStream} className="mb-4 flex gap-2">
+            <input type="search" value={incidentSearch} onChange={(event) => { setIncidentSearch(event.target.value); setSearchError(''); }}
+              placeholder="Search incident ID" aria-label="Search live incident by ID"
+              className="min-w-0 flex-1 rounded-md border border-neutral-border bg-neutral-surface px-3 py-2 text-sm text-neutral-text" />
+            <Button type="submit" variant="secondary">Search</Button>
+          </form>
+          {searchError && <p role="alert" className="mb-3 text-sm text-alert-critical-text">{searchError}</p>}
+          {streamContent(true)}
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }
