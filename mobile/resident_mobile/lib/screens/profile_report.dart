@@ -710,6 +710,7 @@ class _ReportLiveVideoStepState extends State<_ReportLiveVideoStep> {
   String? _cameraError;
   bool _micEnabled = false;
   bool _ending = false;
+  bool _controlsMinimized = false;
 
   @override
   void initState() {
@@ -950,13 +951,15 @@ class _ReportLiveVideoStepState extends State<_ReportLiveVideoStep> {
                         Text(_timerLabel(), style: TextStyle(color: Fw69Colors.neutralOnDark, fontWeight: FontWeight.w700, fontSize: 14.sp)),
                       ],
                     ),
-                    SizedBox(height: 8.h),
-                    Text(
-                      _cameraReady ? 'Report sent to barangay — live video connected' : 'Report sent to barangay',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: Fw69Colors.neutralOnDark.withValues(alpha: 0.9), fontSize: 13.sp),
-                    ),
+                    if (!_controlsMinimized) ...[
+                      SizedBox(height: 8.h),
+                      Text(
+                        _cameraReady ? 'Report sent to barangay — live video connected' : 'Report sent to barangay',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: Fw69Colors.neutralOnDark.withValues(alpha: 0.9), fontSize: 13.sp),
+                      ),
+                    ],
                     ],
                   ),
                 ),
@@ -988,15 +991,44 @@ class _ReportLiveVideoStepState extends State<_ReportLiveVideoStep> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (_controlsMinimized) ...[
+                        Row(
+                          children: [
+                            Container(
+                              padding: EdgeInsets.symmetric(horizontal: 9.w, vertical: 5.h),
+                              decoration: BoxDecoration(color: _cameraReady ? Fw69Colors.primary : Colors.white24, borderRadius: BorderRadius.circular(6.r)),
+                              child: Text(_cameraReady ? 'LIVE' : (_cameraError == null ? 'CONNECTING' : 'OFFLINE'), style: TextStyle(color: Fw69Colors.neutralOnDark, fontWeight: FontWeight.w800, fontSize: 11.sp)),
+                            ),
+                            SizedBox(width: 8.w),
+                            Text(_timerLabel(), style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 12.sp)),
+                            const Spacer(),
+                            IconButton(
+                              tooltip: 'Expand live video controls',
+                              onPressed: () => setState(() => _controlsMinimized = false),
+                              icon: Icon(Icons.keyboard_arrow_up, color: Fw69Colors.neutralOnDark),
+                            ),
+                          ],
+                        ),
+                        SizedBox(height: 8.h),
+                      ] else ...[
                       Row(
                         children: [
                           Icon(Icons.check_circle, size: 18.sp, color: Fw69Colors.teamAvailableText),
                           SizedBox(width: 6.w),
                           Text('SOS sent', style: TextStyle(color: Fw69Colors.neutralOnDark, fontWeight: FontWeight.w700, fontSize: 14.sp)),
                           const Spacer(),
-                          Text(
-                            '#${widget.incidentCode}',
-                            style: TextStyle(color: Fw69Colors.neutralOnDark.withValues(alpha: 0.75), fontSize: 12.sp),
+                          Flexible(
+                            child: Text(
+                              '#${widget.incidentCode}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: Fw69Colors.neutralOnDark.withValues(alpha: 0.75), fontSize: 12.sp),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Minimize live video controls',
+                            onPressed: () => setState(() => _controlsMinimized = true),
+                            icon: Icon(Icons.keyboard_arrow_down, color: Fw69Colors.neutralOnDark),
                           ),
                         ],
                       ),
@@ -1023,6 +1055,7 @@ class _ReportLiveVideoStepState extends State<_ReportLiveVideoStep> {
                         style: TextStyle(color: Fw69Colors.neutralOnDark.withValues(alpha: 0.55), fontSize: 12.sp, height: 1.35),
                       ),
                       SizedBox(height: 16.h),
+                      ],
                       Row(
                         children: [
                           Material(
