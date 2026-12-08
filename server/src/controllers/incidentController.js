@@ -24,7 +24,12 @@ import {
 import { PUBLIC_ACTIVE_INCIDENT_STATUSES } from '../constants/mobileAccess.js';
 import { emitToOfficials } from '../sockets/realtime.js';
 import { Incident } from '../models/Incident.js';
-import { createGuestLiveCredential, issueLiveToken } from '../services/liveTokenService.js';
+import { createGuestLiveCredential, issueLiveToken, listActiveLiveIncidents } from '../services/liveTokenService.js';
+
+export const getActiveLiveIncidents = asyncHandler(async (_req, res) => {
+  const incidents = await listActiveLiveIncidents();
+  res.status(200).json({ success: true, data: { incidents } });
+});
 
 function stripStaffOnlyIncidentFields(body) {
   const {

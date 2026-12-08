@@ -10,6 +10,7 @@ import { ROLES } from '../src/constants/roles.js';
 import mongoose from 'mongoose';
 import { Assignment } from '../src/models/Assignment.js';
 import { Incident } from '../src/models/Incident.js';
+import { RoomServiceClient, TrackType } from 'livekit-server-sdk';
 
 const guestBody = {
   reportSource: 'guest_app',
@@ -128,4 +129,31 @@ test('officials and assigned responders receive view-only tokens', async () => {
     .set('Authorization', `Bearer ${signAccessToken(responder)}`);
   assert.equal(unassigned.status, 403);
   assert.equal((await request(app).get(path)).status, 401);
+});
+
+test('dashboard lists only rooms with a reporter publishing video', async () => {
+  const liveReport = await request(app).post('/api/incidents').send(guestBody);
+  const idleReport = await request(app).post('/api/incidents').send(guestBody);
+  const liveId = liveReport.body.data.incident.id;
+  const idleId = idleReport.body.data.incident.id;
+  const { user: official } = await createTestUser({ email: 'dashboard@example.com', role: ROLES.BARANGAY_OFFICIAL });
+  const originalListRooms = RoomServiceClient.prototype.listRooms;
+  const originalListParticipants = RoomServiceClient.prototype.listParticipants;
+  RoomServiceClient.prototype.listRooms = async () => [
+    { name: `incident-${liveId}` },
+    { name: `incident-${idleId}` },
+  ];
+  RoomServiceClient.prototype.listParticipants = async (room) => room === `incident-${liveId}`
+    ? [{ identity: `reporter-${liveId}`, tracks: [{ type: TrackType.VIDEO, muted: false }] }]
+    : [{ identity: 'viewer-example', tracks: [] }];
+  try {
+    const response = await request(app).get('/api/incidents/live/active')
+      .set('Authorization', `Bearer ${signAccessToken(official)}`);
+    assert.equal(response.status, 200);
+    assert.deepEqual(response.body.data.incidents.map((incident) => incident.id), [liveId]);
+    assert.equal((await request(app).get('/api/incidents/live/active')).status, 401);
+  } finally {
+    RoomServiceClient.prototype.listRooms = originalListRooms;
+    RoomServiceClient.prototype.listParticipants = originalListParticipants;
+  }
 });

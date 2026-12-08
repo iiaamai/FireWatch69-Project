@@ -22,6 +22,7 @@ import {
   postIncident,
   postLivePublishToken,
   getLiveViewToken,
+  getActiveLiveIncidents,
   removeIncident,
   restoreIncident,
 } from '../controllers/incidentController.js';
@@ -39,6 +40,13 @@ router.get(
 );
 
 router.post('/', optionalAuth, validate(createIncidentSchema), postIncident);
+
+router.get(
+  '/live/active',
+  requireAuth,
+  requireRoles(...INCIDENT_OFFICIAL_ROLES),
+  getActiveLiveIncidents,
+);
 
 router.post(
   '/:id/live/token',

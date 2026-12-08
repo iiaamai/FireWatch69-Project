@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
-import { AccessToken } from 'livekit-server-sdk';
+import { AccessToken, RoomServiceClient, TrackType } from 'livekit-server-sdk';
 import { getEnv } from '../config/env.js';
 import { AppError } from '../utils/AppError.js';
 import { Incident } from '../models/Incident.js';
@@ -90,4 +90,38 @@ export async function issueLiveToken({ incidentId, user, guestCredential, viewer
     canPublishData: false,
   });
   return { url: livekitUrl, token: await accessToken.toJwt() };
+}
+
+export function roomHasReporterVideo(participants) {
+  return participants.some((participant) =>
+    participant.identity?.startsWith('reporter-') &&
+    participant.tracks?.some((track) => track.type === TrackType.VIDEO && !track.muted),
+  );
+}
+
+export async function listActiveLiveIncidents() {
+  const { livekitUrl, livekitApiKey, livekitApiSecret } = livekitConfig();
+  const client = new RoomServiceClient(
+    livekitUrl.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:'),
+    livekitApiKey,
+    livekitApiSecret,
+  );
+  const rooms = (await client.listRooms()).filter((room) => /^incident-[a-f\d]{24}$/.test(room.name));
+  const active = await Promise.all(rooms.map(async (room) => {
+    const participants = await client.listParticipants(room.name);
+    return roomHasReporterVideo(participants) ? room.name.slice('incident-'.length) : null;
+  }));
+  const ids = active.filter(Boolean);
+  if (!ids.length) return [];
+  const incidents = await Incident.find({
+    _id: { $in: ids },
+    reportSource: { $in: [REPORT_SOURCE.RESIDENT_APP, REPORT_SOURCE.GUEST_APP] },
+    status: { $nin: [INCIDENT_STATUS.CLOSED, INCIDENT_STATUS.REJECTED] },
+    recordStatus: { $ne: RECORD_STATUS.ARCHIVED },
+  }).select('incidentCode addressText reportedAt').sort({ reportedAt: -1 });
+  return incidents.map((incident) => ({
+    id: String(incident._id),
+    incidentCode: incident.incidentCode,
+    addressText: incident.addressText ?? '',
+  }));
 }

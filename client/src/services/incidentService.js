@@ -44,6 +44,11 @@ export async function fetchLiveViewToken(id) {
   return body.data;
 }
 
+export async function fetchActiveLiveIncidents() {
+  const body = await apiFetch('/incidents/live/active');
+  return body.data.incidents;
+}
+
 export async function fetchIncidentEvents(id, params = {}) {
   const body = await apiFetch(`/incidents/${id}/events${buildQuery(params)}`);
   return {
