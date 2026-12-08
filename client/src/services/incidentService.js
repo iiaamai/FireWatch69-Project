@@ -40,12 +40,12 @@ export async function fetchIncidentById(id) {
 }
 
 export async function fetchLiveViewToken(id) {
-  const body = await apiFetch(`/incidents/${id}/live/token`);
+  const body = await apiFetch(`/incidents/${id}/live/token`, { showLoading: false });
   return body.data;
 }
 
 export async function fetchActiveLiveIncidents() {
-  const body = await apiFetch('/incidents/live/active');
+  const body = await apiFetch('/incidents/live/active', { showLoading: false });
   return body.data.incidents;
 }
 

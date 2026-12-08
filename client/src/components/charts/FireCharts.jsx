@@ -13,6 +13,11 @@ const titles = {
   teamActivity: ['Response team activity', 'Incidents handled per team'],
 };
 
+function shortLocation(name) {
+  const street = String(name ?? '').split(',')[0].trim();
+  return street.length > 20 ? `${street.slice(0, 19)}…` : street;
+}
+
 export function FireChart({ kind, records, mode, className }) {
   const [title, subtitle] = titles[kind];
   const series = groupByDate(records, mode);
@@ -60,7 +65,7 @@ export function FireChart({ kind, records, mode, className }) {
           <BarChart data={data} layout="vertical" margin={{ left: 8 }}>
             <CartesianGrid horizontal={false} stroke="var(--neutral-border)" />
             <XAxis type="number" allowDecimals={false} {...axisProps} />
-            <YAxis type="category" dataKey="name" width={120} {...axisProps} />
+            <YAxis type="category" dataKey="name" width={kind === 'byLocation' ? 140 : 120} interval={0} tickFormatter={kind === 'byLocation' ? shortLocation : undefined} {...axisProps} />
             <Tooltip {...tooltipStyle} />
             <Bar dataKey="value" name="Incidents" fill={kind === 'byLocation' ? 'var(--neutral-active)' : 'var(--neutral-text-muted)'} radius={[0, 3, 3, 0]} maxBarSize={18} />
           </BarChart>
@@ -83,7 +88,7 @@ export function FireChart({ kind, records, mode, className }) {
 
   return (
     <ChartCard title={title} subtitle={subtitle} className={className} empty={!records.length}>
-      <div className="h-[220px]">
+      <div style={{ height: kind === 'byLocation' ? Math.max(220, countBy(records, (r) => r.location).length * 32 + 40) : 220 }}>
         <ResponsiveContainer width="100%" height="100%">
           {body()}
         </ResponsiveContainer>

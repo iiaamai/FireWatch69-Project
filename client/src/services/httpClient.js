@@ -17,6 +17,7 @@ function shouldAttemptRefresh(path) {
 export async function apiFetch(path, options = {}) {
   const { apiUrl } = getClientEnv();
   const skipRefresh = options.skipAuthRefresh === true;
+  const showLoading = options.showLoading !== false;
 
   async function doFetch() {
     const token = getStoredToken();
@@ -32,7 +33,7 @@ export async function apiFetch(path, options = {}) {
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
 
-    beginApiLoading();
+    if (showLoading) beginApiLoading();
     try {
       const res = await fetch(`${apiUrl}${path}`, {
         ...options,
@@ -44,7 +45,7 @@ export async function apiFetch(path, options = {}) {
       return { res, body };
     } finally {
       window.clearTimeout(timeoutId);
-      endApiLoading();
+      if (showLoading) endApiLoading();
     }
   }
 
