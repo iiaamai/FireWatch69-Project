@@ -29,7 +29,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _editProfile(BuildContext context, ResidentAppState app, ResidentProfile p) async {
     if (app.isGuest) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Sign in with a resident account to edit your profile.')),
+        const SnackBar(content: Text('Sign in with a resident account to edit your profile.'), duration: Duration(seconds: 10)),
       );
       return;
     }
@@ -52,10 +52,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
     if (!context.mounted) return;
     if (err != null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err), duration: const Duration(seconds: 10)));
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Profile updated')),
+        const SnackBar(content: Text('Profile updated'), duration: Duration(seconds: 10)),
       );
     }
   }
@@ -163,7 +163,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   final granted = await app.updateSosCameraEnabled(v);
                   if (v && !granted && context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Camera permission is required for live SOS video.')),
+                      const SnackBar(content: Text('Camera permission is required for live SOS video.'), duration: Duration(seconds: 10)),
                     );
                   }
                 },
@@ -501,7 +501,7 @@ class _ReportFireScreenState extends State<ReportFireScreen> {
             );
             if (!context.mounted) return;
             if (err != null) {
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err), duration: const Duration(seconds: 10)));
               return;
             }
             setState(() => _step = app.sosCameraEnabled ? 'video' : 'sent');

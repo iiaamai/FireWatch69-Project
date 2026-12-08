@@ -27,6 +27,9 @@ import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.
 import { isSystemAdmin } from '../utils/rbac.js';
 import { toUserFacingMessage } from '../utils/userFacingError.js';
 import { ResetFiltersButton, listFilterResetPatch } from '../components/ResetFiltersButton.jsx';
+import { BulkRecordActions } from '../components/BulkRecordActions.jsx';
+import { usePageSelection } from '../hooks/usePageSelection.js';
+import { Checkbox } from '../components/Checkbox.jsx';
 
 const finalLabels = { resolved: 'Resolved', contained: 'Contained', false_alarm: 'False alarm' };
 
@@ -101,7 +104,7 @@ function historyFetchParams(params, teams, { page, limit, view }) {
 }
 
 export function IncidentHistory() {
-  const { history, teams, addHistory, archiveIncident, restoreIncident, useMockData } = useAppData();
+  const { history, teams, addHistory, archiveIncident, restoreIncident, bulkRecords, useMockData } = useAppData();
   const { user: authUser } = useAuth();
   const showArchiveTabs = isSystemAdmin(authUser?.role);
   const { addToast } = useToast();
@@ -209,6 +212,7 @@ export function IncidentHistory() {
   const chartRecords = (useMockData ? chartFiltered : chartLiveRows).map((h) => ({ ...h, status: h.finalStatus }));
   const paged = useMemo(() => slicePage(filtered, params.page, TABLE_PAGE_SIZE), [filtered, params.page]);
   const rows = useMockData ? paged.rows : liveRows;
+  const bulkSelection = usePageSelection(rows, `${params.page}|${params.view}|${filterDepsKey}`, (row) => row.recordId ?? row.id);
   const listMeta = useMockData ? paged.meta : liveMeta;
   const resetFilters = (patch) => setParams({ ...patch, page: 1 });
 
@@ -298,11 +302,13 @@ export function IncidentHistory() {
       )}
 
       <div className="panel overflow-hidden">
+        {showArchiveTabs && <div className="px-3 pt-3"><BulkRecordActions selection={bulkSelection} entity="incidents" archived={isArchivedView} onApply={bulkRecords} onComplete={reload} /></div>}
         <div className="overflow-x-auto">
           <table className="w-full min-w-[920px]">
             <caption className="sr-only">Fire incident history</caption>
             <thead className="border-b border-neutral-border bg-neutral-bg">
               <tr>
+                {showArchiveTabs && <th scope="col" className="table-head">Select</th>}
                 {['Incident ID', 'Date', 'Location', 'Fire Severity', 'Response Time', 'Assigned Team', 'Resolution Time', 'Status', ''].map((h) => (
                   <th key={h} scope="col" className="table-head">
                     {h}
@@ -313,6 +319,7 @@ export function IncidentHistory() {
             <tbody className="divide-y divide-neutral-border">
               {rows.map((h) => (
                 <tr key={`${h.id}-${recordIdFor(h)}`} className="hover:bg-neutral-bg">
+                  {showArchiveTabs && <td className="table-cell"><Checkbox label={<span className="sr-only">Select {h.id}</span>} checked={bulkSelection.selectedIds.includes(recordIdFor(h))} onChange={() => bulkSelection.toggle(recordIdFor(h))} /></td>}
                   <td className="table-cell font-mono text-xs font-semibold">{h.id}</td>
                   <td className="table-cell font-mono text-xs">{formatDateTime(h.date)}</td>
                   <td className="table-cell">{h.location}</td>

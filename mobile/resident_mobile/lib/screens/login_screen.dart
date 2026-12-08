@@ -345,7 +345,7 @@ class _LoginScreenState extends State<LoginScreen> {
               _resetConfirmError = null;
             });
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Password updated')),
+              const SnackBar(content: Text('Password updated'), duration: Duration(seconds: 10)),
             );
           },
           child: Text('Save new password'),

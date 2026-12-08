@@ -21,6 +21,11 @@ import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.
 import { DeferredSearchField } from '../components/DeferredSearchField.jsx';
 import { ResetFiltersButton, listFilterResetPatch } from '../components/ResetFiltersButton.jsx';
 import { toUserFacingMessage } from '../utils/userFacingError.js';
+import { BulkRecordActions } from '../components/BulkRecordActions.jsx';
+import { usePageSelection } from '../hooks/usePageSelection.js';
+import { Checkbox } from '../components/Checkbox.jsx';
+import { useAuth } from '../contexts/AuthContext.jsx';
+import { isSystemAdmin } from '../utils/rbac.js';
 
 const LIST_PAGE_SIZE = TABLE_PAGE_SIZE;
 
@@ -38,7 +43,10 @@ export function ManageIncidents() {
     useMockData,
     hydrateIncident,
     incidentsVersion,
+    bulkRecords,
   } = useAppData();
+  const { user: authUser } = useAuth();
+  const canBulkArchive = isSystemAdmin(authUser?.role);
   const [searchParams, setSearchParams] = useSearchParams();
   const [listParams, setListParams] = useListQueryParams(INCIDENT_LIST_QUERY);
   const { page, query, statusFilter, severity } = listParams;
@@ -47,6 +55,7 @@ export function ManageIncidents() {
   const [liveMeta, setLiveMeta] = useState({ page: 1, limit: LIST_PAGE_SIZE, total: 0, totalPages: 0 });
   const [liveLoading, setLiveLoading] = useState(false);
   const [liveError, setLiveError] = useState(null);
+  const [reloadToken, setReloadToken] = useState(0);
   const incidents = useMockData ? contextIncidents : liveIncidents;
   const incidentsLoading = useMockData ? false : liveLoading;
   const incidentsError = useMockData ? null : liveError;
@@ -108,7 +117,7 @@ export function ManageIncidents() {
     return () => {
       cancelled = true;
     };
-  }, [useMockData, page, statusFilter, severity, query, incidentsVersion]);
+  }, [useMockData, page, statusFilter, severity, query, incidentsVersion, reloadToken]);
 
   const selectedId = searchParams.get('id');
   const tabParam = searchParams.get('tab') ?? 'overview';
@@ -150,6 +159,7 @@ export function ManageIncidents() {
       );
     return slicePage(rows, page, LIST_PAGE_SIZE).rows;
   }, [incidents, statusFilter, severity, query, useMockData, page]);
+  const bulkSelection = usePageSelection(filtered, `${page}|${query}|${statusFilter}|${severity}`);
 
   const select = (id) => {
     setSearchParams((prev) => {
@@ -162,6 +172,11 @@ export function ManageIncidents() {
 
   const table = (
     <div className="panel overflow-hidden">
+      {canBulkArchive && (
+        <div className="px-3 pt-3">
+          <BulkRecordActions selection={bulkSelection} entity="incidents" archived={false} onApply={bulkRecords} onComplete={() => { select(null); setReloadToken((n) => n + 1); }} />
+        </div>
+      )}
       {incidentsError && (
         <div className="border-b border-alert-critical-border bg-alert-critical-bg px-4 py-3 text-sm text-alert-critical-text" role="alert">
           {incidentsError}
@@ -172,6 +187,7 @@ export function ManageIncidents() {
           <caption className="sr-only">Fire incident queue</caption>
           <thead className="border-b border-neutral-border bg-neutral-bg">
             <tr>
+              {canBulkArchive && <th scope="col" className="table-head">Select</th>}
               <th scope="col" className="table-head">Incident ID</th>
               <th scope="col" className="table-head">Location</th>
               <th scope="col" className="table-head">Severity</th>
@@ -193,6 +209,7 @@ export function ManageIncidents() {
                   onClick={() => select(inc.id)}
                   className={`cursor-pointer ${isSel ? 'bg-neutral-bg' : 'hover:bg-neutral-bg'} ${inc.status === 'resolved' ? 'text-neutral-text-muted' : ''}`}
                 >
+                  {canBulkArchive && <td className="table-cell" onClick={(event) => event.stopPropagation()}><Checkbox label={<span className="sr-only">Select {inc.incidentCode}</span>} checked={bulkSelection.selectedIds.includes(inc.id)} onChange={() => bulkSelection.toggle(inc.id)} /></td>}
                   <td className="table-cell">
                     <span className={`font-mono text-xs font-semibold ${isSel ? 'text-neutral-text' : 'text-neutral-text-muted'}`}>{incidentLabel(inc)}</span>
                     {inc.dispatchFailed && <span className="mt-0.5 block text-[11px] font-semibold text-alert-critical-text">Dispatch failed</span>}

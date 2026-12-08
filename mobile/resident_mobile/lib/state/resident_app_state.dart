@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -45,6 +47,7 @@ class ResidentAppState extends ChangeNotifier {
   ResidentProfile profile = residentProfileSeed;
   String? bannerText;
   String? bannerIncidentId;
+  Timer? _bannerTimer;
   DateTime alertsLastRefreshed = DateTime.now();
   String? _userId;
   String? liveError;
@@ -201,7 +204,9 @@ class ResidentAppState extends ChangeNotifier {
     _userId = null;
     myIncident = null;
     _guestLiveCredential = null;
+    _bannerTimer?.cancel();
     bannerText = null;
+    bannerIncidentId = null;
     if (!useMock) {
       _nearbyCatalog = [];
       _pastReports = [];
@@ -291,8 +296,7 @@ class ResidentAppState extends ChangeNotifier {
         return 'Sign in or continue as guest to report.';
       }
       myIncident = created.copyWith(isMine: true);
-      bannerText = 'Report submitted';
-      bannerIncidentId = myIncident!.id;
+      _showBanner('Report submitted', myIncident!.id);
       await refreshLiveData();
       if (!isGuest) {
         myIncident = _pastReports
@@ -354,9 +358,7 @@ class ResidentAppState extends ChangeNotifier {
         ),
       ],
     );
-    bannerText = 'Report submitted';
-    bannerIncidentId = myIncident!.id;
-    notifyListeners();
+    _showBanner('Report submitted', myIncident!.id);
   }
 
   String _formatReportClock(DateTime dt) {
@@ -373,9 +375,24 @@ class ResidentAppState extends ChangeNotifier {
   }
 
   void dismissBanner() {
+    _bannerTimer?.cancel();
     bannerText = null;
     bannerIncidentId = null;
     notifyListeners();
+  }
+
+  void _showBanner(String message, String? incidentId) {
+    _bannerTimer?.cancel();
+    bannerText = message;
+    bannerIncidentId = incidentId;
+    _bannerTimer = Timer(const Duration(seconds: 10), dismissBanner);
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _bannerTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> refreshAlertsFeed() async {

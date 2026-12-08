@@ -22,6 +22,9 @@ import { ListArchiveTabs } from '../components/ListArchiveTabs.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { isSystemAdmin } from '../utils/rbac.js';
 import { toUserFacingMessage } from '../utils/userFacingError.js';
+import { BulkRecordActions } from '../components/BulkRecordActions.jsx';
+import { usePageSelection } from '../hooks/usePageSelection.js';
+import { Checkbox } from '../components/Checkbox.jsx';
 
 const TEAM_LIST_QUERY = {
   page: { key: 'page', default: 1, parse: parsePageParam },
@@ -32,7 +35,7 @@ const TEAM_LIST_QUERY = {
 export function TeamManagement() {
   const navigate = useNavigate();
   const { addToast } = useToast();
-  const { teams: contextTeams, incidents, saveTeam, setTeamStatus, deleteTeam, restoreTeam, useMockData } = useAppData();
+  const { teams: contextTeams, incidents, saveTeam, setTeamStatus, deleteTeam, restoreTeam, bulkRecords, useMockData } = useAppData();
   const { user: authUser } = useAuth();
   const showArchiveTabs = isSystemAdmin(authUser?.role);
   const [listParams, setListParams] = useListQueryParams(TEAM_LIST_QUERY);
@@ -92,6 +95,7 @@ export function TeamManagement() {
   const mockPage = useMemo(() => slicePage(mockFiltered, page, TABLE_PAGE_SIZE), [mockFiltered, page]);
 
   const list = useMockData ? mockPage.rows : liveTeams;
+  const bulkSelection = usePageSelection(list, `${page}|${query}|${view}`);
   const listMeta = useMockData ? mockPage.meta : liveMeta;
   const listLoading = useMockData ? false : liveLoading;
 
@@ -152,10 +156,12 @@ export function TeamManagement() {
       )}
 
       <div className="panel overflow-x-auto">
+        {showArchiveTabs && <div className="px-3 pt-3"><BulkRecordActions selection={bulkSelection} entity="teams" archived={isArchivedView} onApply={bulkRecords} onComplete={bumpReload} /></div>}
         <table className="w-full min-w-[900px]">
           <caption className="sr-only">Response teams</caption>
           <thead className="border-b border-neutral-border bg-neutral-bg">
             <tr>
+              {showArchiveTabs && <th scope="col" className="table-head">Select</th>}
               <th scope="col" className="table-head">Team</th>
               <th scope="col" className="table-head">Department</th>
               <th scope="col" className="table-head">Team Leader</th>
@@ -170,6 +176,7 @@ export function TeamManagement() {
               const inc = incidents.find((i) => i.id === t.assignedIncidentId);
               return (
                 <tr key={t.id} className="hover:bg-neutral-bg">
+                  {showArchiveTabs && <td className="table-cell"><Checkbox label={<span className="sr-only">Select {t.name}</span>} checked={bulkSelection.selectedIds.includes(t.id)} onChange={() => bulkSelection.toggle(t.id)} /></td>}
                   <td className="table-cell">
                     <p className="font-semibold text-neutral-text">{t.name}</p>
                     <p className="font-mono text-[11px] text-neutral-text-muted">{t.callsign}</p>

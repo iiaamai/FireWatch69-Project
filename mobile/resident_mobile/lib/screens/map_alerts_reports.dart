@@ -199,7 +199,7 @@ class _VerifiedMapBody extends StatelessWidget {
                                   onClose: onClearEvac,
                                   onRoute: () {
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(content: Text('This isn\'t available yet. Please try again later.')),
+                                      const SnackBar(content: Text('This isn\'t available yet. Please try again later.'), duration: Duration(seconds: 10)),
                                     );
                                   },
                                 )

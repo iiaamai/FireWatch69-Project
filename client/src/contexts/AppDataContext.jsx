@@ -49,6 +49,7 @@ import {
   postNotificationApi,
 } from '../services/notificationService.js';
 import { postActivityLogApi } from '../services/activityLogService.js';
+import { bulkRecordsApi } from '../services/bulkRecordService.js';
 import { mapUiUserToCreatePayload, mapUiUserToUpdatePayload } from '../utils/userApiMap.js';
 import { uiCenterStatusToAvailability } from '../utils/evacuationApiMap.js';
 import { mapUiStatusToApi } from '../utils/incidentApiMap.js';
@@ -859,6 +860,47 @@ export function AppDataProvider({ children }) {
     }
   };
 
+  const bulkRecords = async (entity, action, ids) => {
+    if (useMockData) {
+      if (action === 'archive') {
+        const actions = {
+          incidents: archiveIncident,
+          teams: deleteTeam,
+          centers: deleteCenter,
+          users: deleteUser,
+        };
+        const succeeded = [];
+        const failed = [];
+        for (const id of ids) {
+          try {
+            await actions[entity](id);
+            succeeded.push(id);
+          } catch (error) {
+            failed.push({ id, message: error.message || 'Archive failed' });
+          }
+        }
+        return { succeeded, failed };
+      }
+      const selected = new Set(ids);
+      if (entity === 'incidents') {
+        setIncidents((prev) => prev.filter((row) => !selected.has(row.id)));
+        setHistory((prev) => prev.filter((row) => !selected.has(row.recordId ?? row.id)));
+      }
+      if (entity === 'teams') setTeams((prev) => prev.filter((row) => !selected.has(row.id)));
+      if (entity === 'centers') setCenters((prev) => prev.filter((row) => !selected.has(row.id)));
+      if (entity === 'users') setUsers((prev) => prev.filter((row) => !selected.has(row.id)));
+      return { succeeded: ids, failed: [] };
+    }
+    const result = await bulkRecordsApi(entity, action, ids);
+    if (result.succeeded.length) {
+      if (entity === 'incidents') await Promise.all([refreshIncidents(), refreshHistory(), refreshTeams()]);
+      if (entity === 'teams') await refreshTeams();
+      if (entity === 'centers') await refreshCenters();
+      if (entity === 'users') await refreshUsers();
+    }
+    return result;
+  };
+
   const unreadCount = useMemo(() => notifications.filter((n) => !n.read).length, [notifications]);
 
   const value = {
@@ -904,6 +946,7 @@ export function AppDataProvider({ children }) {
     addHistory,
     archiveIncident,
     restoreIncident,
+    bulkRecords,
     markRead,
     markAllRead,
     addLog,

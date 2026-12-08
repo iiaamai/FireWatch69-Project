@@ -9,7 +9,6 @@ import { CenterDetailDrawer } from '../components/evacuation/CenterDetailDrawer.
 import { CenterFormDialog } from '../components/evacuation/CenterFormDialog.jsx';
 import { TablePagination } from '../components/TablePagination.jsx';
 import { useAppData } from '../contexts/AppDataContext.jsx';
-import { useToast } from '../components/ToastProvider.jsx';
 import { centerStatusMeta, isActiveIncident } from '../utils/status.js';
 import { distance, formatMeters } from '../utils/geo.js';
 import { timeAgo } from '../utils/time.js';
@@ -23,6 +22,9 @@ import { useAuth } from '../contexts/AuthContext.jsx';
 import { isSystemAdmin } from '../utils/rbac.js';
 import { toUserFacingMessage } from '../utils/userFacingError.js';
 import { ResetFiltersButton, listFilterResetPatch } from '../components/ResetFiltersButton.jsx';
+import { BulkRecordActions } from '../components/BulkRecordActions.jsx';
+import { usePageSelection } from '../hooks/usePageSelection.js';
+import { Checkbox } from '../components/Checkbox.jsx';
 
 const QUERY_DEFS = {
   page: { key: 'page', default: 1, parse: parsePageParam },
@@ -31,10 +33,9 @@ const QUERY_DEFS = {
 };
 
 export function EvacuationCenters() {
-  const { centers: contextCenters, incidents, saveCenter, deleteCenter, restoreCenter, setCenterStatus, useMockData } = useAppData();
+  const { centers: contextCenters, incidents, saveCenter, deleteCenter, restoreCenter, setCenterStatus, bulkRecords, useMockData } = useAppData();
   const { user: authUser } = useAuth();
   const showArchiveTabs = isSystemAdmin(authUser?.role);
-  const { addToast } = useToast();
   const [params, setParams] = useListQueryParams(QUERY_DEFS);
   const [viewingId, setViewingId] = useState(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -44,6 +45,7 @@ export function EvacuationCenters() {
   const [liveMeta, setLiveMeta] = useState(paginationMetaFromTotal(0, 1, TABLE_PAGE_SIZE));
   const [liveLoading, setLiveLoading] = useState(false);
   const [liveError, setLiveError] = useState(null);
+  const [reloadToken, setReloadToken] = useState(0);
 
   const centers = useMockData ? contextCenters : liveCenters.length ? liveCenters : contextCenters;
   const active = incidents.filter((i) => isActiveIncident(i.status));
@@ -74,7 +76,7 @@ export function EvacuationCenters() {
     return () => {
       cancelled = true;
     };
-  }, [useMockData, params.page, params.filter, params.view, showArchiveTabs]);
+  }, [useMockData, params.page, params.filter, params.view, showArchiveTabs, reloadToken]);
 
   const isCenterArchived = (c) => c.archived || c.recordStatus === 'archived';
 
@@ -88,6 +90,7 @@ export function EvacuationCenters() {
   const mockPage = useMemo(() => slicePage(mockFiltered, params.page, TABLE_PAGE_SIZE), [mockFiltered, params.page]);
 
   const list = useMockData ? mockPage.rows : liveCenters;
+  const bulkSelection = usePageSelection(list, `${params.page}|${params.filter}|${params.view}`);
   const listMeta = useMockData ? mockPage.meta : liveMeta;
   const nearest = (c) => (active.length ? Math.min(...active.map((i) => distance(i.position, c.position))) : null);
   const totalCap = centers.filter((c) => c.status !== 'unavailable').reduce((s, c) => s + c.capacity, 0);
@@ -142,11 +145,13 @@ export function EvacuationCenters() {
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_440px]">
         <div>
+        {showArchiveTabs && <BulkRecordActions selection={bulkSelection} entity="centers" archived={isArchivedView} onApply={bulkRecords} onComplete={() => setReloadToken((n) => n + 1)} />}
         <ul className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {list.map((c) => {
             const d = nearest(c);
             return (
               <li key={c.id}>
+                {showArchiveTabs && <div className="mb-2"><Checkbox label={`Select ${c.name}`} checked={bulkSelection.selectedIds.includes(c.id)} onChange={() => bulkSelection.toggle(c.id)} /></div>}
                 <button type="button" onClick={() => setViewingId(c.id)} className="panel block w-full overflow-hidden text-left transition-colors hover:border-neutral-text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-border">
                   <div className="relative aspect-[16/8] bg-neutral-bg">
                     {c.photos[0] ? <img src={c.photos[0]} alt="" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center border-b border-dashed border-neutral-border"><ImageOffIcon className="h-6 w-6 text-neutral-text-muted" aria-hidden="true" /></div>}

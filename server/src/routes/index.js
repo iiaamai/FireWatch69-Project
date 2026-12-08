@@ -8,6 +8,7 @@ import evacuationCenterRoutes from './evacuationCenterRoutes.js';
 import activityLogRoutes from './activityLogRoutes.js';
 import notificationRoutes from './notificationRoutes.js';
 import analyticsRoutes from './analyticsRoutes.js';
+import bulkRecordRoutes from './bulkRecordRoutes.js';
 
 const router = Router();
 
@@ -22,5 +23,6 @@ router.use('/evacuation-centers', evacuationCenterRoutes);
 router.use('/activity-logs', activityLogRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/analytics', analyticsRoutes);
+router.use('/bulk-records', bulkRecordRoutes);
 
 export default router;

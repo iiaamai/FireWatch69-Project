@@ -22,6 +22,9 @@ import { ListArchiveTabs } from '../components/ListArchiveTabs.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { isSystemAdmin } from '../utils/rbac.js';
 import { toUserFacingMessage } from '../utils/userFacingError.js';
+import { BulkRecordActions } from '../components/BulkRecordActions.jsx';
+import { usePageSelection } from '../hooks/usePageSelection.js';
+import { Checkbox } from '../components/Checkbox.jsx';
 
 const USER_LIST_QUERY = {
   page: { key: 'page', default: 1, parse: parsePageParam },
@@ -40,6 +43,7 @@ export function ManageUsers() {
     setUserStatus,
     useMockData,
     refreshUsers,
+    bulkRecords,
   } = useAppData();
   const { addToast } = useToast();
   const { user: authUser } = useAuth();
@@ -99,6 +103,7 @@ export function ManageUsers() {
   const mockPage = useMemo(() => slicePage(mockFiltered, page, TABLE_PAGE_SIZE), [mockFiltered, page]);
 
   const list = useMockData ? mockPage.rows : liveUsers;
+  const bulkSelection = usePageSelection(list.filter((row) => row.id !== currentUser.id), `${page}|${query}|${roleFilter}|${view}`);
   const listMeta = useMockData ? mockPage.meta : liveMeta;
   const listLoading = useMockData ? false : liveLoading;
   const listError = useMockData ? null : liveError;
@@ -176,10 +181,12 @@ export function ManageUsers() {
       )}
 
       <div className="panel overflow-x-auto">
+        {showArchiveTabs && <div className="px-3 pt-3"><BulkRecordActions selection={bulkSelection} entity="users" archived={isArchivedView} onApply={bulkRecords} onComplete={reload} /></div>}
         <table className="w-full min-w-[860px]">
           <caption className="sr-only">User accounts</caption>
           <thead className="border-b border-neutral-border bg-neutral-bg">
             <tr>
+              {showArchiveTabs && <th scope="col" className="table-head">Select</th>}
               {['User', 'Role', 'Department', 'Account Status', 'Last Activity', ''].map((h) => (
                 <th key={h} scope="col" className="table-head">{h}</th>
               ))}
@@ -190,6 +197,7 @@ export function ManageUsers() {
               const isSelf = u.id === currentUser.id;
               return (
                 <tr key={u.id} className="hover:bg-neutral-bg">
+                  {showArchiveTabs && <td className="table-cell"><Checkbox label={<span className="sr-only">Select {u.name}</span>} checked={bulkSelection.selectedIds.includes(u.id)} disabled={isSelf} onChange={() => bulkSelection.toggle(u.id)} /></td>}
                   <td className="table-cell">
                     <div className="flex items-center gap-3">
                       <Avatar name={u.name} alt={u.name} src={u.avatar} size="sm" />
