@@ -25,9 +25,9 @@ DECEMBER 5–6 — LIVEKIT ACCESS AND TOKEN API [PENDING TESTING]
   working tree. All three targeted LiveKit token tests pass, including admin,
   barangay, assigned responder, and unassigned responder access. Credentials
   passed a read-only cloud API check. The web production build and responder
-  Android debug build pass. Pending device-to-cloud stream testing.
+  Android debug build pass. See the December 12-13 entry for manual checks.
 
-DECEMBER 12–13 — RESIDENT AND GUEST PUBLISHING [IMPLEMENTED EARLY; PENDING TESTING]
+DECEMBER 12-13 - RESIDENT AND GUEST PUBLISHING [MANUAL VIDEO CHECKS PASSED]
 - After Confirm creates an incident, connect the existing mobile video step to
   its LiveKit room for both registered residents and guests.
 - Use the LiveKit camera track for the preview and stream. Keep camera switching
@@ -36,8 +36,38 @@ DECEMBER 12–13 — RESIDENT AND GUEST PUBLISHING [IMPLEMENTED EARLY; PENDING T
   and show a clear error.
 - Run the first full flow with a resident or guest publishing while an admin,
   barangay official, and assigned responder watch the same incident room.
-- The mobile publishing code and Android debug build are complete locally;
-  physical-device streaming and the three viewer roles still need testing.
+- The mobile publishing code and Android debug build are complete locally.
+- December 11, 2026 manual video checks passed (reported by Page Aurellano):
+  verified resident to responder mobile and to web; guest to responder
+  mobile and to web.
+- LiveKit microphone audio passed manual QA (confirmed by Page Aurellano).
+- Separate checks for individual web viewer roles are not yet confirmed.
+- Project manager UI feedback: implemented locally; manual QA pending.
+  Web build and targeted lint, Dart analysis, and the Responder full-screen
+  widget test passed. Physical-device and web role QA remain pending.
+  - Responder mobile: always show an Expand button on the live stream preview,
+    whether the incoming video is portrait or landscape. Open the same feed
+    on a dedicated full-screen viewer that supports portrait and landscape.
+    Closing the viewer returns to the same incident.
+  - Responder and Resident apps: lock the app UI to portrait by default. Only
+    screens that explicitly support rotation may rotate, including the
+    responder full-screen live viewer. Restore portrait on exit.
+  - Web Fire Incidents: remove the separate Live Video tab. In the right-hand
+    Details panel, stack live video first, the map below it, and then the SOS
+    report details. Keep severity, status, time reported, reporter name and
+    contact, assignee, and all other existing report fields.
+
+MANUAL QA FOR THE UI REVISIONS [PENDING]
+- In the test environment, use both portrait and landscape incoming streams.
+  In the Responder app, verify Expand is always available and opens the same
+  incident feed full-screen. Rotate the device both ways, check video and
+  audio continue, then close and confirm the same incident opens in portrait.
+- On physical devices, rotate ordinary screens in both the Resident and
+  Responder apps. They should stay portrait; only designated screens rotate.
+- In the web Fire Incidents page, check both barangay official and admin
+  accounts. The Details panel should show live video, then the map, then the
+  SOS report with existing fields; the separate Live Video tab should be gone.
+  Check the dashboard Open incident link still leads to the Details panel.
 
 DECEMBER 19–20 — LIVE VIEWER HARDENING [PLANNED]
 - Test system admin and barangay official viewing from each alerted incident in

@@ -60,7 +60,7 @@ export function LiveVideoPanel() {
     <>
       <div className="mb-2 flex items-center justify-between gap-2 text-xs">
         <span className="font-semibold text-neutral-text">{selected.incidentCode}</span>
-        <button type="button" className="underline" onClick={() => navigate(`/incidents?id=${selected.id}&tab=live`)}>Open incident</button>
+        <button type="button" className="underline" onClick={() => navigate(`/incidents?id=${selected.id}&tab=overview`)}>Open incident</button>
       </div>
       <IncidentLiveVideo key={selected.id} incidentId={selected.id} />
       {streams.length > 1 && (

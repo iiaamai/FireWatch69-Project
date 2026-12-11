@@ -31,7 +31,7 @@ import { nearestStreet } from '../../utils/geo.js';
 export function IncidentDetailPanel({ incident, initialTab = 'overview', onClose }) {
   const navigate = useNavigate();
   const { teams, centers, assignTeam, retryDispatch, setIncidentStatus, setMediaStatus } = useAppData();
-  const [tab, setTab] = useState(initialTab);
+  const [tab, setTab] = useState(initialTab === 'live' ? 'overview' : initialTab);
   const [tabKey, setTabKey] = useState(0);
   const [assignOpen, setAssignOpen] = useState(false);
   const [resolveOpen, setResolveOpen] = useState(false);
@@ -153,10 +153,14 @@ export function IncidentDetailPanel({ incident, initialTab = 'overview', onClose
             <Tab id="media" badge={incident.media.length ? <span className="font-mono text-[11px]">{incident.media.length}</span> : undefined}>
               Media
             </Tab>
-            {liveVideoAvailable && <Tab id="live">Live video</Tab>}
             <Tab id="timeline">Timeline</Tab>
           </TabList>
           <TabPanel id="overview" className="pt-4">
+            {liveVideoAvailable && (
+              <div className="mb-4">
+                <IncidentLiveVideo incidentId={incident.id} />
+              </div>
+            )}
             <IncidentMap
               className="h-44"
               incidents={[incident]}
@@ -180,7 +184,6 @@ export function IncidentDetailPanel({ incident, initialTab = 'overview', onClose
           <TabPanel id="media" className="pt-4">
             <MediaReviewPanel incident={incident} onSetStatus={(mediaId, status) => setMediaStatus(incident.id, mediaId, status)} />
           </TabPanel>
-          {liveVideoAvailable && <TabPanel id="live" className="pt-4"><IncidentLiveVideo incidentId={incident.id} /></TabPanel>}
           <TabPanel id="timeline" className="pt-4">
             <ActivityTimeline entries={incident.timeline} />
           </TabPanel>
