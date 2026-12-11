@@ -36,7 +36,7 @@ export function BulkRecordActions({ selection, entity, archived, onApply, onComp
       <div className="mb-3 flex flex-wrap items-center gap-3 rounded-md border border-neutral-border bg-neutral-surface px-3 py-2">
         <Checkbox label="Select all on this page" checked={selection.allSelected} onChange={selection.toggleAll} />
         <span className="text-xs text-neutral-text-muted">{count} selected</span>
-        <Button size="small" variant={archived ? 'destructive' : 'secondary'} disabled={!count || busy} onClick={() => setConfirmOpen(true)}>
+        <Button size="small" variant={archived ? 'destructive' : 'archive'} disabled={!count || busy} onClick={() => setConfirmOpen(true)}>
           {verb} selected
         </Button>
       </div>

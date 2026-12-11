@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { IncidentLiveVideo } from './incidents/IncidentLiveVideo.jsx';
 import { fetchActiveLiveIncidents } from '../services/incidentService.js';
 import { Button } from './Button.jsx';
-import { Dialog, DialogContent, DialogHeader, DialogCloseButton } from './Dialog.jsx';
+import { LiveIncidentVideoDialog } from './incidents/LiveIncidentVideoDialog.jsx';
 
 export function LiveVideoPanel() {
   const navigate = useNavigate();
@@ -99,10 +99,7 @@ export function LiveVideoPanel() {
       </div>
       {error && <p role="alert" className="mb-2 text-xs text-alert-critical-text">{error}</p>}
       {expanded ? <p className="py-8 text-center text-sm text-neutral-text-muted">Live video is open in the expanded view.</p> : streamContent(false)}
-      <Dialog isOpen={expanded} onClose={() => setExpanded(false)} size="lg">
-        <DialogHeader>Live Incident Video</DialogHeader>
-        <DialogCloseButton onClose={() => setExpanded(false)} />
-        <DialogContent>
+      <LiveIncidentVideoDialog isOpen={expanded} onClose={() => setExpanded(false)}>
           <form onSubmit={searchStream} className="mb-4 flex gap-2">
             <input type="search" value={incidentSearch} onChange={(event) => { setIncidentSearch(event.target.value); setSearchError(''); }}
               placeholder="Search incident ID" aria-label="Search live incident by ID"
@@ -111,8 +108,7 @@ export function LiveVideoPanel() {
           </form>
           {searchError && <p role="alert" className="mb-3 text-sm text-alert-critical-text">{searchError}</p>}
           {streamContent(true)}
-        </DialogContent>
-      </Dialog>
+      </LiveIncidentVideoDialog>
     </section>
   );
 }

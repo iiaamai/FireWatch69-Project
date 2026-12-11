@@ -42,9 +42,9 @@ DECEMBER 12-13 - RESIDENT AND GUEST PUBLISHING [MANUAL VIDEO CHECKS PASSED]
   mobile and to web.
 - LiveKit microphone audio passed manual QA (confirmed by Page Aurellano).
 - Separate checks for individual web viewer roles are not yet confirmed.
-- Project manager UI feedback: implemented locally; manual QA pending.
+- First UI revisions: implemented locally and passed manual QA per Page.
   Web build and targeted lint, Dart analysis, and the Responder full-screen
-  widget test passed. Physical-device and web role QA remain pending.
+  widget test passed. The follow-up revisions below need their own QA.
   - Responder mobile: always show an Expand button on the live stream preview,
     whether the incoming video is portrait or landscape. Open the same feed
     on a dedicated full-screen viewer that supports portrait and landscape.
@@ -57,7 +57,7 @@ DECEMBER 12-13 - RESIDENT AND GUEST PUBLISHING [MANUAL VIDEO CHECKS PASSED]
     report details. Keep severity, status, time reported, reporter name and
     contact, assignee, and all other existing report fields.
 
-MANUAL QA FOR THE UI REVISIONS [PENDING]
+MANUAL QA FOR THE FIRST UI REVISIONS [PASSED PER PAGE]
 - In the test environment, use both portrait and landscape incoming streams.
   In the Responder app, verify Expand is always available and opens the same
   incident feed full-screen. Rotate the device both ways, check video and
@@ -68,6 +68,15 @@ MANUAL QA FOR THE UI REVISIONS [PENDING]
   accounts. The Details panel should show live video, then the map, then the
   SOS report with existing fields; the separate Live Video tab should be gone.
   Check the dashboard Open incident link still leads to the Details panel.
+
+FOLLOW-UP UI REVISIONS [MANUAL QA PENDING]
+- Responder full-screen: no app bar; overlay Back, the live stream label, and
+  elapsed time from the reporter's LiveKit join. Recheck rotation and return.
+- Incident Details: use the dashboard's shared modal to expand the live feed.
+  Check on a narrow viewport; closing returns to the same incident and stream.
+- Admin archive lists: verify Archive selected is pale red and disabled when
+  nothing is selected, and alert red when at least one row is selected. Check
+  both a single row and Select all. Permissions and confirmations are unchanged.
 
 DECEMBER 19–20 — LIVE VIEWER HARDENING [PLANNED]
 - Test system admin and barangay official viewing from each alerted incident in

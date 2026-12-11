@@ -5,9 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart';
 
+import '../constants.dart';
 import '../services/responder_api_service.dart';
 
-typedef _Playback = ({VideoTrack? track, String message});
+typedef _Playback = ({VideoTrack? track, String message, DateTime? startedAt});
 
 const _portraitOnly = [DeviceOrientation.portraitUp];
 const _viewerOrientations = [
@@ -31,6 +32,7 @@ class _IncidentLiveViewerState extends State<IncidentLiveViewer> {
   final _playback = ValueNotifier<_Playback>((
     track: null,
     message: 'Connecting to live video.',
+    startedAt: null,
   ));
   int _connectionAttempt = 0;
   bool _fullScreenOpen = false;
@@ -52,7 +54,11 @@ class _IncidentLiveViewerState extends State<IncidentLiveViewer> {
   void _retry() {
     if (!mounted) return;
     final attempt = ++_connectionAttempt;
-    _playback.value = (track: null, message: 'Connecting to live video.');
+    _playback.value = (
+      track: null,
+      message: 'Connecting to live video.',
+      startedAt: null,
+    );
     unawaited(_connect(attempt));
   }
 
@@ -73,7 +79,8 @@ class _IncidentLiveViewerState extends State<IncidentLiveViewer> {
           if (_isCurrent(attempt)) {
             _playback.value = (
               track: null,
-              message: 'Live video disconnected. Tap Retry.',
+              message: 'Live video disconnected.',
+              startedAt: null,
             );
           }
         });
@@ -83,7 +90,8 @@ class _IncidentLiveViewerState extends State<IncidentLiveViewer> {
       if (!_isCurrent(attempt)) return;
       _playback.value = (
         track: null,
-        message: 'Live video unavailable. Tap Retry to reconnect.',
+        message: 'Live video unavailable.',
+        startedAt: null,
       );
       await _release();
     }
@@ -93,6 +101,7 @@ class _IncidentLiveViewerState extends State<IncidentLiveViewer> {
     final room = _room;
     if (!_isCurrent(attempt) || room == null) return;
     VideoTrack? track;
+    DateTime? startedAt;
     for (final participant in room.remoteParticipants.values) {
       if (!participant.identity.startsWith('reporter-')) continue;
       for (final publication in participant.videoTrackPublications) {
@@ -101,6 +110,7 @@ class _IncidentLiveViewerState extends State<IncidentLiveViewer> {
             !publication.muted &&
             candidate is VideoTrack) {
           track = candidate;
+          startedAt = participant.joinedAt;
           break;
         }
       }
@@ -108,6 +118,7 @@ class _IncidentLiveViewerState extends State<IncidentLiveViewer> {
     }
     _playback.value = (
       track: track,
+      startedAt: startedAt,
       message: track == null ? "Waiting for the reporter's camera." : '',
     );
   }
@@ -131,7 +142,7 @@ class _IncidentLiveViewerState extends State<IncidentLiveViewer> {
     final navigator = Navigator.of(context);
     setState(() => _fullScreenOpen = true);
     final route = MaterialPageRoute<void>(
-      builder: (_) => _FullScreenViewer(playback: _playback, onRetry: _retry),
+      builder: (_) => _FullScreenViewer(playback: _playback),
     );
     try {
       await navigator.push(route);
@@ -194,34 +205,195 @@ class _IncidentLiveViewerState extends State<IncidentLiveViewer> {
 }
 
 class _FullScreenViewer extends StatefulWidget {
-  const _FullScreenViewer({required this.playback, required this.onRetry});
+  const _FullScreenViewer({required this.playback});
 
   final ValueListenable<_Playback> playback;
-  final VoidCallback onRetry;
 
   @override
   State<_FullScreenViewer> createState() => _FullScreenViewerState();
 }
 
 class _FullScreenViewerState extends State<_FullScreenViewer> {
+  Timer? _timer;
+
   @override
   void initState() {
     super.initState();
     unawaited(SystemChrome.setPreferredOrientations(_viewerOrientations));
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && widget.playback.value.startedAt != null) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  String _elapsedLabel(DateTime? startedAt) {
+    if (startedAt == null) return '--:--';
+    final seconds = DateTime.now().difference(startedAt).inSeconds;
+    final elapsed = Duration(seconds: seconds < 0 ? 0 : seconds);
+    final minutes = elapsed.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final remainder = elapsed.inSeconds
+        .remainder(60)
+        .toString()
+        .padLeft(2, '0');
+    return elapsed.inHours == 0
+        ? '$minutes:$remainder'
+        : '${elapsed.inHours}:$minutes:$remainder';
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(
-        title: const Text('SOS live stream'),
-        actions: [
-          TextButton(onPressed: widget.onRetry, child: const Text('Retry')),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          _VideoSurface(playback: widget.playback),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    const Material(
+                      color: Colors.black54,
+                      shape: CircleBorder(),
+                      child: BackButton(color: Fw69Colors.neutralOnDark),
+                    ),
+                    const SizedBox(width: 12),
+                    Flexible(
+                      child: Material(
+                        color: Colors.black54,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          child: ValueListenableBuilder<_Playback>(
+                            valueListenable: widget.playback,
+                            builder: (context, state, _) {
+                              final isLive = state.track != null;
+                              return ResponderLiveStatus(
+                                isLive: isLive,
+                                durationLabel: _elapsedLabel(
+                                  isLive ? state.startedAt : null,
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ],
       ),
-      body: SafeArea(
-        child: SizedBox.expand(child: _VideoSurface(playback: widget.playback)),
+    );
+  }
+}
+
+class ResponderLiveStatus extends StatelessWidget {
+  const ResponderLiveStatus({
+    super.key,
+    required this.isLive,
+    required this.durationLabel,
+  });
+
+  final bool isLive;
+  final String durationLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.labelLarge
+        ?.copyWith(color: Fw69Colors.neutralOnDark);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (isLive) ...[const _PulsingLiveDot(), const SizedBox(width: 6)],
+            Flexible(
+              child: Text(
+                isLive ? 'LIVE' : 'SOS live stream',
+                style: style,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 2),
+        Text(
+          durationLabel,
+          semanticsLabel: isLive
+              ? 'Live stream duration: $durationLabel'
+              : 'Live stream not active',
+          style: style,
+        ),
+      ],
+    );
+  }
+}
+
+class _PulsingLiveDot extends StatefulWidget {
+  const _PulsingLiveDot();
+
+  @override
+  State<_PulsingLiveDot> createState() => _PulsingLiveDotState();
+}
+
+class _PulsingLiveDotState extends State<_PulsingLiveDot>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1200),
+    value: 1,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pulse.stop();
+      _pulse.value = 1;
+    } else if (!_pulse.isAnimating) {
+      _pulse.repeat(min: 0.45, max: 1, reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      key: const ValueKey('responder-live-dot'),
+      opacity: _pulse,
+      child: const SizedBox.square(
+        dimension: 8,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Fw69Colors.primary,
+            shape: BoxShape.circle,
+          ),
+        ),
       ),
     );
   }

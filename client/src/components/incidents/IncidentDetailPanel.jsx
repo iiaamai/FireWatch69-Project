@@ -158,7 +158,7 @@ export function IncidentDetailPanel({ incident, initialTab = 'overview', onClose
           <TabPanel id="overview" className="pt-4">
             {liveVideoAvailable && (
               <div className="mb-4">
-                <IncidentLiveVideo incidentId={incident.id} />
+                <IncidentLiveVideo incidentId={incident.id} expandable />
               </div>
             )}
             <IncidentMap

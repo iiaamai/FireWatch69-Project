@@ -5,6 +5,7 @@ const variants = {
   secondary: 'border border-neutral-border bg-neutral-surface text-neutral-text hover:bg-neutral-bg',
   tertiary: 'text-neutral-text-muted hover:bg-neutral-bg',
   destructive: 'bg-primary text-neutral-on-dark hover:bg-primary-shade-1',
+  archive: 'border border-alert-critical-text bg-alert-critical-text text-white enabled:hover:bg-alert-critical-text/90 disabled:border-alert-critical-border disabled:bg-alert-critical-bg disabled:text-alert-critical-text disabled:opacity-100',
   link: 'h-auto min-h-0 bg-transparent px-0 py-0 font-medium text-neutral-text underline-offset-2 hover:bg-transparent hover:underline',
 };
 
