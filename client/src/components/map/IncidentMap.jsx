@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { MANILA_INITIAL_BOUNDS, toHeatCollection } from '../../utils/incidentMapData.js';
 import { severityMeta } from '../../utils/status.js';
+import { mountIncidentMarker } from './IncidentMarker.jsx';
+import { parseMapBounds } from '../../utils/mapBounds.js';
 
 const accessToken = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN?.trim();
 const EMPTY = [];
 const HEAT_ID = 'firewatch-active-incident-density';
+const cameraBounds = parseMapBounds(import.meta.env.VITE_MAP_BOUNDS_ENABLED, import.meta.env.VITE_MAP_BOUNDS_GEOJSON)?.cameraBounds;
 
 export function IncidentMap({
   className = '',
@@ -43,7 +46,8 @@ export function IncidentMap({
         container: container.current,
         accessToken,
         style: 'mapbox://styles/mapbox/streets-v12',
-        bounds: MANILA_INITIAL_BOUNDS,
+        bounds: cameraBounds ?? MANILA_INITIAL_BOUNDS,
+        ...(cameraBounds && { maxBounds: cameraBounds }),
         fitBoundsOptions: { padding: 24, duration: 0 },
         scrollZoom: false,
       });
@@ -68,7 +72,10 @@ export function IncidentMap({
     return () => {
       disposed = true;
       observer?.disconnect();
-      for (const entry of markerStore.values()) entry.marker.remove();
+      for (const entry of markerStore.values()) {
+        entry.marker.remove();
+        entry.unmount();
+      }
       markerStore.clear();
       instance?.remove();
       map.current = null;
@@ -114,20 +121,23 @@ export function IncidentMap({
     for (const [id, entry] of store) {
       if (!pinIds.has(id)) {
         entry.marker.remove();
+        entry.unmount();
         store.delete(id);
       }
     }
     for (const point of pinPoints) {
       const color = severityMeta[point.severity]?.hex ?? '#dc2626';
       let entry = store.get(point.id);
-      if (entry?.color !== color) {
-        entry?.marker.remove();
-        entry = { marker: new sdk.current.Marker({ color, scale: 0.75 }), color };
+      if (!entry) {
+        const { element, unmount } = mountIncidentMarker();
+        entry = { marker: new sdk.current.Marker({ element, anchor: 'bottom' }), unmount };
         entry.marker.setLngLat(point.coordinates).addTo(instance);
         store.set(point.id, entry);
       }
       entry.marker.setLngLat(point.coordinates);
       const element = entry.marker.getElement();
+      element.style.color = color;
+      element.dataset.active = String(point.active === true);
       element.setAttribute('aria-label', point.label);
       element.title = point.label;
       element.setAttribute('role', onSelectIncident ? 'button' : 'img');

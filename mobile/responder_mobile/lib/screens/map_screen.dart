@@ -6,7 +6,6 @@ import '../fw_screen.dart';
 import '../app.dart';
 import '../constants.dart';
 import '../models/models.dart';
-import '../models/incident_point.dart';
 import '../widgets/fw_widgets.dart';
 import '../widgets/manila_map.dart';
 
@@ -37,9 +36,9 @@ class _MapScreenState extends State<MapScreen> {
     }
     card ??= state.incidents.isEmpty ? null : state.incidents.first;
     final pinned = card;
-    final points = state.signedIn && _fires
-        ? state.incidents.map((i) => i.currentMapPoint).nonNulls.toList()
-        : const <IncidentPoint>[];
+    final List<IncidentMarkerData> points = state.signedIn && _fires
+        ? [for (final incident in state.incidents) if (incident.currentMapPoint case final point?) (point: point, severity: incident.severity.name, active: true)]
+        : const [];
     final focus = state.signedIn && _fires ? pinned?.currentMapPoint : null;
     final fireCount = state.incidents.where((i) => _resolved || !i.status.isComplete).length;
 
@@ -50,7 +49,7 @@ class _MapScreenState extends State<MapScreen> {
           Positioned.fill(
             child: ManilaMap(
               interactive: true,
-              incidentPoints: points,
+              incidentMarkers: points,
               focus: focus,
             ),
           ),

@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { Server } from 'socket.io';
 import app from './app.js';
 import { getEnv } from './config/env.js';
+import { getServerMapBounds } from './config/mapBounds.js';
 import { connectDb } from './config/db.js';
 import { initSockets } from './sockets/index.js';
 import { setIo } from './sockets/realtime.js';
@@ -10,6 +11,7 @@ import { setIo } from './sockets/realtime.js';
 const { port, nodeEnv, webOrigin } = getEnv();
 
 async function start() {
+  getServerMapBounds();
   try {
     await connectDb();
     console.log('Connected to MongoDB');

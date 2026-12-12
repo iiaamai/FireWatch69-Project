@@ -25,7 +25,7 @@ GuestReportResult _serverReceipt(String code) => GuestReportResult(
 );
 
 void main() {
-  const draft = ReportDraft(location: '');
+  const draft = ReportDraft(location: '', mapPoint: (longitude: 120.97, latitude: 14.61));
 
   setUp(() {
     dotenv.testLoad(fileInput: 'USE_MOCK=false');

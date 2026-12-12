@@ -141,6 +141,32 @@ and assigned vs. unassigned/cancelled responder behavior after refresh.
 - Keep attribution visible and provide loading, no-location, and unavailable
   states. The rest of each screen should still work when map loading fails.
 
+## Next iteration: incident markers, SOS locations, and optional bounds
+
+- Web and Flutter markers use a pin outline and flame with the existing severity
+  color. Active incidents pulse in the same color, unless reduced motion is
+  enabled. Role visibility and heatmap aggregation do not change.
+- The Resident/Guest SOS confirmation map suggests a recent device fix when
+  available. An approximate or unavailable fix requires placing the pin
+  manually. Tapping the map moves the pin; the confirmed point, not a fallback
+  coordinate, is submitted. Receipt, duplicate-tap protection and video remain
+  separate. Verify the saved point against the web and assigned Responder maps.
+- Set `MAP_BOUNDS_ENABLED=false` and leave `MAP_BOUNDS_GEOJSON=` blank on the API
+  and both Flutter apps. Use `VITE_MAP_BOUNDS_ENABLED=false` and
+  `VITE_MAP_BOUNDS_GEOJSON=` for Vite. There is no UI switch.
+- Before activation, configure the same valid closed GeoJSON Polygon (one
+  outer ring, no holes or antimeridian crossing; longitude then latitude) in
+  all deployments. The clients clamp the camera using the polygon's bounding
+  rectangle; the API validates the actual polygon for Resident and Guest SOS
+  submissions. Polygon edges count as inside. Staff historical data entry is
+  unchanged. An invalid or missing polygon leaves enforcement off; the API logs
+  the configuration issue. No real boundary is supplied by these changes.
+- Manual QA: verify pin anchoring, severity and reduced motion; check both SOS
+  roles with precise, approximate, and denied location and a moved pin; verify
+  one report and its final coordinates; then use a synthetic area to verify
+  free navigation when off and camera limits, in/out/edge submissions and
+  unchanged app navigation when on. Do not use real incident data for QA.
+
 ## Acceptance and approval gates
 
 1. Confirm the Manila default framing and sanity-check known locations with

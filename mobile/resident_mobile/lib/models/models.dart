@@ -294,12 +294,14 @@ enum AppRouteName {
 class ReportDraft {
   const ReportDraft({
     required this.location,
+    required this.mapPoint,
     this.reporterName,
     this.reporterPhone,
     this.notes,
   });
 
   final String location;
+  final IncidentPoint mapPoint;
   final String? reporterName;
   final String? reporterPhone;
   final String? notes;

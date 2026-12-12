@@ -32,7 +32,8 @@ export function incidentMapCoordinates(incident, useMockData = false) {
 export function toIncidentMapPoint(incident, useMockData = false) {
   const coordinates = incidentMapCoordinates(incident, useMockData);
   if (!coordinates || !incident.id) return null;
-  return { id: incident.id, label: incident.incidentCode || 'Fire incident', severity: incident.severity, coordinates };
+  const point = { id: incident.id, label: incident.incidentCode || 'Fire incident', severity: incident.severity, coordinates };
+  return incident.status == null ? point : { ...point, active: isActiveMapIncident(incident) };
 }
 
 export function toHeatCollection(points) {

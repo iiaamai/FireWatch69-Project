@@ -4,6 +4,8 @@ const _safeServerMessages = {
   'Invalid email or password': 'Unable to sign in. Check email and password.',
   'Account is not active': 'Account is waiting for activation.',
   'Validation failed': 'Check your entries and try again.',
+  'The SOS pin is outside the FireWatch reporting area.':
+      'The SOS pin is outside the FireWatch reporting area.',
   'Resource already exists': 'An account or record with that information already exists.',
 };
 

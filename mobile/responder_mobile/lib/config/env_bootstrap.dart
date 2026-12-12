@@ -7,7 +7,7 @@ Future<void> bootstrapEnv() async {
   await dotenv.load(fileName: '.env.example');
   await dotenv.load(
     fileName: '.env',
-    mergeWith: dotenv.env,
+    mergeWith: Map<String, String>.of(dotenv.env),
     isOptional: true,
   );
 }

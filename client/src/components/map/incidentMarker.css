@@ -1,0 +1,15 @@
+.firewatch-marker { width: 36px; height: 36px; }
+.firewatch-marker:focus-visible { outline: 2px solid currentColor; border-radius: 4px; }
+.firewatch-marker-art { position: absolute; inset: 0; pointer-events: none; }
+.firewatch-marker-pin { position: absolute; width: 32px; height: 32px; top: 6.667px; left: 2px; fill: var(--color-neutral-surface, white); }
+.firewatch-marker-pin > circle { display: none; }
+.firewatch-marker-flame { position: absolute; width: 12px; height: 12px; left: 12px; top: 12.667px; }
+.firewatch-marker-pulse { display: none; position: absolute; left: 6px; top: 6.667px; width: 24px; height: 24px; border: 2px solid currentColor; border-radius: 50%; }
+.firewatch-marker[data-active="true"] .firewatch-marker-pulse { display: block; animation: firewatch-marker-pulse 1.8s ease-out infinite; }
+@keyframes firewatch-marker-pulse {
+  from { transform: scale(0.75); opacity: 0.62; }
+  to { transform: scale(1.65); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .firewatch-marker[data-active="true"] .firewatch-marker-pulse { animation: none; opacity: 0.45; }
+}

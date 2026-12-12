@@ -374,7 +374,7 @@ class _MapStatsCard extends StatelessWidget {
               fit: StackFit.expand,
               children: [
                 ManilaMap(
-                  incidentPoints: [?incident.currentMapPoint],
+                  incidentMarkers: [if (incident.currentMapPoint case final point?) (point: point, severity: incident.severity.name, active: true)],
                   focus: incident.currentMapPoint,
                 ),
                 Positioned(

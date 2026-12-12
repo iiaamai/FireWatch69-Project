@@ -1,4 +1,3 @@
-import '../config/app_config.dart';
 import '../models/models.dart';
 import '../utils/incident_api_map.dart';
 import 'http_client.dart';
@@ -123,7 +122,7 @@ class IncidentApiService {
         'severity': 'high',
         'location': {
           'type': 'Point',
-          'coordinates': [AppConfig.defaultLng, AppConfig.defaultLat],
+          'coordinates': [draft.mapPoint.longitude, draft.mapPoint.latitude],
         },
         if (address.isNotEmpty) 'addressText': address,
       },
@@ -146,7 +145,7 @@ class IncidentApiService {
         'severity': 'high',
         'location': {
           'type': 'Point',
-          'coordinates': [AppConfig.defaultLng, AppConfig.defaultLat],
+          'coordinates': [draft.mapPoint.longitude, draft.mapPoint.latitude],
         },
         if (address.isNotEmpty) 'addressText': address,
         'reporterGuest': {

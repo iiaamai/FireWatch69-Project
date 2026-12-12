@@ -66,6 +66,8 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>FireWatch uses your location to suggest an SOS pin that you can move before submitting.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>FireWatch needs the camera to stream live video with your fire report.</string>
 	<key>NSMicrophoneUsageDescription</key>

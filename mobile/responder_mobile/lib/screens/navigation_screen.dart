@@ -32,7 +32,7 @@ class NavigationScreen extends StatelessWidget {
           Positioned.fill(
             child: ManilaMap(
               interactive: true,
-              incidentPoints: [?incident.currentMapPoint],
+              incidentMarkers: [if (incident.currentMapPoint case final point?) (point: point, severity: incident.severity.name, active: true)],
               focus: incident.currentMapPoint,
             ),
           ),

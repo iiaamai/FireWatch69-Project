@@ -7,7 +7,10 @@ import 'package:permission_handler/permission_handler.dart';
 import '../fw_screen.dart';
 
 import '../constants.dart';
+import '../config/map_bounds.dart';
 import '../models/models.dart';
+import '../models/incident_point.dart';
+import '../services/sos_location.dart';
 import '../services/incident_api_service.dart';
 import '../state/resident_app_state.dart';
 import '../utils/form_field_errors.dart';
@@ -445,18 +448,14 @@ class _ReportFireScreenState extends State<ReportFireScreen> {
   bool _sending = false;
   String? _deliveryProblem;
   Incident? _receipt;
+  IncidentPoint? _mapPoint;
+  IncidentPoint? _initialFocus;
+  String _locationHint = 'Tap the map to place the incident pin.';
 
   @override
   void initState() {
     super.initState();
-    Future<void>.delayed(const Duration(milliseconds: 900), () {
-      if (mounted) {
-        setState(() {
-          _step = 'confirm';
-          _confirmShownAt = DateTime.now();
-        });
-      }
-    });
+    unawaited(_locate());
   }
 
   @override
@@ -467,6 +466,32 @@ class _ReportFireScreenState extends State<ReportFireScreen> {
     super.dispose();
   }
 
+  Future<void> _locate() async {
+    final fix = await currentSosLocation();
+    if (!mounted) return;
+    setState(() {
+      _initialFocus = fix?.point;
+      _mapPoint = fix != null && fix.accuracyMeters <= 50 ? fix.point : null;
+      _locationHint = fix == null
+          ? (hasMapboxPublicToken
+              ? 'Current location unavailable. Tap the map to place the incident pin.'
+              : 'Current location and manual pin placement are unavailable. If you are in immediate danger, contact local emergency services.')
+          : _mapPoint == null
+              ? 'Current location is approximate. Tap the map to place the incident pin.'
+              : 'Pin set near your current location. Tap the map to adjust it.';
+      _step = 'confirm';
+      _confirmShownAt = DateTime.now();
+    });
+  }
+
+  void _pickLocation(IncidentPoint point) {
+    if (_sending || _deliveryProblem != null) return;
+    setState(() {
+      _mapPoint = point;
+      _locationHint = 'Incident pin set. Tap the map to move it if needed.';
+    });
+  }
+
   void _finishVideo(ResidentAppState app) {
     setState(() => _step = 'sent');
   }
@@ -474,6 +499,8 @@ class _ReportFireScreenState extends State<ReportFireScreen> {
   @override
   Widget build(BuildContext context) {
     final app = ResidentScope.of(context);
+    final point = _mapPoint;
+    final outsideBounds = point != null && !pointWithinMapBounds(point, configuredMapBounds);
     return PopScope(canPop: !_sending, child: switch (_step) {
       'locating' => _ReportLocatingStep(onCancel: app.back),
       'confirm' => _ReportConfirmStep(
@@ -485,11 +512,18 @@ class _ReportFireScreenState extends State<ReportFireScreen> {
           touched: _touched,
           sending: _sending,
           deliveryUnconfirmed: _deliveryProblem != null,
+          mapPoint: _mapPoint,
+          mapFocus: _initialFocus,
+          locationHint: outsideBounds
+              ? 'The SOS pin is outside the FireWatch reporting area. If you are in immediate danger, contact local emergency services.'
+              : _locationHint,
+          onLocationPick: _pickLocation,
           onClose: _sending ? null : app.back,
-          onConfirm: _sending || _deliveryProblem != null
+          onConfirm: _sending || _deliveryProblem != null || point == null || outsideBounds
               ? null
               : () async {
-                  if (_sending || _deliveryProblem != null) return;
+                  final point = _mapPoint;
+                  if (_sending || _deliveryProblem != null || point == null) return;
                   final guest = app.isGuest;
                   final digits = _phone.text.replaceAll(RegExp(r'\D'), '');
                   final nameError = guest ? requiredNameError(_name.text) : null;
@@ -501,6 +535,7 @@ class _ReportFireScreenState extends State<ReportFireScreen> {
                   final result = await app.startReport(
                     ReportDraft(
                       location: '',
+                      mapPoint: point,
                       reporterName: guest ? _name.text.trim() : app.profile.fullName,
                       reporterPhone: guest
                           ? digits
@@ -597,6 +632,10 @@ class _ReportConfirmStep extends StatelessWidget {
     required this.onConfirm,
     required this.sending,
     required this.deliveryUnconfirmed,
+    required this.mapPoint,
+    required this.mapFocus,
+    required this.locationHint,
+    required this.onLocationPick,
     required this.deliveryProblem,
     required this.onCancel,
   });
@@ -612,6 +651,10 @@ class _ReportConfirmStep extends StatelessWidget {
   final VoidCallback? onCancel;
   final bool sending;
   final bool deliveryUnconfirmed;
+  final IncidentPoint? mapPoint;
+  final IncidentPoint? mapFocus;
+  final String locationHint;
+  final ValueChanged<IncidentPoint> onLocationPick;
   final String? deliveryProblem;
 
   @override
@@ -640,7 +683,11 @@ class _ReportConfirmStep extends StatelessWidget {
                 SizedBox(height: 16.h),
                 Text('Report Fire Incident?', style: TextStyle(fontSize: 26.sp, fontWeight: FontWeight.w800, height: 1.15)),
                 SizedBox(height: 16.h),
-                _ReportLocationMapCard(),
+                _ReportLocationMapCard(point: mapPoint, focus: mapFocus, onPick: onLocationPick),
+                Padding(
+                  padding: EdgeInsets.only(top: 8.h),
+                  child: Text(locationHint, style: const TextStyle(color: Fw69Colors.neutralTextMuted)),
+                ),
                 Padding(
                   padding: EdgeInsets.symmetric(vertical: 14.h),
                   child: const Divider(height: 1, color: Fw69Colors.neutralBorder),
@@ -1261,6 +1308,12 @@ class _ReportCloseButton extends StatelessWidget {
 }
 
 class _ReportLocationMapCard extends StatelessWidget {
+  const _ReportLocationMapCard({required this.point, required this.focus, required this.onPick});
+
+  final IncidentPoint? point;
+  final IncidentPoint? focus;
+  final ValueChanged<IncidentPoint> onPick;
+
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
@@ -1270,12 +1323,17 @@ class _ReportLocationMapCard extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            const ManilaMap(),
+            ManilaMap(
+              interactive: true,
+              focus: focus,
+              onLocationPick: onPick,
+              incidentMarkers: [if (point case final selected?) (point: selected, severity: 'high', active: false)],
+            ),
             Positioned(
               left: 12.w,
               top: 12.h,
               child: Text(
-                'AREA MAP PREVIEW',
+                'INCIDENT LOCATION',
                 style: TextStyle(
                   fontSize: 10.sp,
                   fontWeight: FontWeight.w600,

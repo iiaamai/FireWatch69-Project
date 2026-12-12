@@ -112,7 +112,7 @@ class _VerifiedMapBody extends StatelessWidget {
         Positioned.fill(
           child: ManilaMap(
             interactive: true,
-            incidentPoints: fires ? app.incidentMapPoints : const [],
+            incidentMarkers: fires ? [for (final incident in app.mapIncidents) if (incident.mapPoint case final point?) (point: point, severity: incident.severity.name, active: incident.status.isActive)] : const [],
             focus: fires ? selectedIncident?.mapPoint : null,
             onIncidentTap: (point) {
               final incident = incidents.where((i) => i.mapPoint == point).firstOrNull;

@@ -6,8 +6,12 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 
 import '../constants.dart';
+import '../config/map_bounds.dart';
 import '../fw_screen.dart';
 import '../models/incident_point.dart';
+import 'incident_marker.dart';
+
+export 'incident_marker.dart' show IncidentMarkerData;
 
 const _buildToken = String.fromEnvironment('MAPBOX_ACCESS_TOKEN');
 
@@ -30,23 +34,30 @@ class ManilaMap extends StatefulWidget {
     super.key,
     this.height,
     this.interactive = false,
-    this.incidentPoints = const [],
+    this.incidentMarkers = const [],
     this.focus,
     this.onIncidentTap,
+    this.onLocationPick,
   });
 
   final double? height;
   final bool interactive;
-  final List<IncidentPoint> incidentPoints;
+  final List<IncidentMarkerData> incidentMarkers;
   final IncidentPoint? focus;
   final ValueChanged<IncidentPoint>? onIncidentTap;
+  final ValueChanged<IncidentPoint>? onLocationPick;
 
   @override
   State<ManilaMap> createState() => _ManilaMapState();
 }
 
 class _ManilaMapState extends State<ManilaMap> {
-  CircleAnnotationManager? _manager;
+  PointAnnotationManager? _manager;
+  CircleAnnotationManager? _rings;
+  Timer? _pulseTimer;
+  bool _reduceMotion = false;
+  bool _syncing = false;
+  bool _paintingPulse = false;
   MapboxMap? _map;
   final _pointByAnnotation = <String, IncidentPoint>{};
   Cancelable? _tapEvents;
@@ -58,17 +69,35 @@ class _ManilaMapState extends State<ManilaMap> {
 
   Future<void> _onMapCreated(MapboxMap map) async {
     _map = map;
+    if (widget.onLocationPick != null) {
+      map.addInteraction(TapInteraction.onMap((event) {
+        final position = event.point.coordinates;
+        widget.onLocationPick?.call((longitude: position.lng.toDouble(), latitude: position.lat.toDouble()));
+      }));
+    }
     try {
-      final manager = await map.annotations.createCircleAnnotationManager();
+      final bounds = configuredMapBounds;
+      if (bounds != null) {
+        await map.setBounds(CameraBoundsOptions(bounds: CoordinateBounds(
+          southwest: _geo(bounds.southwest),
+          northeast: _geo(bounds.northeast),
+          infiniteBounds: false,
+        )));
+      }
+      final rings = await map.annotations.createCircleAnnotationManager();
+      final manager = await map.annotations.createPointAnnotationManager();
+      await manager.setIconAllowOverlap(true);
+      await manager.setIconIgnorePlacement(true);
       if (!mounted || _map != map) return;
       _manager = manager;
+      _rings = rings;
       _tapEvents?.cancel();
       _tapEvents = manager.tapEvents(
         onTap: (annotation) {
           final point = _pointByAnnotation[annotation.id];
           if (mounted &&
               point != null &&
-              widget.incidentPoints.contains(point)) {
+              widget.incidentMarkers.any((marker) => marker.point == point)) {
             widget.onIncidentTap?.call(point);
           }
         },
@@ -83,36 +112,91 @@ class _ManilaMapState extends State<ManilaMap> {
     final manager = _manager;
     if (manager == null) return;
     final revision = ++_revision;
-    final points = widget.incidentPoints.toSet().toList(growable: false);
+    final points = widget.incidentMarkers.toSet().toList(growable: false);
     _updates = _updates.then((_) async {
       if (!mounted || revision != _revision) return;
+      _syncing = true;
+      _pulseTimer?.cancel();
       try {
         _pointByAnnotation.clear();
         await manager.deleteAll();
+        await _rings?.deleteAll();
         if (!mounted || revision != _revision || points.isEmpty) return;
-        final annotations = await manager.createMulti([
-          for (final point in points)
-            CircleAnnotationOptions(
-              geometry: _geo(point),
-              circleColor: 0xFFB91C1C,
-              circleRadius: 8,
-              circleStrokeColor: 0xFFFFFFFF,
-              circleStrokeWidth: 2,
-            ),
-        ]);
+        final active = points.where((marker) => marker.active);
+        if (active.isNotEmpty) {
+          await _rings?.setCircleRadius(10);
+          await _rings?.setCircleStrokeOpacity(0.45);
+          await _rings?.createMulti([
+            for (final marker in active)
+              CircleAnnotationOptions(
+                geometry: _geo(marker.point),
+                circleOpacity: 0,
+                circleStrokeColor: incidentMarkerColor(marker.severity),
+                circleStrokeWidth: 2,
+              ),
+          ]);
+        }
+        final options = <PointAnnotationOptions>[];
+        for (final marker in points) {
+          options.add(PointAnnotationOptions(
+            geometry: _geo(marker.point),
+            image: await incidentMarkerImage(incidentMarkerColor(marker.severity)),
+            iconAnchor: IconAnchor.BOTTOM,
+            iconSize: 0.5,
+          ));
+        }
+        if (!mounted || revision != _revision) return;
+        final annotations = await manager.createMulti(options);
+        if (mounted && revision == _revision && active.isNotEmpty && !_reduceMotion) {
+          _startPulse();
+        }
         if (!mounted || revision != _revision) return;
         for (var i = 0; i < annotations.length && i < points.length; i++) {
           final annotation = annotations[i];
-          if (annotation != null) _pointByAnnotation[annotation.id] = points[i];
+          if (annotation != null) _pointByAnnotation[annotation.id] = points[i].point;
         }
       } on Exception {
         // Native map may be tearing down when leaving the screen.
+      } finally {
+        _syncing = false;
+      }
+    });
+  }
+
+  void _startPulse() {
+    _pulseTimer?.cancel();
+    _pulseTimer = Timer.periodic(const Duration(milliseconds: 100), (timer) async {
+      final rings = _rings;
+      if (!mounted || rings == null || _syncing || _paintingPulse) return;
+      final phase = (timer.tick % 18) / 18;
+      _paintingPulse = true;
+      try {
+        await rings.setCircleRadius(8 + 15 * phase);
+        if (mounted && timer.isActive) {
+          await rings.setCircleStrokeOpacity(0.65 * (1 - phase));
+        }
+      } on Exception {
+        timer.cancel();
+      } finally {
+        _paintingPulse = false;
       }
     });
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduced = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (_reduceMotion != reduced) {
+      _reduceMotion = reduced;
+      _pulseTimer?.cancel();
+      _syncPoints();
+    }
+  }
+
+  @override
   void dispose() {
+    _pulseTimer?.cancel();
     _tapEvents?.cancel();
     super.dispose();
   }
@@ -120,7 +204,7 @@ class _ManilaMapState extends State<ManilaMap> {
   @override
   void didUpdateWidget(covariant ManilaMap oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!listEquals(oldWidget.incidentPoints, widget.incidentPoints)) {
+    if (!listEquals(oldWidget.incidentMarkers, widget.incidentMarkers)) {
       _syncPoints();
     }
     final focus = widget.focus;
@@ -159,10 +243,15 @@ class _ManilaMapState extends State<ManilaMap> {
       );
     } else {
       final focus = widget.focus;
+      final bounds = configuredMapBounds;
+      final defaultPoint = bounds == null
+          ? (longitude: 120.9865, latitude: 14.59)
+          : (longitude: (bounds.southwest.longitude + bounds.northeast.longitude) / 2,
+             latitude: (bounds.southwest.latitude + bounds.northeast.latitude) / 2);
       content = MapWidget(
         onMapCreated: _onMapCreated,
         viewport: CameraViewportState(
-          center: _geo(focus ?? (longitude: 120.9865, latitude: 14.59)),
+          center: _geo(focus ?? defaultPoint),
           zoom: focus == null ? 11.8 : 14,
           bearing: 0,
           pitch: 0,

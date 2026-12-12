@@ -37,6 +37,12 @@ test('loads all pages of authorized active incidents without duplicate pins', as
   assert.deepEqual(result, [{ id: '1', status: 'dispatched' }, { id: '2', status: 'contained' }]);
 });
 
+test('only active incidents are marked for the emergency pulse', () => {
+  const point = { id: 'incident-1', coordinates: [121.2, 14.59] };
+  assert.equal(toIncidentMapPoint({ ...point, status: 'verified' }).active, true);
+  assert.equal(toIncidentMapPoint({ ...point, status: 'resolved' }).active, false);
+});
+
 test('heatmap uses pin coordinates without incident or reporter identifiers', () => {
   const point = toIncidentMapPoint({
     id: 'incident-1', incidentCode: 'FW-1', coordinates: [121.2, 14.59],

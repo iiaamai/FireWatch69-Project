@@ -411,6 +411,7 @@ class ResidentAppState extends ChangeNotifier {
     final now = DateTime.now();
     myIncident = Incident(
       id: 'local-sos',
+      mapPoint: draft.mapPoint,
       incidentCode: 'FW69-2026-0146',
       addressText: draft.location.trim().isNotEmpty ? draft.location.trim() : '',
       area: 'Barangay 69, Tondo, Manila',
