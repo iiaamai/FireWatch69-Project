@@ -77,7 +77,7 @@ function CenterFormFields({ center, onSave, onClose }) {
           <div>
             <p className="mb-1 text-sm font-medium text-neutral-text">Map location</p>
             <IncidentMap className="h-72" showLegend={false} pickedPoint={point} onPick={setPoint} />
-            <p className={`mt-1 text-xs ${errors.point ? 'text-alert-critical-text' : 'text-neutral-text-muted'}`}>{errors.point ?? (point ? `Pinned at grid ${point.x}, ${point.y}` : 'Click the map to drop a pin.')}</p>
+            <p className={`mt-1 text-xs ${errors.point ? 'text-alert-critical-text' : 'text-neutral-text-muted'}`}>{errors.point ?? (point ? `Pinned at grid ${point.x}, ${point.y}` : 'Map preview only. Location picking is not enabled yet.')}</p>
           </div>
         </div>
       </DialogContent>

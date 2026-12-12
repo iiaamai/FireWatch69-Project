@@ -1,4 +1,5 @@
 import '../models/models.dart';
+import '../models/incident_point.dart';
 
 Severity severityFromApi(String? value) {
   return switch (value) {
@@ -102,6 +103,12 @@ AssignedIncident mapApiToAssignedIncident({
   return AssignedIncident(
     id: incidentJson['id'] as String,
     assignmentId: assignmentId,
+    mapPoint: assignmentId.isNotEmpty &&
+            const {"assigned", "accepted", "en_route", "on_scene"}
+                .contains(assignmentJson?["status"]) &&
+            !status.isComplete
+        ? incidentPointFromLocation(incidentJson["location"])
+        : null,
     incidentCode: incidentJson['incidentCode'] as String? ?? '',
     addressText: address?.isNotEmpty == true ? address! : 'Barangay 69, Tondo, Manila',
     landmark: landmark?.isNotEmpty == true ? landmark! : '',

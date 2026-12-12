@@ -12,6 +12,7 @@ import '../services/incident_api_service.dart';
 import '../state/resident_app_state.dart';
 import '../utils/form_field_errors.dart';
 import '../widgets/fw_widgets.dart';
+import '../widgets/manila_map.dart';
 import '../widgets/profile_form_sheet.dart';
 import '../widgets/wait_splash.dart';
 
@@ -1238,12 +1239,12 @@ class _ReportLocationMapCard extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            const MapPlaceholder(height: 200, showLegend: false),
+            const ManilaMap(),
             Positioned(
               left: 12.w,
               top: 12.h,
               child: Text(
-                'YOUR CURRENT LOCATION',
+                'AREA MAP PREVIEW',
                 style: TextStyle(
                   fontSize: 10.sp,
                   fontWeight: FontWeight.w600,
@@ -1252,7 +1253,6 @@ class _ReportLocationMapCard extends StatelessWidget {
                 ),
               ),
             ),
-            Center(child: Icon(Icons.location_on, size: 40.sp, color: Fw69Colors.neutralActive)),
           ],
         ),
       ),

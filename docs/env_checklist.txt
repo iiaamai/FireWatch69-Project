@@ -24,7 +24,6 @@ Backend (server/) — Phase 1 (use now):
 
 Backend (server/) — later phases:
 - MOBILE_DEEP_LINK_SCHEME= (if needed)
-- MAPBOX_TOKEN_SERVER_SIDE= (only if a server-side token is needed)
 - FIREBASE_PROJECT_ID=
 - FIREBASE_CLIENT_EMAIL=
 - FIREBASE_PRIVATE_KEY= (protect carefully; prefer a secret manager in production)

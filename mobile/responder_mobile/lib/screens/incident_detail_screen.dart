@@ -6,6 +6,7 @@ import '../fw_screen.dart';
 import '../models/models.dart';
 import '../widgets/incident_live_viewer.dart';
 import '../widgets/fw_widgets.dart';
+import '../widgets/manila_map.dart';
 
 const _detailAutoUpdateLabel = 'Auto-updating · 5s ago';
 
@@ -372,7 +373,10 @@ class _MapStatsCard extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                const MapPlaceholder(fullBleed: true, showLegend: false),
+                ManilaMap(
+                  incidentPoints: [?incident.currentMapPoint],
+                  focus: incident.currentMapPoint,
+                ),
                 Positioned(
                   top: 10.h,
                   left: 10.w,
@@ -384,7 +388,7 @@ class _MapStatsCard extends StatelessWidget {
                       border: Border.all(color: Fw69Colors.neutralBorder),
                     ),
                     child: Text(
-                      'OUTSIDE INCIDENT AREA',
+                      'AREA MAP PREVIEW',
                       style: TextStyle(fontSize: 9.sp, fontWeight: FontWeight.w700, letterSpacing: 0.4),
                     ),
                   ),

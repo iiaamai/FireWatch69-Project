@@ -22,15 +22,17 @@ import { Select } from '../components/Select.jsx';
 import { TABLE_PAGE_SIZE } from '../constants/pagination.js';
 import { slicePage } from '../utils/clientPagination.js';
 import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.js';
-import { Toggle } from '../components/Toggle.jsx';
 import { ConfirmDialog } from '../components/ConfirmDialog.jsx';
 import { useAppData } from '../contexts/AppDataContext.jsx';
-import { INCIDENT_STAGES, incidentStatusMeta, isActiveIncident, severityMeta, severityOrder } from '../utils/status.js';
+import { useActiveMapIncidents } from '../hooks/useActiveMapIncidents.js';
+import { toIncidentMapPoint } from '../utils/incidentMapData.js';
+import { INCIDENT_STAGES, incidentStatusMeta, severityMeta, severityOrder } from '../utils/status.js';
 import { ResetFiltersButton } from '../components/ResetFiltersButton.jsx';
 
 export function Dashboard() {
   const navigate = useNavigate();
   const { incidents, teams, centers, history, setIncidentStatus } = useAppData();
+  const activeMap = useActiveMapIncidents();
   const [dashParams, setDashParams] = useListQueryParams({
     activePage: { key: 'activePage', default: 1, parse: parsePageParam },
     centersPage: { key: 'centersPage', default: 1, parse: parsePageParam },
@@ -38,16 +40,14 @@ export function Dashboard() {
   const [severity, setSeverity] = useState('all');
   const [status, setStatus] = useState('all');
   const [teamFilter, setTeamFilter] = useState('all');
-  const [showCenters, setShowCenters] = useState(true);
   const [focus, setFocus] = useState(null);
   const [advanceTarget, setAdvanceTarget] = useState(null);
-  const [selectedId, setSelectedId] = useState(null);
   const activeListColRef = useRef(null);
   const [evacPanelMaxHeight, setEvacPanelMaxHeight] = useState(null);
 
   const active = useMemo(
-    () => incidents.filter((i) => isActiveIncident(i.status)).sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]),
-    [incidents],
+    () => [...activeMap.incidents].sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]),
+    [activeMap.incidents],
   );
   const critical = active.find((i) => i.severity === 'critical') ?? active[0];
   const respondingTeams = teams.filter((t) => ['dispatched', 'en_route', 'on_scene'].includes(t.status));
@@ -61,13 +61,13 @@ export function Dashboard() {
   const resolvedThisMonth = sept.filter((h) => h.finalStatus === 'resolved').length + incidents.filter((i) => i.status === 'resolved').length;
   const resolvedPrev = aug.filter((h) => h.finalStatus === 'resolved').length;
 
-  const mapIncidents = incidents.filter(
+  const mapIncidents = active.filter(
     (i) =>
       (severity === 'all' || i.severity === severity) &&
-      (status === 'all' ? isActiveIncident(i.status) : i.status === status) &&
+      (status === 'all' || i.status === status) &&
       (teamFilter === 'all' || i.assignedTeamId === teamFilter),
   );
-  const mapTeams = teams.filter((t) => teamFilter === 'all' || t.id === teamFilter);
+  const mapPoints = mapIncidents.map((incident) => toIncidentMapPoint(incident, activeMap.useMockData)).filter(Boolean);
 
   const activePaged = useMemo(
     () => slicePage(mapIncidents, dashParams.activePage, TABLE_PAGE_SIZE),
@@ -110,14 +110,12 @@ export function Dashboard() {
   }, [activePaged.rows.length, dashParams.activePage, mapIncidents.length]);
 
   const flyTo = (id) => {
-    const inc = incidents.find((i) => i.id === id);
-    if (!inc) return;
-    setSelectedId(id);
-    setFocus({ point: inc.position, key: Date.now() });
+    const point = mapPoints.find((entry) => entry.id === id);
+    if (point) setFocus({ coordinates: point.coordinates, key: Date.now() });
   };
 
   const advance = (id) => {
-    const inc = incidents.find((i) => i.id === id);
+    const inc = active.find((i) => i.id === id);
     if (!inc) return;
     const next = INCIDENT_STAGES[INCIDENT_STAGES.indexOf(inc.status) + 1];
     if (next) setIncidentStatus(id, next);
@@ -127,7 +125,7 @@ export function Dashboard() {
     { label: 'Manage Fire Incidents', icon: ListChecksIcon, onClick: () => navigate('/incidents') },
     { label: 'Open Live Responder Map', icon: NavigationIcon, onClick: () => navigate('/responders') },
     { label: 'Open Live Incident Video', icon: VideoIcon, onClick: () => document.getElementById('live-video-title')?.scrollIntoView({ behavior: 'smooth', block: 'center' }) },
-    { label: showCenters ? 'Hide Evacuation Centers' : 'Show Evacuation Centers', icon: TentIcon, onClick: () => setShowCenters((s) => !s) },
+    { label: 'Open Evacuation Centers', icon: TentIcon, onClick: () => navigate('/evacuation') },
   ];
 
   return (
@@ -200,7 +198,6 @@ export function Dashboard() {
               </h2>
               <p className="text-xs text-neutral-text-muted">{mapIncidents.length} incidents · {respondingTeams.length} teams deployed</p>
             </div>
-            <Toggle checked={showCenters} onChange={setShowCenters} label="Evacuation centers" size="small" />
           </div>
           <div className="mb-3 grid grid-cols-2 gap-2 md:grid-cols-4">
             <Select
@@ -213,7 +210,7 @@ export function Dashboard() {
               placeholder="Status"
               value={status}
               onChange={(v) => setStatus(v)}
-              options={[{ value: 'all', label: 'All active statuses' }, ...INCIDENT_STAGES.map((s) => ({ value: s, label: incidentStatusMeta[s].label }))]}
+              options={[{ value: 'all', label: 'All active statuses' }, ...INCIDENT_STAGES.filter((s) => s !== 'resolved').map((s) => ({ value: s, label: incidentStatusMeta[s].label }))]}
             />
             <Select
               placeholder="Response team"
@@ -221,7 +218,7 @@ export function Dashboard() {
               onChange={(v) => setTeamFilter(v)}
               options={[{ value: 'all', label: 'All teams' }, ...teams.map((t) => ({ value: t.id, label: t.name }))]}
             />
-            <Select placeholder="Fly to incident…" onChange={(v) => flyTo(v)} options={active.map((i) => ({ value: i.id, label: `${i.incidentCode} · ${i.location}` }))} />
+            <Select placeholder="Fly to incident…" onChange={(v) => flyTo(v)} options={mapPoints.map((point) => ({ value: point.id, label: point.label }))} />
             <ResetFiltersButton
               onClick={() => {
                 setSeverity('all');
@@ -233,15 +230,12 @@ export function Dashboard() {
           </div>
           <IncidentMap
             className="h-[420px] lg:h-[480px]"
-            incidents={mapIncidents}
-            teams={mapTeams}
-            centers={centers}
-            showCenters={showCenters}
-            selectedIncidentId={selectedId}
+            mode="pins"
+            ariaLabel="Map of active FireWatch incidents"
+            points={mapPoints}
             onSelectIncident={(id) => navigate(`/incidents?id=${id}`)}
-            onSelectTeam={(id) => navigate(`/responders?team=${id}`)}
-            onSelectCenter={() => navigate('/evacuation')}
             focus={focus}
+            dataMessage={activeMap.error ?? (!activeMap.loaded ? 'Loading active incidents…' : (mapPoints.length === 0 ? 'No active incident locations to show.' : null))}
           />
         </section>
 

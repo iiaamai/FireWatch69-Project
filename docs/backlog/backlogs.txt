@@ -95,12 +95,33 @@ DECEMBER 19-20 - LIVE VIEWER HARDENING [IMPLEMENTED EARLY; MANUAL QA PENDING]
 - Open decision: whether to disconnect viewers already watching after
   reassignment or incident closure. No policy behavior changed.
 
-DECEMBER 26–27 — DEVICE QA AND FIXES [PLANNED]
+DECEMBER 26-27 - MAPBOX WEB [IMPLEMENTED EARLY; MANUAL QA PENDING]
+- Base map on all eight web surfaces. Initial viewport: City of Manila,
+  Metro Manila, Philippines. No hard boundaries or panning restrictions.
+- Incident Details pins the selected report; Dashboard pins active incidents
+  across all API pages; Heatmap shows density for those active locations.
+- Local web build, targeted tests and lint passed. Live QA needs the public
+  VITE_MAPBOX_ACCESS_TOKEN in client/.env. See docs/mapbox_integration_plan.md.
+- Non-incident overlays and location picking remain deferred.
+
+MAPBOX FLUTTER BASE MAPS [IMPLEMENTED EARLY; MANUAL DEVICE QA PENDING]
+- Resident: Home, Map and report-area preview. Responder: Map, incidents,
+  incident detail and navigation preview. Manila initial view, no locked boundary.
+- Blank MAPBOX_ACCESS_TOKEN in each app .env/.env.example; use a public mobile
+  token for device QA. No new tracking, heatmap, or routing on mobile.
+- Incident pins: active assignments only on Responder; active owned reports
+  plus read-only incident alerts delivered to the signed-in resident.
+- Pins show saved coordinates, not verified GPS. Manual checks: reassignment,
+  denied/unrelated incidents, resident read-only alerts, and invalid locations.
+- Check each screen on device and confirm map gestures, attribution, and existing
+  workflows. Details in docs/mapbox_integration_plan.md. LiveKit QA stays separate.
+
+LIVEKIT DEVICE QA AND FIXES [MANUAL QA PENDING; TRACK SEPARATELY]
 - Test resident and guest publishing on physical devices with both official
   portal roles and an assigned responder watching in their respective apps.
 - Check camera switching, End video, early viewer arrival, denied permissions,
   lost connectivity, expired tokens, unauthorized viewing, and reassignment.
-- Fix issues found within the remaining weekend time. Acceptance requires a
+- Fix issues found within the available QA time. Acceptance requires a
   successful live stream for both reporter types and authorized viewing.
 
 AFTER DECEMBER — RECORDING AND REPLAY [DEFERRED]

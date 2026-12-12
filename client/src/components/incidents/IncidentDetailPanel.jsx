@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   XIcon,
@@ -27,10 +27,11 @@ import { IncidentMap } from '../map/IncidentMap.jsx';
 import { INCIDENT_STAGES, incidentStatusMeta, severityMeta, teamStatusMeta } from '../../utils/status.js';
 import { formatDateTime, timeAgo } from '../../utils/time.js';
 import { nearestStreet } from '../../utils/geo.js';
+import { toIncidentMapPoint } from '../../utils/incidentMapData.js';
 
 export function IncidentDetailPanel({ incident, initialTab = 'overview', onClose }) {
   const navigate = useNavigate();
-  const { teams, centers, assignTeam, retryDispatch, setIncidentStatus, setMediaStatus } = useAppData();
+  const { teams, assignTeam, retryDispatch, setIncidentStatus, setMediaStatus, useMockData } = useAppData();
   const [tab, setTab] = useState(initialTab === 'live' ? 'overview' : initialTab);
   const [tabKey, setTabKey] = useState(0);
   const [assignOpen, setAssignOpen] = useState(false);
@@ -43,7 +44,7 @@ export function IncidentDetailPanel({ incident, initialTab = 'overview', onClose
   const resolved = incident.status === 'resolved';
   const liveVideoAvailable = !resolved && ['resident_app', 'guest_app'].includes(incident.reportSource);
   const pendingMedia = incident.media.filter((m) => m.status === 'pending').length;
-  const miniFocus = useMemo(() => ({ point: incident.position, key: 1, zoom: 2 }), [incident.position]);
+  const mapPoint = toIncidentMapPoint(incident, useMockData);
 
   const openTab = (t) => {
     setTab(t);
@@ -163,13 +164,11 @@ export function IncidentDetailPanel({ incident, initialTab = 'overview', onClose
             )}
             <IncidentMap
               className="h-44"
-              incidents={[incident]}
-              teams={team ? [team] : []}
-              centers={centers}
-              showLegend={false}
-              cluster={false}
-              selectedIncidentId={incident.id}
-              focus={miniFocus}
+              mode="pins"
+              ariaLabel={`Location of ${incident.incidentCode}`}
+              points={mapPoint ? [mapPoint] : []}
+              focus={mapPoint}
+              dataMessage={!mapPoint ? 'This report has no valid map location.' : undefined}
             />
             <p className="mt-4 text-sm leading-relaxed text-neutral-text-muted">{incident.description}</p>
             <dl className="mt-4 divide-y divide-neutral-border rounded-md border border-neutral-border">

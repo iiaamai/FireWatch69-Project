@@ -6,6 +6,7 @@ import 'package:permission_handler/permission_handler.dart';
 import '../config/app_config.dart';
 import '../data/seed_data.dart';
 import '../models/models.dart';
+import '../models/incident_point.dart';
 import '../services/auth_api_service.dart';
 import '../services/evacuation_api_service.dart';
 import '../services/http_client.dart';
@@ -54,6 +55,25 @@ class ResidentAppState extends ChangeNotifier {
   bool liveLoading = false;
 
   List<Incident> _nearbyCatalog = [];
+  List<Incident> _notifiedMapIncidents = [];
+  String? _mapAlertRecipient;
+
+  List<Incident> get mapIncidents {
+    if (!isVerified && !isGuest) return const [];
+    final authenticated = isVerified && _userId != null;
+    final submitted = myIncident;
+    return selectResidentMapIncidents(
+      ownReports: authenticated
+          ? myReports
+          : [?submitted],
+      recipientAlerts: authenticated && _mapAlertRecipient == _userId
+          ? _notifiedMapIncidents
+          : const [],
+    );
+  }
+
+  List<IncidentPoint> get incidentMapPoints =>
+      mapIncidents.map((i) => i.mapPoint).nonNulls.toList(growable: false);
   List<Incident> _pastReports = [];
   List<FeedItem> _recentUpdates = [];
   List<EvacCenter> _evacCenters = [];
@@ -202,6 +222,8 @@ class ResidentAppState extends ChangeNotifier {
     }
     role = null;
     _userId = null;
+    _mapAlertRecipient = null;
+    _notifiedMapIncidents = [];
     myIncident = null;
     _guestLiveCredential = null;
     _bannerTimer?.cancel();
@@ -232,6 +254,7 @@ class ResidentAppState extends ChangeNotifier {
         _pastReports = await _incidentApi.fetchMyIncidents(_userId!);
         final activeMine = _pastReports.where((i) => i.status.isActive).toList();
         myIncident = activeMine.isNotEmpty ? activeMine.first : null;
+        await _refreshMapAlerts();
         try {
           _evacCenters = await _evacuationApi.fetchCenters();
         } catch (_) {
@@ -248,6 +271,29 @@ class ResidentAppState extends ChangeNotifier {
     } finally {
       liveLoading = false;
       notifyListeners();
+    }
+  }
+
+  Future<void> _refreshMapAlerts() async {
+    final userId = _userId;
+    _mapAlertRecipient = null;
+    _notifiedMapIncidents = [];
+    if (userId == null || !isVerified) return;
+    try {
+      final notifiedIds = await _incidentApi.fetchNotifiedIncidentIds();
+      final catalog = {for (final incident in _nearbyCatalog) incident.id: incident};
+      final alerts = <Incident>[];
+      for (final id in notifiedIds) {
+        if (!isVerified || _userId != userId) return;
+        final incident = catalog[id] ??
+            await _incidentApi.fetchNotifiedMapIncident(id, userId: userId);
+        if (incident != null && incident.status.isActive) alerts.add(incident);
+      }
+      if (!isVerified || _userId != userId) return;
+      _notifiedMapIncidents = alerts;
+      _mapAlertRecipient = userId;
+    } catch (_) {
+      // No confirmed recipient records means no non-owned incident pins.
     }
   }
 
@@ -448,6 +494,9 @@ class ResidentAppState extends ChangeNotifier {
 
   Incident? getIncident(String id) {
     if (myIncident?.id == id) return myIncident;
+    for (final i in mapIncidents) {
+      if (i.id == id) return i;
+    }
     for (final i in _nearbyCatalog) {
       if (i.id == id) return i;
     }

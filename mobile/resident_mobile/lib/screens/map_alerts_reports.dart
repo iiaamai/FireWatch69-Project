@@ -7,6 +7,7 @@ import '../constants.dart';
 import '../models/models.dart';
 import '../state/resident_app_state.dart';
 import '../widgets/fw_widgets.dart';
+import '../widgets/manila_map.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key, this.focusId});
@@ -97,7 +98,7 @@ class _VerifiedMapBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final incidents = app.activeNearby;
+    final incidents = app.mapIncidents;
     final selectedIncident = incidents.where((i) => i.id == selectedIncidentId).firstOrNull;
     final selectedEvac = app.evacCenters.where((c) => c.id == selectedEvacId).firstOrNull;
     final nearest = _nearestEvac();
@@ -108,7 +109,17 @@ class _VerifiedMapBody extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        const Positioned.fill(child: MapPlaceholder(fullBleed: true, showLegend: false)),
+        Positioned.fill(
+          child: ManilaMap(
+            interactive: true,
+            incidentPoints: fires ? app.incidentMapPoints : const [],
+            focus: fires ? selectedIncident?.mapPoint : null,
+            onIncidentTap: (point) {
+              final incident = incidents.where((i) => i.mapPoint == point).firstOrNull;
+              if (fires && incident != null) onSelectIncident(incident.id);
+            },
+          ),
+        ),
         SafeArea(
           child: Column(
             children: [

@@ -1,3 +1,5 @@
+import 'incident_point.dart';
+
 enum Severity { critical, high, medium, low }
 
 extension SeverityUi on Severity {
@@ -92,6 +94,7 @@ class AssignedIncident {
     required this.timeline,
     required this.updates,
     this.hasVideo = false,
+    this.mapPoint,
     this.supportsLiveVideo = false,
     this.assignmentId = '',
   });
@@ -116,6 +119,9 @@ class AssignedIncident {
   final List<TimelineEvent> timeline;
   final List<IncidentUpdate> updates;
   final bool hasVideo;
+  final IncidentPoint? mapPoint;
+
+  IncidentPoint? get currentMapPoint => status.isComplete ? null : mapPoint;
   final bool supportsLiveVideo;
 
   AssignedIncident copyWith({IncidentStatus? status, List<TimelineEvent>? timeline}) {
@@ -140,6 +146,7 @@ class AssignedIncident {
       timeline: timeline ?? this.timeline,
       updates: updates,
       hasVideo: hasVideo,
+      mapPoint: mapPoint,
       supportsLiveVideo: supportsLiveVideo,
     );
   }

@@ -7,6 +7,7 @@ import '../fw_screen.dart';
 import '../models/models.dart';
 import '../state/responder_app_state.dart';
 import '../widgets/fw_widgets.dart';
+import '../widgets/manila_map.dart';
 
 class NavigationScreen extends StatelessWidget {
   const NavigationScreen({super.key});
@@ -28,7 +29,13 @@ class NavigationScreen extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          const Positioned.fill(child: MapPlaceholder(fullBleed: true, showLegend: false)),
+          Positioned.fill(
+            child: ManilaMap(
+              interactive: true,
+              incidentPoints: [?incident.currentMapPoint],
+              focus: incident.currentMapPoint,
+            ),
+          ),
           SafeArea(
             bottom: false,
             child: Column(
@@ -55,7 +62,7 @@ class NavigationScreen extends StatelessWidget {
                               decoration: const BoxDecoration(color: Fw69Colors.statusLiveGps, shape: BoxShape.circle),
                             ),
                             SizedBox(width: 6.w),
-                            Text('Live Location: ON', style: TextStyle(fontSize: 11.sp, fontWeight: FontWeight.w600)),
+                            Text('Navigation preview', style: TextStyle(fontSize: 11.sp, fontWeight: FontWeight.w600)),
                           ],
                         ),
                       ),

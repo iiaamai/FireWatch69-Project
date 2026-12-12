@@ -379,7 +379,7 @@ class ResponderAppState extends ChangeNotifier {
 
   void setTab(AppTab next) {
     tab = next;
-    if (!useMock && signedIn && (next == AppTab.alerts || next == AppTab.team)) {
+    if (!useMock && signedIn && (next == AppTab.alerts || next == AppTab.team || next == AppTab.map)) {
       refreshLiveData();
     } else {
       notifyListeners();
@@ -507,6 +507,12 @@ class ResponderAppState extends ChangeNotifier {
       await refreshLiveData();
       return;
     }
+    final assignmentRows = await _assignmentApi.fetchAssignments();
+    final assignment = assignmentRows.where((row) => row["id"] == assignmentId && row["incidentId"] == id).firstOrNull;
+    if (assignment == null) {
+      await refreshLiveData();
+      return;
+    }
     final incidentJson = await _incidentApi.fetchIncident(id);
     final eventRows = await _incidentApi.fetchEvents(id);
     final updates = mapApiEventsToIncidentUpdates(eventRows);
@@ -514,6 +520,7 @@ class ResponderAppState extends ChangeNotifier {
       incidentJson: incidentJson,
       assignmentId: assignmentId,
       updates: updates,
+      assignmentJson: assignment,
     );
     incidents = incidents.map((i) => i.id == id ? mapped : i).toList();
     notifyListeners();

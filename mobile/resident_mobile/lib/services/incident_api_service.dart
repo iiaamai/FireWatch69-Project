@@ -20,6 +20,42 @@ class IncidentApiService {
         .toList();
   }
 
+  /// Loads only notification references belonging to the authenticated resident.
+  Future<Set<String>> fetchNotifiedIncidentIds() async {
+    final ids = <String>{};
+    var page = 1;
+    var totalPages = 1;
+    do {
+      final body = await _http.getJson('/notifications', query: {
+        'page': '$page',
+        'limit': '100',
+      });
+      final rows = body['data']['notifications'] as List<dynamic>? ?? [];
+      for (final row in rows.whereType<Map>()) {
+        final id = row['relatedIncident'];
+        if (id is String && id.isNotEmpty) ids.add(id);
+      }
+      final meta = body['meta'];
+      totalPages = meta is Map ? (meta['totalPages'] as int? ?? page) : page;
+      page++;
+      if (rows.isEmpty) break;
+    } while (page <= totalPages);
+    return ids;
+  }
+
+  Future<Incident?> fetchNotifiedMapIncident(String id, {required String userId}) async {
+    try {
+      final body = await _http.getJson('/incidents/$id');
+      return mapApiIncidentToUi(
+        body['data']['incident'] as Map<String, dynamic>,
+        currentUserId: userId,
+      );
+    } on ApiException catch (error) {
+      if (error.statusCode == 403 || error.statusCode == 404) return null;
+      rethrow;
+    }
+  }
+
   Future<List<Incident>> fetchPublicIncidentsAnonymous() async {
     final body = await _http.getJson(
       '/incidents',

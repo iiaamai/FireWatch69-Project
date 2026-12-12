@@ -1,3 +1,5 @@
+import 'incident_point.dart';
+
 // Layer B view models for resident/guest UI (docs/model + Magic Pattern screens).
 
 enum AppRole { verified, guest }
@@ -123,6 +125,7 @@ class Incident {
     this.reinforcement,
     this.isMine = false,
     this.hasVideo = false,
+    this.mapPoint,
   });
 
   final String id;
@@ -142,6 +145,7 @@ class Incident {
   final ReinforcementInfo? reinforcement;
   final bool isMine;
   final bool hasVideo;
+  final IncidentPoint? mapPoint;
 
   Incident copyWith({
     IncidentStatus? status,
@@ -169,6 +173,7 @@ class Incident {
       reinforcement: reinforcement,
       isMine: isMine ?? this.isMine,
       hasVideo: hasVideo ?? this.hasVideo,
+      mapPoint: mapPoint,
     );
   }
 }

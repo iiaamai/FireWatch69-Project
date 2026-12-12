@@ -1,4 +1,5 @@
 import { lngLatToMapPosition } from '../data/seed/geo.js';
+import { normalizeMapCoordinates } from './incidentMapData.js';
 
 const REPORT_SOURCE_LABELS = {
   resident_app: 'Resident',
@@ -95,6 +96,7 @@ function eventsToTimeline(events) {
 
 export function mapApiIncidentToUi(apiIncident, events = []) {
   const status = INCIDENT_STATUS_TO_UI[apiIncident.status] ?? apiIncident.status;
+  const coordinates = normalizeMapCoordinates(apiIncident.location?.coordinates);
   return {
     id: apiIncident.id,
     incidentCode: apiIncident.incidentCode,
@@ -106,7 +108,8 @@ export function mapApiIncidentToUi(apiIncident, events = []) {
     status,
     location: apiIncident.addressText ?? '',
     landmark: apiIncident.landmark ?? '',
-    position: lngLatToMapPosition(apiIncident.location.coordinates),
+    coordinates,
+    position: coordinates ? lngLatToMapPosition(coordinates) : { x: 0, y: 0 },
     addressText: apiIncident.addressText ?? '',
     peopleAffectedCount: apiIncident.peopleAffectedCount ?? 0,
     structuresAffected: apiIncident.impact?.structuresAffected ?? 0,

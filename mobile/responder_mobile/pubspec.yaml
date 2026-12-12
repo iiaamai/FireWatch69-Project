@@ -41,6 +41,8 @@ dependencies:
   shared_preferences: ^2.3.3
   livekit_client: 2.15.0
 
+  mapbox_maps_flutter: 3.37.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -6,7 +6,9 @@ import '../fw_screen.dart';
 import '../app.dart';
 import '../constants.dart';
 import '../models/models.dart';
+import '../models/incident_point.dart';
 import '../widgets/fw_widgets.dart';
+import '../widgets/manila_map.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
@@ -35,13 +37,23 @@ class _MapScreenState extends State<MapScreen> {
     }
     card ??= state.incidents.isEmpty ? null : state.incidents.first;
     final pinned = card;
+    final points = state.signedIn && _fires
+        ? state.incidents.map((i) => i.currentMapPoint).nonNulls.toList()
+        : const <IncidentPoint>[];
+    final focus = state.signedIn && _fires ? pinned?.currentMapPoint : null;
     final fireCount = state.incidents.where((i) => _resolved || !i.status.isComplete).length;
 
     return Scaffold(
       backgroundColor: Fw69Colors.neutralBg,
       body: Stack(
         children: [
-          const Positioned.fill(child: MapPlaceholder(fullBleed: true, showLegend: false)),
+          Positioned.fill(
+            child: ManilaMap(
+              interactive: true,
+              incidentPoints: points,
+              focus: focus,
+            ),
+          ),
           SafeArea(
             child: Column(
               children: [

@@ -6,6 +6,7 @@ import '../constants.dart';
 import '../models/models.dart';
 import '../state/resident_app_state.dart';
 import '../widgets/fw_widgets.dart';
+import '../widgets/manila_map.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -138,7 +139,7 @@ class _AroundYouCard extends StatelessWidget {
           SizedBox(height: 12.h),
           GestureDetector(
             onTap: () => app.goTab(const AppRoute.map()),
-            child: const MapPlaceholder(height: 160),
+            child: ManilaMap(height: 160, incidentPoints: app.incidentMapPoints),
           ),
         ],
       ),

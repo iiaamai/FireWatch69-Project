@@ -31,7 +31,7 @@ function CreateIncidentFields({ teamNames, nextNumber, onCreate, onClose }) {
   const submit = () => {
     const e = {};
     if (!date) e.date = 'Date and time are required.';
-    if (!point) e.point = 'Pick the incident location on the map.';
+    if (!point) e.point = 'Location picking is not enabled on this map yet.';
     if (!team) e.team = 'Select the responding team.';
     if (!(Number(response) > 0)) e.response = 'Enter minutes (> 0).';
     if (!(Number(resolution) > 0)) e.resolution = 'Enter minutes (> 0).';
@@ -81,10 +81,10 @@ function CreateIncidentFields({ teamNames, nextNumber, onCreate, onClose }) {
             <Input label="Cause" value={cause} onChange={(e) => setCause(e.target.value)} placeholder="e.g. Electrical overload" />
           </div>
           <div>
-            <p className="mb-1 text-sm font-medium text-neutral-text">Location (map picker)</p>
+            <p className="mb-1 text-sm font-medium text-neutral-text">Location map preview</p>
             <IncidentMap className="h-80" showLegend={false} pickedPoint={point} onPick={setPoint} />
             <p className={`mt-1 text-xs ${errors.point ? 'text-alert-critical-text' : 'text-neutral-text-muted'}`}>
-              {errors.point ?? (point ? `Nearest street: ${nearestStreet(point)} · grid ${point.x}, ${point.y}` : 'Click the map to place the incident.')}
+              {errors.point ?? (point ? `Nearest street: ${nearestStreet(point)} · grid ${point.x}, ${point.y}` : 'Map preview only. Location picking is not enabled yet.')}
             </p>
           </div>
         </div>

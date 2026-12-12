@@ -7,6 +7,7 @@ import '../app.dart';
 import '../constants.dart';
 import '../models/models.dart';
 import '../widgets/fw_widgets.dart';
+import '../widgets/manila_map.dart';
 
 class IncidentsScreen extends StatefulWidget {
   const IncidentsScreen({super.key});
@@ -128,7 +129,12 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const MapPlaceholder(height: 220, showLegend: true),
+                          ManilaMap(
+                            height: 220,
+                            incidentPoints: state.signedIn
+                                ? list.map((i) => i.currentMapPoint).nonNulls.toList()
+                                : const [],
+                          ),
                           SizedBox(height: 10.h),
                           Text(
                             list.isEmpty ? 'No incidents in this tab' : 'Tap a card below · ${list.length} shown',

@@ -4,8 +4,8 @@ import { mapApiIncidentToHistoryRow } from '../utils/historyApiMap.js';
 import { mapPositionToLngLat } from '../data/seed/geo.js';
 import { TABLE_PAGE_SIZE } from '../constants/pagination.js';
 
-export async function fetchIncidentsPage(params = {}) {
-  const body = await apiFetch(`/incidents${buildQuery({ limit: TABLE_PAGE_SIZE, ...params })}`);
+export async function fetchIncidentsPage(params = {}, options) {
+  const body = await apiFetch(`/incidents${buildQuery({ limit: TABLE_PAGE_SIZE, ...params })}`, options);
   return {
     incidents: body.data.incidents.map((row) => mapApiIncidentToUi(row)),
     meta: body.meta,

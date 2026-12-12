@@ -1,4 +1,5 @@
 import '../models/models.dart';
+import '../models/incident_point.dart';
 
 Severity severityFromApi(String? value) {
   return switch (value) {
@@ -87,6 +88,7 @@ Incident mapApiIncidentToUi(Map<String, dynamic> json, {String? currentUserId, L
           ),
         ],
     isMine: isMine,
+    mapPoint: incidentPointFromLocation(json["location"]),
     hasVideo: (json['media'] as List?)?.isNotEmpty == true,
   );
 }
@@ -108,6 +110,25 @@ List<IncidentUpdate> mapApiEventsToUpdates(List<dynamic> events) {
           : 'Status update',
     );
   }).toList();
+}
+
+/// Alert rows come from the signed-in recipient's notification references.
+List<Incident> selectResidentMapIncidents({
+  required Iterable<Incident> ownReports,
+  required Iterable<Incident> recipientAlerts,
+}) {
+  final byId = <String, Incident>{};
+  for (final incident in recipientAlerts) {
+    if (incident.status.isActive && incident.mapPoint != null) {
+      byId[incident.id] = incident;
+    }
+  }
+  for (final incident in ownReports) {
+    if (incident.isMine && incident.status.isActive && incident.mapPoint != null) {
+      byId[incident.id] = incident;
+    }
+  }
+  return byId.values.toList(growable: false);
 }
 
 FeedItem feedFromIncident(Incident incident) {
