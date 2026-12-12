@@ -165,7 +165,8 @@ export function IncidentMap({
       role="region"
       aria-label={ariaLabel}
     >
-      <div ref={container} className="absolute inset-0" />
+      {/* Mapbox sets its container to relative; preserve full-panel positioning. */}
+      <div ref={container} className="inset-0" style={{ position: 'absolute' }} />
       {message && (
         <div className="absolute inset-0 z-[3] flex items-center justify-center bg-neutral-bg p-4 text-center" role="status">
           <p className="text-sm text-neutral-text-muted">{message}</p>
