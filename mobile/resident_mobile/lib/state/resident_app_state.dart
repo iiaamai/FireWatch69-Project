@@ -16,6 +16,8 @@ import '../services/session_guard.dart';
 import '../utils/incident_api_map.dart';
 import '../utils/user_facing_error.dart';
 
+typedef SosSubmissionResult = ({Incident? receipt, String? error, bool unconfirmed});
+
 class ResidentAppState extends ChangeNotifier {
   ResidentAppState({
     MockAuthService? auth,
@@ -53,6 +55,8 @@ class ResidentAppState extends ChangeNotifier {
   String? _userId;
   String? liveError;
   bool liveLoading = false;
+  bool _sosSending = false;
+  static const _sosTimeout = Duration(seconds: 15);
 
   List<Incident> _nearbyCatalog = [];
   List<Incident> _notifiedMapIncidents = [];
@@ -323,45 +327,71 @@ class ResidentAppState extends ChangeNotifier {
     return true;
   }
 
-  Future<String?> startReport(ReportDraft draft) async {
-    liveError = null;
-    _guestLiveCredential = null;
-    if (useMock) {
-      _startReportMock(draft);
-      return null;
+  Future<SosSubmissionResult> startReport(ReportDraft draft) async {
+    if (_sosSending) {
+      return (receipt: null, error: 'An SOS report is already sending.', unconfirmed: false);
     }
+    final guest = isGuest;
+    final userId = _userId;
+    if (!guest && (!isVerified || (!useMock && userId == null))) {
+      return (receipt: null, error: 'Sign in or continue as guest to report.', unconfirmed: false);
+    }
+    _sosSending = true;
     try {
+      if (useMock) {
+        _startReportMock(draft);
+        return (receipt: myIncident, error: null, unconfirmed: false);
+      }
+
       final Incident created;
-      if (isGuest) {
-        final result = await _incidentApi.submitGuestReport(draft);
+      String? guestCredential;
+      if (guest) {
+        final result = await _incidentApi.submitGuestReport(draft).timeout(_sosTimeout);
         created = result.incident;
-        _guestLiveCredential = result.liveCredential;
-      } else if (isVerified && _userId != null) {
-        created = await _incidentApi.submitResidentReport(userId: _userId!, draft: draft);
+        guestCredential = result.liveCredential;
       } else {
-        return 'Sign in or continue as guest to report.';
+        created = await _incidentApi
+            .submitResidentReport(userId: userId!, draft: draft)
+            .timeout(_sosTimeout);
       }
-      myIncident = created.copyWith(isMine: true);
-      _showBanner('Report submitted', myIncident!.id);
-      await refreshLiveData();
-      if (!isGuest) {
-        myIncident = _pastReports
-            .where((incident) => incident.id == created.id)
-            .firstOrNull
-            ?.copyWith(isMine: true) ?? created.copyWith(isMine: true);
+
+      if (created.id.trim().isEmpty || created.incidentCode.trim().isEmpty) {
+        return _unconfirmedSos();
       }
-      notifyListeners();
-      return null;
-    } on ApiException catch (e) {
-      liveError = userFacingMessage(error: e);
-      notifyListeners();
-      return liveError;
-    } catch (e) {
-      liveError = userFacingMessage(error: e);
-      notifyListeners();
-      return liveError;
+
+      final receipt = created.copyWith(isMine: true);
+      // There is no need to re-fetch alerts or video tokens to confirm receipt.
+      if ((guest && isGuest) || (!guest && isVerified && _userId == userId)) {
+        _guestLiveCredential = guestCredential;
+        myIncident = receipt;
+        if (!guest) {
+          _pastReports = [receipt, ..._pastReports.where((i) => i.id != receipt.id)];
+        }
+        _showBanner('Report received · #${receipt.incidentCode}', receipt.id);
+      }
+      return (receipt: receipt, error: null, unconfirmed: false);
+    } on ApiException catch (error) {
+      // Connection errors, gateway failures, and malformed acknowledgments
+      // cannot prove that the server did not already save the incident.
+      if (const {400, 401, 403, 422}.contains(error.statusCode)) {
+        return (receipt: null, error: userFacingMessage(error: error), unconfirmed: false);
+      }
+      return _unconfirmedSos();
+    } catch (_) {
+      return _unconfirmedSos();
+    } finally {
+      _sosSending = false;
     }
   }
+
+  SosSubmissionResult _unconfirmedSos() => (
+    receipt: null,
+    error: 'FireWatch could not confirm delivery. The report may already have been received. Check for an existing report before sending another. If you are in immediate danger, call emergency services.',
+    unconfirmed: true,
+  );
+
+  bool get canOpenSosVideo => sosCameraEnabled && !useMock &&
+      (!isGuest || _guestLiveCredential?.trim().isNotEmpty == true);
 
   Future<LiveAccess> requestMyLiveToken() async {
     final incident = myIncident;
@@ -404,7 +434,7 @@ class ResidentAppState extends ChangeNotifier {
         ),
       ],
     );
-    _showBanner('Report submitted', myIncident!.id);
+    _showBanner('Demo report (not sent)', myIncident!.id);
   }
 
   String _formatReportClock(DateTime dt) {

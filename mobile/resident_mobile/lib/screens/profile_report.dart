@@ -442,6 +442,9 @@ class _ReportFireScreenState extends State<ReportFireScreen> {
   final _notes = TextEditingController();
   bool _touched = false;
   DateTime? _confirmShownAt;
+  bool _sending = false;
+  String? _deliveryProblem;
+  Incident? _receipt;
 
   @override
   void initState() {
@@ -471,7 +474,7 @@ class _ReportFireScreenState extends State<ReportFireScreen> {
   @override
   Widget build(BuildContext context) {
     final app = ResidentScope.of(context);
-    return switch (_step) {
+    return PopScope(canPop: !_sending, child: switch (_step) {
       'locating' => _ReportLocatingStep(onCancel: app.back),
       'confirm' => _ReportConfirmStep(
           app: app,
@@ -480,42 +483,58 @@ class _ReportFireScreenState extends State<ReportFireScreen> {
           phoneController: _phone,
           notesController: _notes,
           touched: _touched,
-          onClose: app.back,
-          onConfirm: () async {
-            final guest = app.isGuest;
-            final digits = _phone.text.replaceAll(RegExp(r'\D'), '');
-            final nameError = guest ? requiredNameError(_name.text) : null;
-            final phoneError = guest ? requiredPhoneError(_phone.text) : null;
-            setState(() => _touched = true);
-            if (nameError != null || phoneError != null) return;
-            final err = await runWithWaitSplash(
-              context: context,
-              status: 'Sending report…',
-              action: () => app.startReport(
-                ReportDraft(
-                  location: '',
-                  reporterName: guest ? _name.text.trim() : app.profile.fullName,
-                  reporterPhone: guest ? digits : app.profile.phone.replaceAll(RegExp(r'\D'), ''),
-                  notes: _notes.text,
-                ),
-              ),
-            );
-            if (!context.mounted) return;
-            if (err != null) {
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err), duration: const Duration(seconds: 10)));
-              return;
-            }
-            setState(() => _step = app.sosCameraEnabled ? 'video' : 'sent');
-          },
-          onCancel: app.back,
+          sending: _sending,
+          deliveryUnconfirmed: _deliveryProblem != null,
+          onClose: _sending ? null : app.back,
+          onConfirm: _sending || _deliveryProblem != null
+              ? null
+              : () async {
+                  if (_sending || _deliveryProblem != null) return;
+                  final guest = app.isGuest;
+                  final digits = _phone.text.replaceAll(RegExp(r'\D'), '');
+                  final nameError = guest ? requiredNameError(_name.text) : null;
+                  final phoneError = guest ? requiredPhoneError(_phone.text) : null;
+                  setState(() => _touched = true);
+                  if (nameError != null || phoneError != null) return;
+
+                  setState(() => _sending = true);
+                  final result = await app.startReport(
+                    ReportDraft(
+                      location: '',
+                      reporterName: guest ? _name.text.trim() : app.profile.fullName,
+                      reporterPhone: guest
+                          ? digits
+                          : app.profile.phone.replaceAll(RegExp(r'\D'), ''),
+                      notes: _notes.text,
+                    ),
+                  );
+                  if (!mounted) return;
+                  final receipt = result.receipt;
+                  setState(() {
+                    _sending = false;
+                    if (receipt != null) {
+                      _receipt = receipt;
+                      _step = app.canOpenSosVideo ? 'video' : 'sent';
+                    } else if (result.unconfirmed) {
+                      _deliveryProblem = result.error;
+                    }
+                  });
+                  if (receipt == null && !result.unconfirmed && result.error != null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(result.error!), duration: const Duration(seconds: 10)),
+                    );
+                  }
+                },
+          onCancel: _sending ? null : app.back,
+          deliveryProblem: _deliveryProblem,
         ),
       'video' => _ReportLiveVideoStep(
-          incidentCode: app.myIncident?.incidentCode ?? '',
+          incidentCode: _receipt?.incidentCode ?? '',
           requestToken: app.requestMyLiveToken,
           onEndVideo: () => _finishVideo(app),
         ),
-      _ => _ReportSentStep(app: app),
-    };
+      _ => _ReportSentStep(app: app, receipt: _receipt),
+    });
   }
 }
 
@@ -576,6 +595,9 @@ class _ReportConfirmStep extends StatelessWidget {
     required this.touched,
     required this.onClose,
     required this.onConfirm,
+    required this.sending,
+    required this.deliveryUnconfirmed,
+    required this.deliveryProblem,
     required this.onCancel,
   });
 
@@ -585,9 +607,12 @@ class _ReportConfirmStep extends StatelessWidget {
   final TextEditingController phoneController;
   final TextEditingController notesController;
   final bool touched;
-  final VoidCallback onClose;
-  final VoidCallback onConfirm;
-  final VoidCallback onCancel;
+  final VoidCallback? onClose;
+  final VoidCallback? onConfirm;
+  final VoidCallback? onCancel;
+  final bool sending;
+  final bool deliveryUnconfirmed;
+  final String? deliveryProblem;
 
   @override
   Widget build(BuildContext context) {
@@ -670,14 +695,19 @@ class _ReportConfirmStep extends StatelessWidget {
                 FilledButton.icon(
                   onPressed: onConfirm,
                   icon: Icon(Icons.send, size: 20.sp),
-                  label: Text('Confirm + Send SOS', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16.sp)),
+                  label: Text(sending ? 'Sending SOS...' : (deliveryUnconfirmed ? 'Delivery unconfirmed' : 'Confirm + Send SOS'), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16.sp)),
                   style: FilledButton.styleFrom(
                     backgroundColor: Fw69Colors.primary,
                     minimumSize: Size.fromHeight(52.h),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
                   ),
                 ),
-                TextButton(onPressed: onCancel, child: Text('Cancel')),
+                if (deliveryProblem != null)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(deliveryProblem!, textAlign: TextAlign.center),
+                  ),
+                TextButton(onPressed: onCancel, child: Text(deliveryUnconfirmed ? 'Back' : 'Cancel')),
               ],
             ),
           ),
@@ -955,7 +985,7 @@ class _ReportLiveVideoStepState extends State<_ReportLiveVideoStep> {
                     if (!_controlsMinimized) ...[
                       SizedBox(height: 8.h),
                       Text(
-                        _cameraReady ? 'Report sent to barangay — live video connected' : 'Report sent to barangay',
+                        'Report received by FireWatch',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(color: Fw69Colors.neutralOnDark.withValues(alpha: 0.9), fontSize: 13.sp),
@@ -1101,13 +1131,14 @@ class _ReportLiveVideoStepState extends State<_ReportLiveVideoStep> {
 }
 
 class _ReportSentStep extends StatelessWidget {
-  const _ReportSentStep({required this.app});
+  const _ReportSentStep({required this.app, required this.receipt});
 
   final ResidentAppState app;
+  final Incident? receipt;
 
   @override
   Widget build(BuildContext context) {
-    final mine = app.myIncident;
+    final mine = receipt;
     return ColoredBox(
       color: Fw69Colors.neutralBg,
       child: ListView(
@@ -1122,10 +1153,10 @@ class _ReportSentStep extends StatelessWidget {
             ),
           ),
           SizedBox(height: 16.h),
-          Text('Fire Incident Report Sent', textAlign: TextAlign.center, style: TextStyle(fontSize: 22.sp, fontWeight: FontWeight.w800)),
+          Text(app.useMock ? 'Demo report (not sent)' : 'Report received', textAlign: TextAlign.center, style: TextStyle(fontSize: 22.sp, fontWeight: FontWeight.w800)),
           SizedBox(height: 8.h),
           Text(
-          'Your report has been submitted. Check its status for updates.',
+          app.useMock ? 'No real SOS was sent.' : 'FireWatch received your SOS. Check its status for updates.',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 14.sp, color: Fw69Colors.neutralTextMuted, height: 1.45),
           ),
@@ -1209,7 +1240,7 @@ class _FireIncidentPill extends StatelessWidget {
 class _ReportCloseButton extends StatelessWidget {
   const _ReportCloseButton({required this.onPressed});
 
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {

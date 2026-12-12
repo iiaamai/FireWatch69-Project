@@ -14,7 +14,7 @@ DECEMBER 12 MANUAL QA RECORD
   local SOS delivery confirmation changes. The entries below record the scope.
 - The local SOS checks covered rapid taps for Resident and Guest, receipt
   only after server confirmation, and the 15-second unconfirmed state without
-  immediate resend. The implementation remains local and is not in this commit.
+  immediate resend. The implementation is included on development.
   Accurate GPS and manual pin capture are out of scope.
 - The checklist does not record exact deployed API or installed APK revisions.
   Treat the checkmarks as reported manual QA, not build-specific release sign-off.
@@ -138,7 +138,7 @@ LIVEKIT DEVICE QA AND FIXES [REMAINING EDGE CASES; TRACK SEPARATELY]
   and the viewer access checks above. It does not separately log camera
   switching, End video, denied permissions, or token expiry as test cases.
 
-SOS RELIABILITY: DELIVERY RECEIPT [LOCAL ONLY; MANUAL QA REPORTED PASSED]
+SOS RELIABILITY: DELIVERY RECEIPT [MANUAL QA REPORTED PASSED]
 - Resident and Guest: rapid taps during one submission should create only one
   request. The submit button should say Sending SOS while disabled.
 - In staging, verify the receipt and incident code appear only after the
@@ -150,7 +150,7 @@ SOS RELIABILITY: DELIVERY RECEIPT [LOCAL ONLY; MANUAL QA REPORTED PASSED]
 - Demo mode must not imply a real SOS was sent. Protection covers concurrent
   sends in the app, not resubmissions after reopening the form or application.
   Server-side deduplication and verified location remain out of scope.
-- Automated cases were added locally; no automated run is recorded here.
+- Automated cases are included; no automated run is recorded here.
 
 
 AFTER DECEMBER — RECORDING AND REPLAY [DEFERRED]

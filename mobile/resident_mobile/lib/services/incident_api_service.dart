@@ -160,7 +160,7 @@ class IncidentApiService {
     final json = body['data']['incident'] as Map<String, dynamic>;
     return GuestReportResult(
       incident: mapApiIncidentToUi(json),
-      liveCredential: body['data']['guestLiveCredential'] as String,
+      liveCredential: body['data']['guestLiveCredential'] is String ? body['data']['guestLiveCredential'] as String : null,
     );
   }
 
@@ -179,7 +179,7 @@ class GuestReportResult {
   const GuestReportResult({required this.incident, required this.liveCredential});
 
   final Incident incident;
-  final String liveCredential;
+  final String? liveCredential;
 }
 
 class LiveAccess {
