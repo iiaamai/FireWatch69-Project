@@ -1,33 +1,83 @@
-import { useEffect, useState } from 'react';
-import { LiveKitRoom, RoomAudioRenderer, useTracks, VideoTrack } from '@livekit/components-react';
-import { Track } from 'livekit-client';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { LiveKitRoom, RoomAudioRenderer, useConnectionState, useTracks, VideoTrack } from '@livekit/components-react';
+import { ConnectionState, DisconnectReason, RoomEvent, Track } from 'livekit-client';
 import { fetchLiveViewToken } from '../../services/incidentService.js';
 import { Button } from '../Button.jsx';
 import { LiveIncidentVideoDialog } from './LiveIncidentVideoDialog.jsx';
+import { freshViewerJoinAllowed, isLiveViewAccessDenied } from './liveViewerRecovery.js';
 
 function CameraFeed() {
-  const tracks = useTracks([Track.Source.Camera], { onlySubscribed: true });
-  const reporterTrack = tracks.find((reference) => reference.participant.identity.startsWith('reporter-'));
+  const state = useConnectionState();
+  const tracks = useTracks([Track.Source.Camera], {
+    onlySubscribed: true,
+    updateOnlyOn: [RoomEvent.TrackMuted, RoomEvent.TrackUnmuted],
+  });
+  const reporterTrack = tracks.find((reference) => (
+    reference.participant.identity.startsWith('reporter-') && !reference.publication.isMuted
+  ));
+  const reconnecting = state === ConnectionState.Reconnecting || state === ConnectionState.SignalReconnecting;
   return (
     <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-md bg-neutral-900 text-sm text-white">
-      {reporterTrack ? <VideoTrack trackRef={reporterTrack} className="h-full w-full object-contain" /> : <span>Waiting for the reporter's camera.</span>}
+      {!reconnecting && reporterTrack ? (
+        <VideoTrack trackRef={reporterTrack} className="h-full w-full object-contain" />
+      ) : (
+        <span role="status">{reconnecting ? 'Reconnecting live video.' : state === ConnectionState.Connected ? 'Waiting for the reporter to start live video.' : 'Connecting to live video.'}</span>
+      )}
     </div>
   );
 }
 
 export function IncidentLiveVideo({ incidentId, expandable = false }) {
+  return <IncidentLiveSession key={incidentId} incidentId={incidentId} expandable={expandable} />;
+}
+
+function IncidentLiveSession({ incidentId, expandable }) {
   const [access, setAccess] = useState(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const [expanded, setExpanded] = useState(false);
+  const [rejoining, setRejoining] = useState(false);
+  const currentAttempt = useRef(0);
+  const retried = useRef(false);
 
   useEffect(() => {
     let active = true;
     fetchLiveViewToken(incidentId)
       .then((result) => { if (active) setAccess(result); })
-      .catch((reason) => { if (active) setError(reason.message || 'Unable to open live video.'); });
+      .catch((reason) => {
+        if (active) {
+          setError({
+            message: reason.status === 409 ? 'Live video is unavailable for this incident.' : (reason.message || 'Unable to open live video.'),
+            retry: !isLiveViewAccessDenied(reason.status),
+          });
+        }
+      });
     return () => { active = false; };
   }, [incidentId, attempt]);
+
+  const startFresh = useCallback((automatic) => {
+    currentAttempt.current += 1;
+    retried.current = automatic;
+    setRejoining(automatic);
+    setError(null);
+    setAccess(null);
+    setAttempt(currentAttempt.current);
+  }, []);
+
+  const handleDisconnect = useCallback((reason) => {
+    if (attempt !== currentAttempt.current || reason === DisconnectReason.CLIENT_INITIATED) return;
+    if (freshViewerJoinAllowed(reason, retried.current)) {
+      startFresh(true);
+    } else {
+      currentAttempt.current += 1; // Ignore duplicate events and disposal of this room.
+      const ended = reason === DisconnectReason.ROOM_DELETED || reason === DisconnectReason.PARTICIPANT_REMOVED;
+      setError({
+        message: ended ? 'Live video access has ended.' : 'Live video disconnected.',
+        retry: !ended,
+      });
+    }
+  }, [attempt, startFresh]);
+  const handleConnectionError = useCallback(() => handleDisconnect(), [handleDisconnect]);
 
   const showVideo = (content) => {
     if (!expandable) return content;
@@ -51,8 +101,8 @@ export function IncidentLiveVideo({ incidentId, expandable = false }) {
       )}
       {error ? showVideo(
         <div className="rounded-md border border-neutral-border p-4 text-sm">
-          <p>{error}</p>
-          <button type="button" className="mt-2 underline" onClick={() => { setError(''); setAccess(null); setAttempt((n) => n + 1); }}>Retry</button>
+          <p role="status">{error.message}</p>
+          {error.retry && <button type="button" className="mt-2 underline" onClick={() => startFresh(false)}>Retry</button>}
         </div>
       ) : access ? (
         <LiveKitRoom
@@ -62,14 +112,14 @@ export function IncidentLiveVideo({ incidentId, expandable = false }) {
           connect
           audio={false}
           video={false}
-          onError={() => setError('Live video connection failed. Please retry.')}
-          onDisconnected={() => setError('Live video disconnected. Please retry.')}
+          onError={handleConnectionError}
+          onDisconnected={handleDisconnect}
         >
           {showVideo(<CameraFeed />)}
           <RoomAudioRenderer />
         </LiveKitRoom>
       ) : showVideo(
-        <div className="flex aspect-video items-center justify-center rounded-md bg-neutral-bg text-sm text-neutral-text-muted">Connecting to live video.</div>
+        <div role="status" className="flex aspect-video items-center justify-center rounded-md bg-neutral-bg text-sm text-neutral-text-muted">{rejoining ? 'Reconnecting live video.' : 'Connecting to live video.'}</div>
       )}
       <p className="text-xs text-neutral-text-muted">View only. The video appears when the reporter starts streaming.</p>
     </section>

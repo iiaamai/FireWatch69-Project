@@ -40,7 +40,7 @@ export async function fetchIncidentById(id) {
 }
 
 export async function fetchLiveViewToken(id) {
-  const body = await apiFetch(`/incidents/${id}/live/token`, { showLoading: false });
+  const body = await apiFetch(`/incidents/${id}/live/token`, { showLoading: false, cache: 'no-store' });
   return body.data;
 }
 

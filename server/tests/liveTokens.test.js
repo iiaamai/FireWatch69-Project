@@ -105,6 +105,7 @@ test('officials and assigned responders receive view-only tokens', async () => {
   const adminView = await request(app).get(path)
     .set('Authorization', `Bearer ${signAccessToken(admin)}`);
   assert.equal(adminView.status, 200);
+  assert.equal(adminView.headers['cache-control'], 'no-store');
   const denied = await request(app).get(path)
     .set('Authorization', `Bearer ${signAccessToken(responder)}`);
   assert.equal(denied.status, 403);
@@ -124,10 +125,34 @@ test('officials and assigned responders receive view-only tokens', async () => {
   assert.equal(responderClaims.video.canPublish, false);
   assert.equal(responderClaims.video.canSubscribe, true);
   assert.notEqual(responderClaims.sub, claims.sub);
-  await Incident.findByIdAndUpdate(created.body.data.incident.id, { currentAssignment: null });
+  const refreshed = await request(app).get(path)
+    .set('Authorization', `Bearer ${signAccessToken(responder)}`);
+  assert.equal(refreshed.status, 200);
+  assert.equal(refreshed.headers['cache-control'], 'no-store');
+  const freshClaims = jwt.verify(refreshed.body.data.token, process.env.LIVEKIT_API_SECRET);
+  assert.notEqual(freshClaims.sub, responderClaims.sub);
+  assert.equal(freshClaims.video.room, responderClaims.video.room);
+
+  const { user: replacement } = await createTestUser({ email: 'replacement@example.com', role: ROLES.RESPONDER });
+  const replacementAssignment = await Assignment.create({
+    incident: created.body.data.incident.id,
+    team: new mongoose.Types.ObjectId(),
+    responders: [replacement._id],
+    status: 'assigned',
+  });
+  await Incident.findByIdAndUpdate(created.body.data.incident.id, {
+    currentAssignment: String(replacementAssignment._id),
+  });
   const unassigned = await request(app).get(path)
     .set('Authorization', `Bearer ${signAccessToken(responder)}`);
   assert.equal(unassigned.status, 403);
+  const replacementView = await request(app).get(path)
+    .set('Authorization', `Bearer ${signAccessToken(replacement)}`);
+  assert.equal(replacementView.status, 200);
+  await Incident.findByIdAndUpdate(created.body.data.incident.id, { status: 'closed' });
+  const closedView = await request(app).get(path)
+    .set('Authorization', `Bearer ${signAccessToken(admin)}`);
+  assert.equal(closedView.status, 409);
   assert.equal((await request(app).get(path)).status, 401);
 });
 

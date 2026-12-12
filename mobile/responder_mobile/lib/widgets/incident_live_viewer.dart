@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart';
 
 import '../constants.dart';
+import '../services/http_client.dart';
 import '../services/responder_api_service.dart';
 
 typedef _Playback = ({VideoTrack? track, String message, DateTime? startedAt});
@@ -35,6 +36,8 @@ class _IncidentLiveViewerState extends State<IncidentLiveViewer> {
     startedAt: null,
   ));
   int _connectionAttempt = 0;
+  bool _autoRejoinUsed = false;
+  bool _sdkReconnecting = false;
   bool _fullScreenOpen = false;
 
   @override
@@ -51,15 +54,43 @@ class _IncidentLiveViewerState extends State<IncidentLiveViewer> {
 
   bool _isCurrent(int attempt) => mounted && attempt == _connectionAttempt;
 
-  void _retry() {
+  void _retry() => _beginJoin(false);
+
+  void _beginJoin(bool recovering) {
     if (!mounted) return;
     final attempt = ++_connectionAttempt;
-    _playback.value = (
-      track: null,
-      message: 'Connecting to live video.',
-      startedAt: null,
+    _autoRejoinUsed = recovering;
+    _sdkReconnecting = false;
+    _showConnectionMessage(
+      recovering ? 'Reconnecting live video.' : 'Connecting to live video.',
     );
     unawaited(_connect(attempt));
+  }
+
+  void _showConnectionMessage(String message) {
+    _playback.value = (track: null, message: message, startedAt: null);
+  }
+
+  void _onTerminalDisconnect(int attempt, DisconnectReason? reason) {
+    if (!_isCurrent(attempt) || reason == DisconnectReason.clientInitiated) {
+      return;
+    }
+    final ended =
+        reason == DisconnectReason.participantRemoved ||
+        reason == DisconnectReason.roomDeleted;
+    final canRecover =
+        !ended &&
+        reason != DisconnectReason.roomClosed &&
+        reason != DisconnectReason.duplicateIdentity;
+    if (canRecover && !_autoRejoinUsed) {
+      _beginJoin(true);
+      return;
+    }
+    _connectionAttempt++;
+    _showConnectionMessage(
+      ended ? 'Live video access has ended.' : 'Live video disconnected.',
+    );
+    unawaited(_release());
   }
 
   Future<void> _connect(int attempt) async {
@@ -75,31 +106,44 @@ class _IncidentLiveViewerState extends State<IncidentLiveViewer> {
       _listener = room.createListener()
         ..on<TrackSubscribedEvent>((_) => _refreshTrack(attempt))
         ..on<TrackUnsubscribedEvent>((_) => _refreshTrack(attempt))
-        ..on<RoomDisconnectedEvent>((_) {
-          if (_isCurrent(attempt)) {
-            _playback.value = (
-              track: null,
-              message: 'Live video disconnected.',
-              startedAt: null,
-            );
-          }
-        });
+        ..on<TrackMutedEvent>((_) => _refreshTrack(attempt))
+        ..on<TrackUnmutedEvent>((_) => _refreshTrack(attempt))
+        ..on<RoomReconnectingEvent>((_) {
+          if (!_isCurrent(attempt)) return;
+          _sdkReconnecting = true;
+          _showConnectionMessage('Reconnecting live video.');
+        })
+        ..on<RoomReconnectedEvent>((_) {
+          if (!_isCurrent(attempt)) return;
+          _sdkReconnecting = false;
+          _refreshTrack(attempt);
+        })
+        ..on<RoomDisconnectedEvent>(
+          (event) => _onTerminalDisconnect(attempt, event.reason),
+        );
       await room.connect(access['url'] as String, access['token'] as String);
       _refreshTrack(attempt);
-    } catch (_) {
+    } on ApiException catch (error) {
       if (!_isCurrent(attempt)) return;
-      _playback.value = (
-        track: null,
-        message: 'Live video unavailable.',
-        startedAt: null,
+      _showConnectionMessage(
+        error.statusCode == 403
+            ? 'You no longer have access to this live video.'
+            : 'Live video unavailable.',
       );
       await _release();
+    } catch (_) {
+      if (!_isCurrent(attempt)) return;
+      if (_room != null) {
+        _onTerminalDisconnect(attempt, null);
+      } else {
+        _showConnectionMessage('Live video unavailable.');
+      }
     }
   }
 
   void _refreshTrack(int attempt) {
     final room = _room;
-    if (!_isCurrent(attempt) || room == null) return;
+    if (!_isCurrent(attempt) || room == null || _sdkReconnecting) return;
     VideoTrack? track;
     DateTime? startedAt;
     for (final participant in room.remoteParticipants.values) {
@@ -119,7 +163,9 @@ class _IncidentLiveViewerState extends State<IncidentLiveViewer> {
     _playback.value = (
       track: track,
       startedAt: startedAt,
-      message: track == null ? "Waiting for the reporter's camera." : '',
+      message: track == null
+          ? "Waiting for the reporter to start live video."
+          : '',
     );
   }
 

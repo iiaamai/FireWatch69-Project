@@ -78,15 +78,22 @@ FOLLOW-UP UI REVISIONS [MANUAL QA PENDING]
   nothing is selected, and alert red when at least one row is selected. Check
   both a single row and Select all. Permissions and confirmations are unchanged.
 
-DECEMBER 19–20 — LIVE VIEWER HARDENING [PLANNED]
-- Test system admin and barangay official viewing from each alerted incident in
-  the web portal, plus assigned responder viewing in the responder app.
-- Show the video when published and a waiting state when the incident is opened
-  before the reporter joins. Refresh an expired viewing token when reconnecting.
-- Verify an unassigned responder cannot join and a reassigned responder cannot
-  get a new token. Decide whether an already connected viewer must be removed
-  immediately after reassignment or incident closure.
-- The existing Slice C incident alert remains the entry point for officials.
+DECEMBER 19-20 - LIVE VIEWER HARDENING [IMPLEMENTED EARLY; MANUAL QA PENDING]
+- Implemented locally on December 12: the web and Responder viewers show
+  waiting and reconnecting states. LiveKit handles brief drops. If it cannot
+  recover, try one fresh join with a new token checked by the FireWatch API.
+- Viewer tokens are not cached. Existing access rules and the Slice C
+  incident alert entry point for officials are unchanged.
+- Passed: four server token tests, three web recovery tests, web build and
+  targeted lint, three Responder widget tests, and strict Dart analysis.
+  Server tests covered both official roles, assigned and unassigned
+  responders, fresh tokens, reassignment, and denial after closure.
+- Manual QA pending: open a test incident before publishing as system admin,
+  barangay official, and assigned responder. Verify waiting to playback and
+  both brief-drop recovery and fresh-token rejoin. Verify the former
+  responder cannot rejoin after reassignment while the replacement can.
+- Open decision: whether to disconnect viewers already watching after
+  reassignment or incident closure. No policy behavior changed.
 
 DECEMBER 26–27 — DEVICE QA AND FIXES [PLANNED]
 - Test resident and guest publishing on physical devices with both official

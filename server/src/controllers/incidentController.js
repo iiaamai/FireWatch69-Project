@@ -158,6 +158,7 @@ export const postLivePublishToken = asyncHandler(async (req, res) => {
 });
 
 export const getLiveViewToken = asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
   const live = await issueLiveToken({ incidentId: req.params.id, user: req.user, viewer: true });
   res.status(200).json({ success: true, data: live });
 });
