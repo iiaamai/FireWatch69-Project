@@ -7,6 +7,18 @@ video, an admin or barangay official watches it in the web incident view, and
 an assigned responder can watch it in the responder app.
 LiveKit Cloud free tier is the test environment. This is a tested demo target.
 
+DECEMBER 12 MANUAL QA RECORD
+----------------------------
+- The commit-separated checklist was marked complete for the LiveKit UI
+  (44102e3), viewer hardening (cce1e9f), initial Mapbox (79dc3e3), and the
+  local SOS delivery confirmation changes. The entries below record the scope.
+- The local SOS checks covered rapid taps for Resident and Guest, receipt
+  only after server confirmation, and the 15-second unconfirmed state without
+  immediate resend. The implementation remains local and is not in this commit.
+  Accurate GPS and manual pin capture are out of scope.
+- The checklist does not record exact deployed API or installed APK revisions.
+  Treat the checkmarks as reported manual QA, not build-specific release sign-off.
+
 DECEMBER WEEKEND DEVELOPMENT — LIVE SOS VIDEO
 ---------------------------------------------
 
@@ -41,10 +53,10 @@ DECEMBER 12-13 - RESIDENT AND GUEST PUBLISHING [MANUAL VIDEO CHECKS PASSED]
   verified resident to responder mobile and to web; guest to responder
   mobile and to web.
 - LiveKit microphone audio passed manual QA (confirmed by Page Aurellano).
-- Separate checks for individual web viewer roles are not yet confirmed.
+- The December 12 checklist records separate checks for both web roles.
 - First UI revisions: implemented locally and passed manual QA per Page.
   Web build and targeted lint, Dart analysis, and the Responder full-screen
-  widget test passed. The follow-up revisions below need their own QA.
+  widget test passed. The follow-up QA results are recorded below.
   - Responder mobile: always show an Expand button on the live stream preview,
     whether the incoming video is portrait or landscape. Open the same feed
     on a dedicated full-screen viewer that supports portrait and landscape.
@@ -69,7 +81,7 @@ MANUAL QA FOR THE FIRST UI REVISIONS [PASSED PER PAGE]
   SOS report with existing fields; the separate Live Video tab should be gone.
   Check the dashboard Open incident link still leads to the Details panel.
 
-FOLLOW-UP UI REVISIONS [MANUAL QA PENDING]
+FOLLOW-UP UI REVISIONS [MANUAL QA REPORTED PASSED: 44102e3]
 - Responder full-screen: no app bar; overlay Back, the live stream label, and
   elapsed time from the reporter's LiveKit join. Recheck rotation and return.
 - Incident Details: use the dashboard's shared modal to expand the live feed.
@@ -78,7 +90,7 @@ FOLLOW-UP UI REVISIONS [MANUAL QA PENDING]
   nothing is selected, and alert red when at least one row is selected. Check
   both a single row and Select all. Permissions and confirmations are unchanged.
 
-DECEMBER 19-20 - LIVE VIEWER HARDENING [IMPLEMENTED EARLY; MANUAL QA PENDING]
+DECEMBER 19-20 - LIVE VIEWER HARDENING [MANUAL QA REPORTED PASSED: cce1e9f]
 - Implemented locally on December 12: the web and Responder viewers show
   waiting and reconnecting states. LiveKit handles brief drops. If it cannot
   recover, try one fresh join with a new token checked by the FireWatch API.
@@ -88,41 +100,58 @@ DECEMBER 19-20 - LIVE VIEWER HARDENING [IMPLEMENTED EARLY; MANUAL QA PENDING]
   targeted lint, three Responder widget tests, and strict Dart analysis.
   Server tests covered both official roles, assigned and unassigned
   responders, fresh tokens, reassignment, and denial after closure.
-- Manual QA pending: open a test incident before publishing as system admin,
-  barangay official, and assigned responder. Verify waiting to playback and
-  both brief-drop recovery and fresh-token rejoin. Verify the former
-  responder cannot rejoin after reassignment while the replacement can.
+- The December 12 checklist marks waiting-to-playback for both official roles
+  and the assigned responder, reconnect and one fresh-token attempt, and
+  access checks for unassigned, reassigned, and closed incidents as passed.
 - Open decision: whether to disconnect viewers already watching after
   reassignment or incident closure. No policy behavior changed.
 
-DECEMBER 26-27 - MAPBOX WEB [IMPLEMENTED EARLY; MANUAL QA PENDING]
+DECEMBER 26-27 - MAPBOX WEB [BASELINE QA REPORTED PASSED: 79dc3e3]
 - Base map on all eight web surfaces. Initial viewport: City of Manila,
   Metro Manila, Philippines. No hard boundaries or panning restrictions.
 - Incident Details pins the selected report; Dashboard pins active incidents
   across all API pages; Heatmap shows density for those active locations.
-- Local web build, targeted tests and lint passed. Live QA needs the public
-  VITE_MAPBOX_ACCESS_TOKEN in client/.env. See docs/mapbox_integration_plan.md.
+- Local web build, targeted tests and lint passed. The checklist marks all
+  eight base maps, saved-coordinate pins, and active incident heatmap checks
+  as passed. See docs/mapbox_integration_plan.md for staging configuration.
+- Follow-up: staging Dashboard and Heatmap were blank despite a successful
+  style response. A DevTools position override restored the Heatmap. Commit
+  9cb74af applies that layout fix in the shared web component. Retest both
+  pages on the deployed fix without the DevTools override.
 - Non-incident overlays and location picking remain deferred.
 
-MAPBOX FLUTTER BASE MAPS [IMPLEMENTED EARLY; MANUAL DEVICE QA PENDING]
+MAPBOX FLUTTER BASE MAPS [MANUAL QA REPORTED PASSED: 79dc3e3]
 - Resident: Home, Map and report-area preview. Responder: Map, incidents,
   incident detail and navigation preview. Manila initial view, no locked boundary.
-- Blank MAPBOX_ACCESS_TOKEN in each app .env/.env.example; use a public mobile
-  token for device QA. No new tracking, heatmap, or routing on mobile.
+- The checked setup uses public mobile tokens; committed examples stay blank.
+  No new tracking, heatmap, or routing on mobile.
 - Incident pins: active assignments only on Responder; active owned reports
   plus read-only incident alerts delivered to the signed-in resident.
 - Pins show saved coordinates, not verified GPS. Manual checks: reassignment,
   denied/unrelated incidents, resident read-only alerts, and invalid locations.
-- Check each screen on device and confirm map gestures, attribution, and existing
-  workflows. Details in docs/mapbox_integration_plan.md. LiveKit QA stays separate.
+- The checklist marks all seven mobile base map views and scoped incident pins
+  as passed. Exact installed APK revisions and device details were not logged.
+  Details in docs/mapbox_integration_plan.md. LiveKit QA stays separate.
 
-LIVEKIT DEVICE QA AND FIXES [MANUAL QA PENDING; TRACK SEPARATELY]
-- Test resident and guest publishing on physical devices with both official
-  portal roles and an assigned responder watching in their respective apps.
-- Check camera switching, End video, early viewer arrival, denied permissions,
-  lost connectivity, expired tokens, unauthorized viewing, and reassignment.
-- Fix issues found within the available QA time. Acceptance requires a
-  successful live stream for both reporter types and authorized viewing.
+LIVEKIT DEVICE QA AND FIXES [REMAINING EDGE CASES; TRACK SEPARATELY]
+- The checklist covers resident/guest video and audio, waiting, reconnect,
+  and the viewer access checks above. It does not separately log camera
+  switching, End video, denied permissions, or token expiry as test cases.
+
+SOS RELIABILITY: DELIVERY RECEIPT [LOCAL ONLY; MANUAL QA REPORTED PASSED]
+- Resident and Guest: rapid taps during one submission should create only one
+  request. The submit button should say Sending SOS while disabled.
+- In staging, verify the receipt and incident code appear only after the
+  create-report response. Confirm that code in the official portal. Check that
+  camera denied, disabled, or unavailable does not undo report receipt.
+- Simulate a slow or lost response. After 15 seconds show Delivery unconfirmed,
+  without a receipt or immediate resend. Check for an existing incident first.
+  Definite validation failures should still allow a correction and another try.
+- Demo mode must not imply a real SOS was sent. Protection covers concurrent
+  sends in the app, not resubmissions after reopening the form or application.
+  Server-side deduplication and verified location remain out of scope.
+- Automated cases were added locally; no automated run is recorded here.
+
 
 AFTER DECEMBER — RECORDING AND REPLAY [DEFERRED]
 ------------------------------------------------

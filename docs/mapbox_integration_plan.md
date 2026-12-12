@@ -1,11 +1,11 @@
 # FireWatch 69: Mapbox integration plan
 
-**December 26-27, 2026 | Web and Flutter map views implemented early; live QA pending.**
+**December 26-27, 2026 | Implemented early; baseline manual QA reported passed on December 12.**
 LiveKit QA remains tracked separately in [the backlog](backlog/backlogs.txt).
 
 ## Web implementation status (December 12, 2026)
 
-**Implemented locally on development; live QA pending.**
+**The `79dc3e3` baseline checklist is checked; Preview retest of `9cb74af` remains open.**
 
 1. Mapbox GL JS supplies a base map to all eight existing web map surfaces,
    with an approximate City of Manila starting viewport. It does not set
@@ -36,10 +36,17 @@ LiveKit QA remains tracked separately in [the backlog](backlog/backlogs.txt).
 Focused tests cover coordinates, active status filtering, pagination and
 deduplication, and the heatmap input. Targeted lint and both the normal
 production build and a token-path compile with a non-live placeholder passed.
-No external map tiles or live authenticated QA were exercised. After
-configuring the staging token, check the initial Manila view and unrestricted
-panning on all map surfaces, Details/Dashboard pin accuracy and filtering,
-and Heatmap density without pins. Recheck the live video panel independently.
+The December 12 manual checklist marks all eight base map views, Manila
+framing and unrestricted panning, Details and Dashboard saved-coordinate
+pins, and the active incident heatmap as passed for the initial integration.
+
+On December 12, the staging Dashboard and Heatmap showed blank base maps
+although Mapbox Streets returned HTTP 200. Forcing absolute positioning in
+DevTools restored the Heatmap. Commit `9cb74af` applies that positioning to
+the shared web map container so Mapbox's default relative positioning no
+longer overrides it. Once Preview is serving `9cb74af` or newer, reload both
+pages with no DevTools override and confirm the base map, pins and heatmap
+render. A build-specific retest has not been recorded.
 
 ## Default view: City of Manila, Metro Manila, Philippines
 
@@ -80,7 +87,7 @@ or new datasets in this integration pass.
 
 ## Phase 2: Mobile base maps (Android and iOS)
 
-**Implemented locally on development; live device QA pending.**
+**The `79dc3e3` mobile baseline checklist is checked. Installed APK revisions and device details were not recorded.**
 
 - **Resident:** Home preview, main Map screen, and report-area preview.
 - **Responder:** Map screen, incidents preview, incident detail map, and
