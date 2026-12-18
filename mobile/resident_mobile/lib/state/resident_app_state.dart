@@ -42,6 +42,9 @@ class ResidentAppState extends ChangeNotifier {
   final EvacuationApiService _evacuationApi;
 
   bool get useMock => AppConfig.useMock;
+  bool restoringSession = !AppConfig.useMock;
+  bool startupUnavailable = false;
+  int _sessionGeneration = 0;
 
   AppRole? role;
   final List<AppRoute> _stack = [const AppRoute.login()];
@@ -132,6 +135,10 @@ class ResidentAppState extends ChangeNotifier {
 
   Future<void> bootstrapSession() async {
     if (useMock) return;
+    restoringSession = true;
+    startupUnavailable = false;
+    notifyListeners();
+    final generation = ++_sessionGeneration;
     SessionGuard.shared.onSessionExpired = () => onSessionExpired?.call();
     try {
       var token = await _authApi.readToken();
@@ -143,6 +150,7 @@ class ResidentAppState extends ChangeNotifier {
       if (token == null || token.isEmpty) return;
 
       final user = await _authApi.fetchMe();
+      if (generation != _sessionGeneration) return;
       if (user['role'] != 'registered_resident') {
         await _authApi.signOut();
         return;
@@ -150,13 +158,25 @@ class ResidentAppState extends ChangeNotifier {
       _userId = user['id'] as String?;
       profile = profileFromApiUser(user);
       role = AppRole.verified;
-      await refreshLiveData();
       _stack
         ..clear()
         ..add(const AppRoute.home());
       notifyListeners();
+      unawaited(refreshLiveData());
+    } on ApiException catch (e) {
+      if (generation != _sessionGeneration) return;
+      if (e.statusCode == 401 || e.statusCode == 403) {
+        await _authApi.signOut();
+      } else {
+        startupUnavailable = true;
+      }
     } catch (_) {
-      await _authApi.signOut();
+      if (generation == _sessionGeneration) startupUnavailable = true;
+    } finally {
+      if (generation == _sessionGeneration) {
+        restoringSession = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -219,6 +239,11 @@ class ResidentAppState extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
+    _sessionGeneration++;
+    role = null;
+    liveLoading = false;
+    restoringSession = false;
+    startupUnavailable = false;
     if (useMock) {
       auth.signOut();
     } else {
@@ -249,32 +274,40 @@ class ResidentAppState extends ChangeNotifier {
 
   Future<void> refreshLiveData() async {
     if (useMock) return;
+    final generation = _sessionGeneration;
     liveLoading = true;
     liveError = null;
     notifyListeners();
     try {
       if (isVerified && _userId != null) {
         await _refreshPublicCatalog(authenticated: true);
-        _pastReports = await _incidentApi.fetchMyIncidents(_userId!);
+        if (generation != _sessionGeneration || !isVerified || _userId == null) return;
+        final reports = await _incidentApi.fetchMyIncidents(_userId!);
+        if (generation != _sessionGeneration || !isVerified) return;
+        _pastReports = reports;
         final activeMine = _pastReports.where((i) => i.status.isActive).toList();
         myIncident = activeMine.isNotEmpty ? activeMine.first : null;
         await _refreshMapAlerts();
+        if (generation != _sessionGeneration) return;
         try {
-          _evacCenters = await _evacuationApi.fetchCenters();
+          final centers = await _evacuationApi.fetchCenters();
+          if (generation == _sessionGeneration) _evacCenters = centers;
         } catch (_) {
-          _evacCenters = [];
+          if (generation == _sessionGeneration) _evacCenters = [];
         }
       } else if (isGuest) {
         await _refreshPublicCatalog(authenticated: false);
       }
       alertsLastRefreshed = DateTime.now();
     } on ApiException catch (e) {
-      liveError = userFacingMessage(error: e);
+      if (generation == _sessionGeneration) liveError = userFacingMessage(error: e);
     } catch (e) {
-      liveError = userFacingMessage(error: e);
+      if (generation == _sessionGeneration) liveError = userFacingMessage(error: e);
     } finally {
-      liveLoading = false;
-      notifyListeners();
+      if (generation == _sessionGeneration) {
+        liveLoading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -302,9 +335,11 @@ class ResidentAppState extends ChangeNotifier {
   }
 
   Future<void> _refreshPublicCatalog({required bool authenticated}) async {
+    final generation = _sessionGeneration;
     final rows = authenticated && _userId != null
         ? await _incidentApi.fetchPublicIncidents(tokenUserId: _userId)
         : await _incidentApi.fetchPublicIncidentsAnonymous();
+    if (generation != _sessionGeneration) return;
     _nearbyCatalog = rows;
     _recentUpdates = rows.take(5).map(feedFromIncident).toList();
   }

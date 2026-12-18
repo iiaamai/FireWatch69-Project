@@ -8,6 +8,7 @@ import '../models/models.dart';
 import '../state/resident_app_state.dart';
 import '../widgets/fw_widgets.dart';
 import '../widgets/manila_map.dart';
+import '../widgets/incident_marker.dart' show incidentMarkerColor;
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key, this.focusId});
@@ -182,6 +183,20 @@ class _VerifiedMapBody extends StatelessWidget {
                             ],
                           ),
                         ),
+                        if (fires) ...[
+                          SizedBox(height: 8.h),
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: const [
+                                _MapSeverityKey(severity: 'critical', label: 'Critical'),
+                                _MapSeverityKey(severity: 'high', label: 'High'),
+                                _MapSeverityKey(severity: 'medium', label: 'Medium'),
+                                _MapSeverityKey(severity: 'low', label: 'Low'),
+                              ],
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -225,6 +240,39 @@ class _VerifiedMapBody extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _MapSeverityKey extends StatelessWidget {
+  const _MapSeverityKey({required this.severity, required this.label});
+
+  final String severity;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Color(incidentMarkerColor(severity));
+    return Padding(
+      padding: EdgeInsets.only(right: 12.w),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 18.w,
+            height: 20.h,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Icon(Icons.location_on_outlined, color: color, size: 20.sp),
+                Icon(Icons.local_fire_department, color: color, size: 8.sp),
+              ],
+            ),
+          ),
+          SizedBox(width: 3.w),
+          Text(label, style: TextStyle(fontSize: 10.sp, color: Fw69Colors.neutralTextMuted)),
+        ],
+      ),
     );
   }
 }

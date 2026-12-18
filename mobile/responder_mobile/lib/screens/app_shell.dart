@@ -18,6 +18,14 @@ class AppShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = ResponderScope.of(context);
+    if (state.restoringSession || state.startupUnavailable) {
+      return Scaffold(body: Center(child: state.startupUnavailable
+          ? Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('Unable to verify your session. Check your connection.'),
+              TextButton(onPressed: state.bootstrapSession, child: const Text('Retry')),
+            ])
+          : const CircularProgressIndicator()));
+    }
     if (!state.signedIn) return const LoginScreen();
 
     final body = switch (state.tab) {

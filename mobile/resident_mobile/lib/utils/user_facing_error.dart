@@ -60,6 +60,12 @@ String userFacingMessage({
   final allowlisted = server == null ? null : _safeServerMessages[server];
 
   if (context == UserFacingContext.login) {
+    if (status == 0 || text == 'No internet connection.') {
+      return 'Unable to reach the FireWatch server. Check your connection and try again.';
+    }
+    if (status != null && status >= 500) {
+      return 'The FireWatch server is unavailable. Please try again shortly.';
+    }
     if (status == 403 || allowlisted == 'Account is waiting for activation.') {
       return 'Account is waiting for activation.';
     }

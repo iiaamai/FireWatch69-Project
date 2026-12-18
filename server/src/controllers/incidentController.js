@@ -1,7 +1,6 @@
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { AppError } from '../utils/AppError.js';
 import { REPORT_SOURCE, INCIDENT_STATUS } from '../constants/incidents.js';
-import { getServerMapBounds, pointWithinMapBounds } from '../config/mapBounds.js';
 import {
   isIncidentOfficial,
   isRegisteredResident,
@@ -129,12 +128,6 @@ export const postIncident = asyncHandler(async (req, res) => {
     }
   } else {
     throw new AppError('Insufficient permissions', 403);
-  }
-
-  const bounds = getServerMapBounds();
-  if ((body.reportSource === REPORT_SOURCE.RESIDENT_APP || body.reportSource === REPORT_SOURCE.GUEST_APP) &&
-      !pointWithinMapBounds(body.location?.coordinates, bounds)) {
-    throw new AppError('The SOS pin is outside the FireWatch reporting area.', 422);
   }
 
   if (!body.incidentCode) {

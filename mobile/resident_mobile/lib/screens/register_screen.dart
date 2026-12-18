@@ -8,6 +8,7 @@ import '../utils/user_facing_error.dart';
 import '../widgets/password_requirements_list.dart';
 import '../widgets/firewatch_logo_mark.dart';
 import '../widgets/wait_splash.dart';
+import '../widgets/location_picker.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -46,7 +47,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final emailErr = emailError(_regEmail.text);
     final phoneErr = optionalPhoneError(_regPhone.text);
     final passwordErr = passwordPolicyError(_regPassword.text);
-    final confirmErr = confirmPasswordError(_regPassword.text, _regConfirm.text);
+    final confirmErr = confirmPasswordError(
+      _regPassword.text,
+      _regConfirm.text,
+    );
     setState(() {
       _registerError = null;
       _nameError = nameErr;
@@ -55,7 +59,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
       _passwordError = passwordErr;
       _confirmError = confirmErr;
     });
-    if (nameErr != null || emailErr != null || phoneErr != null || passwordErr != null || confirmErr != null) {
+    if (nameErr != null ||
+        emailErr != null ||
+        phoneErr != null ||
+        passwordErr != null ||
+        confirmErr != null) {
       return;
     }
     try {
@@ -67,7 +75,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           email: _regEmail.text,
           password: _regPassword.text,
           phoneNumber: _regPhone.text,
-          homeAddress: _regAddress.text,
+          homeAddress: _regAddress.text.trim(),
         ),
       );
       if (!mounted) return;
@@ -77,7 +85,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
           title: const Text('Account created'),
           content: const Text('You can sign in with your new account.'),
           actions: [
-            FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('OK'),
+            ),
           ],
         ),
       );
@@ -114,8 +125,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('FireWatch 69', style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 18.sp, fontWeight: FontWeight.w800)),
-                            Text('Barangay 69 · Tondo, Manila', style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 11.sp)),
+                            Text(
+                              'FireWatch 69',
+                              style: TextStyle(
+                                color: Fw69Colors.neutralOnDark,
+                                fontSize: 18.sp,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Text(
+                              'Barangay 69 · Tondo, Manila',
+                              style: TextStyle(
+                                color: Fw69Colors.neutralOnDark,
+                                fontSize: 11.sp,
+                              ),
+                            ),
                           ],
                         ),
                       ],
@@ -123,12 +147,20 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     SizedBox(height: 32.h),
                     Text(
                       'Fire Incident Reporting',
-                      style: TextStyle(color: Fw69Colors.neutralOnDark, fontSize: 30.sp, fontWeight: FontWeight.w800, height: 1.1),
+                      style: TextStyle(
+                        color: Fw69Colors.neutralOnDark,
+                        fontSize: 30.sp,
+                        fontWeight: FontWeight.w800,
+                        height: 1.1,
+                      ),
                     ),
                     SizedBox(height: 12.h),
                     Text(
                       'Create a resident account to report fires and follow permitted status updates.',
-                      style: TextStyle(color: Fw69Colors.neutralOnDark, height: 1.4),
+                      style: TextStyle(
+                        color: Fw69Colors.neutralOnDark,
+                        height: 1.4,
+                      ),
                     ),
                   ],
                 ),
@@ -150,52 +182,103 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Text('Create resident account', style: TextStyle(fontSize: 18.sp, fontWeight: FontWeight.bold)),
+                            Text(
+                              'Create resident account',
+                              style: TextStyle(
+                                fontSize: 18.sp,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                             SizedBox(height: 8.h),
-                            const Text('You can sign in and report as a registered resident after your account is created.'),
+                            const Text(
+                              'You can sign in and report as a registered resident after your account is created.',
+                            ),
                             SizedBox(height: 12.h),
                             TextField(
                               controller: _regName,
                               textCapitalization: TextCapitalization.words,
-                              decoration: InputDecoration(labelText: 'Full name', errorText: _nameError),
+                              decoration: InputDecoration(
+                                labelText: 'Full name',
+                                errorText: _nameError,
+                              ),
                               onChanged: (_) => setState(() {}),
                             ),
                             SizedBox(height: 8.h),
                             TextField(
                               controller: _regEmail,
                               keyboardType: TextInputType.emailAddress,
-                              decoration: InputDecoration(labelText: 'Email', errorText: _emailError),
+                              decoration: InputDecoration(
+                                labelText: 'Email',
+                                errorText: _emailError,
+                              ),
                               onChanged: (_) => setState(() {}),
                             ),
                             SizedBox(height: 8.h),
                             TextField(
                               controller: _regPhone,
                               keyboardType: TextInputType.phone,
-                              decoration: InputDecoration(labelText: 'Phone number', errorText: _phoneError),
+                              decoration: InputDecoration(
+                                labelText: 'Phone number',
+                                errorText: _phoneError,
+                              ),
                             ),
                             SizedBox(height: 8.h),
                             TextField(
                               controller: _regAddress,
-                              decoration: const InputDecoration(labelText: 'Home address'),
+                              decoration: const InputDecoration(
+                                labelText: 'Home address',
+                              ),
                             ),
+                            TextButton.icon(
+                              onPressed: () async {
+                                final picked =
+                                    await FireWatchLocationPicker.open(
+                                      context,
+                                      address: _regAddress.text,
+                                    );
+                                if (picked != null && mounted)
+                                  setState(
+                                    () => _regAddress.text = picked.address,
+                                  );
+                              },
+                              icon: const Icon(
+                                Icons.edit_location_alt_outlined,
+                              ),
+                              label: const Text('Pick address on map'),
+                            ),
+                            SizedBox(height: 14.h),
                             SizedBox(height: 8.h),
                             TextField(
                               controller: _regPassword,
                               obscureText: true,
-                              decoration: InputDecoration(labelText: 'Password', errorText: _passwordError),
+                              decoration: InputDecoration(
+                                labelText: 'Password',
+                                errorText: _passwordError,
+                              ),
                               onChanged: (_) => setState(() {}),
                             ),
-                            PasswordRequirementsList(password: _regPassword.text, confirmPassword: _regConfirm.text),
+                            PasswordRequirementsList(
+                              password: _regPassword.text,
+                              confirmPassword: _regConfirm.text,
+                            ),
                             SizedBox(height: 8.h),
                             TextField(
                               controller: _regConfirm,
                               obscureText: true,
-                              decoration: InputDecoration(labelText: 'Confirm password', errorText: _confirmError),
+                              decoration: InputDecoration(
+                                labelText: 'Confirm password',
+                                errorText: _confirmError,
+                              ),
                               onChanged: (_) => setState(() {}),
                             ),
                             if (_registerError != null) ...[
                               SizedBox(height: 12.h),
-                              Text(_registerError!, style: TextStyle(color: Fw69Colors.alertCriticalText)),
+                              Text(
+                                _registerError!,
+                                style: TextStyle(
+                                  color: Fw69Colors.alertCriticalText,
+                                ),
+                              ),
                             ],
                             SizedBox(height: 16.h),
                             FilledButton(
@@ -219,7 +302,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   Text(
                     'Barangay 69 · Tondo, Manila',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 11.sp, color: Fw69Colors.neutralTextMuted),
+                    style: TextStyle(
+                      fontSize: 11.sp,
+                      color: Fw69Colors.neutralTextMuted,
+                    ),
                   ),
                 ],
               ),

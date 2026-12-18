@@ -6,7 +6,6 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 
 import '../constants.dart';
-import '../config/map_bounds.dart';
 import '../fw_screen.dart';
 import '../models/incident_point.dart';
 import 'incident_marker.dart';
@@ -74,16 +73,12 @@ class _ManilaMapState extends State<ManilaMap> {
         final position = event.point.coordinates;
         widget.onLocationPick?.call((longitude: position.lng.toDouble(), latitude: position.lat.toDouble()));
       }));
+      map.addInteraction(LongTapInteraction.onMap((event) {
+        final position = event.point.coordinates;
+        widget.onLocationPick?.call((longitude: position.lng.toDouble(), latitude: position.lat.toDouble()));
+      }));
     }
     try {
-      final bounds = configuredMapBounds;
-      if (bounds != null) {
-        await map.setBounds(CameraBoundsOptions(bounds: CoordinateBounds(
-          southwest: _geo(bounds.southwest),
-          northeast: _geo(bounds.northeast),
-          infiniteBounds: false,
-        )));
-      }
       final rings = await map.annotations.createCircleAnnotationManager();
       final manager = await map.annotations.createPointAnnotationManager();
       await manager.setIconAllowOverlap(true);
@@ -98,7 +93,11 @@ class _ManilaMapState extends State<ManilaMap> {
           if (mounted &&
               point != null &&
               widget.incidentMarkers.any((marker) => marker.point == point)) {
-            widget.onIncidentTap?.call(point);
+            if (widget.onLocationPick != null) {
+              widget.onLocationPick?.call(point);
+            } else {
+              widget.onIncidentTap?.call(point);
+            }
           }
         },
       );
@@ -124,7 +123,7 @@ class _ManilaMapState extends State<ManilaMap> {
         if (!mounted || revision != _revision || points.isEmpty) return;
         final active = points.where((marker) => marker.active);
         if (active.isNotEmpty) {
-          await _rings?.setCircleRadius(10);
+          await _rings?.setCircleRadius(16);
           await _rings?.setCircleStrokeOpacity(0.45);
           await _rings?.createMulti([
             for (final marker in active)
@@ -142,7 +141,7 @@ class _ManilaMapState extends State<ManilaMap> {
             geometry: _geo(marker.point),
             image: await incidentMarkerImage(incidentMarkerColor(marker.severity)),
             iconAnchor: IconAnchor.BOTTOM,
-            iconSize: 0.5,
+            iconSize: 1.2,
           ));
         }
         if (!mounted || revision != _revision) return;
@@ -171,7 +170,7 @@ class _ManilaMapState extends State<ManilaMap> {
       final phase = (timer.tick % 18) / 18;
       _paintingPulse = true;
       try {
-        await rings.setCircleRadius(8 + 15 * phase);
+        await rings.setCircleRadius(12 + 17 * phase);
         if (mounted && timer.isActive) {
           await rings.setCircleStrokeOpacity(0.65 * (1 - phase));
         }
@@ -243,11 +242,7 @@ class _ManilaMapState extends State<ManilaMap> {
       );
     } else {
       final focus = widget.focus;
-      final bounds = configuredMapBounds;
-      final defaultPoint = bounds == null
-          ? (longitude: 120.9865, latitude: 14.59)
-          : (longitude: (bounds.southwest.longitude + bounds.northeast.longitude) / 2,
-             latitude: (bounds.southwest.latitude + bounds.northeast.latitude) / 2);
+      const defaultPoint = (longitude: 120.9865, latitude: 14.59);
       content = MapWidget(
         onMapCreated: _onMapCreated,
         viewport: CameraViewportState(

@@ -3,6 +3,8 @@
 **December 26-27, 2026 | Implemented early; baseline manual QA reported passed on December 12.**
 LiveKit QA remains tracked separately in [the backlog](backlog/backlogs.txt).
 
+Service bounds are deferred to the final Mapbox phase, after the other integrations are developed. Keep them disabled until the client-approved boundary and staging verification are in place.
+
 ## Web implementation status (December 12, 2026)
 
 **The `79dc3e3` baseline checklist is checked; Preview retest of `9cb74af` remains open.**
@@ -146,21 +148,13 @@ and assigned vs. unassigned/cancelled responder behavior after refresh.
 - Web and Flutter markers use a pin outline and flame with the existing severity
   color. Active incidents pulse in the same color, unless reduced motion is
   enabled. Role visibility and heatmap aggregation do not change.
-- The Resident/Guest SOS confirmation map suggests a recent device fix when
-  available. An approximate or unavailable fix requires placing the pin
-  manually. Tapping the map moves the pin; the confirmed point, not a fallback
-  coordinate, is submitted. Receipt, duplicate-tap protection and video remain
-  separate. Verify the saved point against the web and assigned Responder maps.
+- Opening Resident or Guest SOS starts a location lookup. A usable in-area fix, even if approximate, automatically seeds the read-only mini-map pin and enables **Confirm + Send SOS** when the other submission conditions are met. There is no extra **Use This Location** step on the SOS form. The separate picker is the only editor, and its confirmation updates the draft without sending. Only the explicit SOS button submits. Preserve guest validation, repeat-tap protection, and server-confirmed receipts. The saved point should match Web and the assigned Responder.
+- Both Flutter apps now load their own Git-ignored `.env` directly. Copy the corresponding `.env.example` to `.env` and configure the authorized public values before building. Do not put server secrets in bundled mobile assets.
+- See [the E-ResQ-inspired location picker](mapbox_location_picker.md) for current behavior and QA.
 - Set `MAP_BOUNDS_ENABLED=false` and leave `MAP_BOUNDS_GEOJSON=` blank on the API
   and both Flutter apps. Use `VITE_MAP_BOUNDS_ENABLED=false` and
   `VITE_MAP_BOUNDS_GEOJSON=` for Vite. There is no UI switch.
-- Before activation, configure the same valid closed GeoJSON Polygon (one
-  outer ring, no holes or antimeridian crossing; longitude then latitude) in
-  all deployments. The clients clamp the camera using the polygon's bounding
-  rectangle; the API validates the actual polygon for Resident and Guest SOS
-  submissions. Polygon edges count as inside. Staff historical data entry is
-  unchanged. An invalid or missing polygon leaves enforcement off; the API logs
-  the configuration issue. No real boundary is supplied by these changes.
+- Use FireWatch's optional deployment settings, not E-ResQ's Manila limits. No in-app toggle. The intended policy is rectangular camera limits plus exact polygon validation by the API for SOS, including the edge. The current changes remove the Resident general-map camera clamp and the API SOS boundary check; the Resident picker and Responder still reference configured bounds. Restore and verify consistent enforcement before enabling bounds. Keep production bounds off until the measured service area is approved and staging QA passes.
 - Manual QA: verify pin anchoring, severity and reduced motion; check both SOS
   roles with precise, approximate, and denied location and a moved pin; verify
   one report and its final coordinates; then use a synthetic area to verify

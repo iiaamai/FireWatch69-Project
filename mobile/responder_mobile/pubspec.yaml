@@ -67,7 +67,6 @@ flutter:
   uses-material-design: true
 
   assets:
-    - .env.example
     - .env
     - assets/images/firewatch_logo.png
 

@@ -26,6 +26,14 @@ class AppShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = ResidentScope.of(context);
+    if (app.restoringSession || app.startupUnavailable) {
+      return Scaffold(body: Center(child: app.startupUnavailable
+          ? Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('Unable to verify your session. Check your connection.'),
+              TextButton(onPressed: app.bootstrapSession, child: const Text('Retry')),
+            ])
+          : const CircularProgressIndicator()));
+    }
     final showNav = app.role != null && _tabNames.contains(app.screen.name);
 
     return ColoredBox(

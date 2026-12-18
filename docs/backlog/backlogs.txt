@@ -153,6 +153,31 @@ SOS RELIABILITY: DELIVERY RECEIPT [MANUAL QA REPORTED PASSED]
 - Automated cases are included; no automated run is recorded here.
 
 
+DECEMBER 18 - FLUTTER SESSION RESTORE [QA REPORTED COMPLETE]
+- Resident and Responder show a neutral loading state while validating a
+  saved session. A valid session opens Home before dashboard data finishes
+  loading. Missing or invalid sessions go to sign-in; temporary connection
+  failures keep the saved session and offer Retry.
+- QA completion was reported by the project owner. No new build or test was
+  run for this documentation update.
+
+DECEMBER 18 - MAPBOX PICKER AND SOS LOCATION [FULL QA PENDING]
+- Resident registration, profile address edit, and Resident and Guest SOS
+  reuse a separate E-ResQ-inspired picker. Pan under the fixed center pin,
+  search by address, or use current location. The picker auto-locates on
+  each opening. Confirm returns the point; cancel preserves the draft.
+- SOS opening automatically pins a usable GPS fix, even if approximate.
+  The inline map is read-only; the picker is the only editor. Confirming
+  in the picker does not send an SOS. Use Confirm + Send SOS explicitly.
+- Android spot-checks covered basic picker behavior and removal of house or
+  building, unit, and landmark fields. Verify the latest GPS, exact saved
+  coordinates, and repeat-tap behavior separately. Web picker parity is
+  planned; no editable Responder surface was found.
+- Bounds are the final Mapbox phase after the other integrations. Keep off. The current working changes remove the
+  API SOS polygon check and Resident general-map clamp. Restore and verify
+  these with one approved boundary before staging sign-off.
+- See docs/mapbox_location_picker.md and docs/mapbox_qa_and_boundary_checklist.md.
+
 AFTER DECEMBER — RECORDING AND REPLAY [DEFERRED]
 ------------------------------------------------
 

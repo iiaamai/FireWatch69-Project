@@ -46,6 +46,9 @@ class ResponderAppState extends ChangeNotifier {
   final TeamApiService _teamApi;
 
   bool get useMock => AppConfig.useMock;
+  bool restoringSession = !AppConfig.useMock;
+  bool startupUnavailable = false;
+  int _sessionGeneration = 0;
 
   List<TeamMember> _liveTeamMembers = [];
 
@@ -113,6 +116,10 @@ class ResponderAppState extends ChangeNotifier {
 
   Future<void> bootstrapSession() async {
     if (useMock) return;
+    restoringSession = true;
+    startupUnavailable = false;
+    notifyListeners();
+    final generation = ++_sessionGeneration;
     SessionGuard.shared.onSessionExpired = () => onSessionExpired?.call();
     try {
       var token = await _authApi.readToken();
@@ -123,6 +130,7 @@ class ResponderAppState extends ChangeNotifier {
       }
       if (token == null || token.isEmpty) return;
       final user = await _authApi.fetchMe();
+      if (generation != _sessionGeneration) return;
       if (user['role'] != 'responder') {
         await _authApi.signOut();
         return;
@@ -130,10 +138,22 @@ class ResponderAppState extends ChangeNotifier {
       _userId = user['id'] as String?;
       profile = profileFromApiUser(user);
       signedIn = true;
-      await refreshLiveData();
       notifyListeners();
+      unawaited(refreshLiveData());
+    } on ApiException catch (e) {
+      if (generation != _sessionGeneration) return;
+      if (e.statusCode == 401 || e.statusCode == 403) {
+        await _authApi.signOut();
+      } else {
+        startupUnavailable = true;
+      }
     } catch (_) {
-      await _authApi.signOut();
+      if (generation == _sessionGeneration) startupUnavailable = true;
+    } finally {
+      if (generation == _sessionGeneration) {
+        restoringSession = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -198,6 +218,11 @@ class ResponderAppState extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
+    _sessionGeneration++;
+    signedIn = false;
+    liveLoading = false;
+    restoringSession = false;
+    startupUnavailable = false;
     if (useMock) {
       auth.signOut();
     } else {
@@ -225,11 +250,13 @@ class ResponderAppState extends ChangeNotifier {
 
   Future<void> refreshLiveData() async {
     if (useMock || !signedIn) return;
+    final generation = _sessionGeneration;
     liveLoading = true;
     liveError = null;
     notifyListeners();
     try {
       final assignmentRows = await _assignmentApi.fetchAssignments();
+      if (generation != _sessionGeneration || !signedIn) return;
       _assignmentIdByIncident.clear();
       reinforcements.clear();
 
@@ -250,12 +277,14 @@ class ResponderAppState extends ChangeNotifier {
             reinforcements[incidentId] = req;
           }
           final incidentJson = await _incidentApi.fetchIncident(incidentId);
+          if (generation != _sessionGeneration || !signedIn) return;
           List<Map<String, dynamic>> eventRows = [];
           try {
             eventRows = await _incidentApi.fetchEvents(incidentId);
           } catch (_) {
             eventRows = [];
           }
+          if (generation != _sessionGeneration || !signedIn) return;
           final updates = mapApiEventsToIncidentUpdates(eventRows);
           loaded.add(
             mapApiToAssignedIncident(
@@ -283,6 +312,7 @@ class ResponderAppState extends ChangeNotifier {
       }
 
       final notifRows = await _notificationApi.fetchNotifications();
+      if (generation != _sessionGeneration || !signedIn) return;
       final codeByIncident = {for (final i in incidents) i.id: i.incidentCode};
       final addrByIncident = {for (final i in incidents) i.id: i.addressText};
       notifications = notifRows
@@ -299,12 +329,14 @@ class ResponderAppState extends ChangeNotifier {
       final notificationFeed = notifications.map(feedFromNotification).toList();
       feed = mergeFeedEvents(assignmentFeed, notificationFeed);
     } on ApiException catch (e) {
-      liveError = userFacingMessage(error: e);
+      if (generation == _sessionGeneration) liveError = userFacingMessage(error: e);
     } catch (e) {
-      liveError = userFacingMessage(error: e);
+      if (generation == _sessionGeneration) liveError = userFacingMessage(error: e);
     } finally {
-      liveLoading = false;
-      notifyListeners();
+      if (generation == _sessionGeneration) {
+        liveLoading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -317,8 +349,10 @@ class ResponderAppState extends ChangeNotifier {
   }
 
   Future<void> _loadTeamRoster(String teamId) async {
+    final generation = _sessionGeneration;
     try {
       final detail = await _teamApi.fetchTeamDetail(teamId);
+      if (generation != _sessionGeneration || !signedIn) return;
       final team = detail['team'] as Map<String, dynamic>?;
       if (team != null) {
         profile = profileWithTeamContext(profile, team);
@@ -328,9 +362,11 @@ class ResponderAppState extends ChangeNotifier {
         currentUserId: _userId,
       );
     } on ApiException catch (e) {
+      if (generation != _sessionGeneration || !signedIn) return;
       liveError ??= userFacingMessage(error: e);
       _liveTeamMembers = [];
     } catch (_) {
+      if (generation != _sessionGeneration || !signedIn) return;
       liveError ??= 'Something went wrong. Please try again.';
       _liveTeamMembers = [];
     }

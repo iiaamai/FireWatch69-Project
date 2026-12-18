@@ -3,8 +3,13 @@ import 'package:flutter/material.dart';
 import '../fw_screen.dart';
 import '../constants.dart';
 import '../utils/form_field_errors.dart';
+import 'location_picker.dart';
 
-typedef ResidentEditProfileSheetResult = ({String fullName, String phone, String address});
+typedef ResidentEditProfileSheetResult = ({
+  String fullName,
+  String phone,
+  String address,
+});
 
 /// Reference-style edit profile bottom sheet (handle, title, close, dark save).
 class ProfileFormSheet {
@@ -41,7 +46,11 @@ class ProfileFormSheet {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      _LabeledField(label: 'Full name', controller: name, errorText: nameError),
+                      _LabeledField(
+                        label: 'Full name',
+                        controller: name,
+                        errorText: nameError,
+                      ),
                       SizedBox(height: 16.h),
                       _LabeledField(
                         label: 'Email',
@@ -65,32 +74,52 @@ class ProfileFormSheet {
                         maxLines: 2,
                         errorText: addressError,
                       ),
+                      TextButton.icon(
+                        onPressed: () async {
+                          final picked = await FireWatchLocationPicker.open(
+                            ctx,
+                            address: addressCtrl.text,
+                          );
+                          if (picked != null && ctx.mounted)
+                            setModal(() => addressCtrl.text = picked.address);
+                        },
+                        icon: const Icon(Icons.edit_location_alt_outlined),
+                        label: const Text('Pick address on map'),
+                      ),
+                      SizedBox(height: 14.h),
                       SizedBox(height: 12.h),
                       Text(
                         'Your email and verified resident status are managed by Barangay 69. Contact the barangay office to change your login email.',
-                        style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted, height: 1.4),
+                        style: TextStyle(
+                          fontSize: 12.sp,
+                          color: Fw69Colors.neutralTextMuted,
+                          height: 1.4,
+                        ),
                       ),
                       SizedBox(height: 20.h),
                       _PrimarySheetButton(
                         label: 'Save changes',
                         onPressed: () {
-                          final n = requiredText(name.text, 'Enter your full name.');
+                          final n = requiredText(
+                            name.text,
+                            'Enter your full name.',
+                          );
                           final p = optionalPhoneError(phoneCtrl.text);
-                          final a = requiredText(addressCtrl.text, 'Enter your home address.');
+                          final a = requiredText(
+                            addressCtrl.text,
+                            'Enter your home address.',
+                          );
                           setModal(() {
                             nameError = n;
                             phoneError = p;
                             addressError = a;
                           });
                           if (n != null || p != null || a != null) return;
-                          Navigator.pop(
-                            ctx,
-                            (
-                              fullName: name.text.trim(),
-                              phone: phoneCtrl.text.trim(),
-                              address: addressCtrl.text.trim(),
-                            ),
-                          );
+                          Navigator.pop(ctx, (
+                            fullName: name.text.trim(),
+                            phone: phoneCtrl.text.trim(),
+                            address: addressCtrl.text.trim(),
+                          ));
                         },
                       ),
                     ],
@@ -170,7 +199,11 @@ class _SheetScaffold extends StatelessWidget {
                       child: SizedBox(
                         width: 36.w,
                         height: 36.w,
-                        child: Icon(Icons.close, size: 20.sp, color: Fw69Colors.neutralTextMuted),
+                        child: Icon(
+                          Icons.close,
+                          size: 20.sp,
+                          color: Fw69Colors.neutralTextMuted,
+                        ),
                       ),
                     ),
                   ),
@@ -227,12 +260,21 @@ class _LabeledField extends StatelessWidget {
           style: TextStyle(fontSize: 15.sp, color: Fw69Colors.neutralText),
           decoration: InputDecoration(
             filled: true,
-            fillColor: readOnly ? Fw69Colors.neutralBg : Fw69Colors.neutralSurface,
+            fillColor: readOnly
+                ? Fw69Colors.neutralBg
+                : Fw69Colors.neutralSurface,
             errorText: errorText,
             prefixIcon: prefixIcon != null
-                ? Icon(prefixIcon, size: 20.sp, color: Fw69Colors.neutralTextMuted)
+                ? Icon(
+                    prefixIcon,
+                    size: 20.sp,
+                    color: Fw69Colors.neutralTextMuted,
+                  )
                 : null,
-            contentPadding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 14.h),
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: 14.w,
+              vertical: 14.h,
+            ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12.r),
               borderSide: const BorderSide(color: Fw69Colors.neutralBorder),
@@ -243,7 +285,10 @@ class _LabeledField extends StatelessWidget {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12.r),
-              borderSide: const BorderSide(color: Fw69Colors.neutralActive, width: 1.5),
+              borderSide: const BorderSide(
+                color: Fw69Colors.neutralActive,
+                width: 1.5,
+              ),
             ),
             disabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12.r),
@@ -270,9 +315,14 @@ class _PrimarySheetButton extends StatelessWidget {
         backgroundColor: Fw69Colors.neutralActive,
         foregroundColor: Fw69Colors.neutralOnDark,
         minimumSize: Size.fromHeight(52.h),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12.r),
+        ),
       ),
-      child: Text(label, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16.sp)),
+      child: Text(
+        label,
+        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16.sp),
+      ),
     );
   }
 }

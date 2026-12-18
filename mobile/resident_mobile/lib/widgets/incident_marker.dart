@@ -22,24 +22,31 @@ Future<Uint8List> incidentMarkerImage(int argb) =>
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder)..scale(2);
       final color = Color(argb);
-      void icon(IconData icon, double size, double x, double y) {
-        final painter = TextPainter(
-          text: TextSpan(
-            text: String.fromCharCode(icon.codePoint),
-            style: TextStyle(color: color, fontFamily: icon.fontFamily,
-              package: icon.fontPackage, fontSize: size, height: 1),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        painter.paint(canvas, Offset(x, y));
-        painter.dispose();
-      }
-      canvas.drawCircle(const Offset(19, 13), 9, Paint()..color = Colors.white);
-      icon(Icons.location_on_outlined, 38, 0, -3);
-      canvas.drawCircle(const Offset(19, 12.8), 4.7, Paint()..color = Colors.white);
-      icon(Icons.local_fire_department, 13, 12.5, 6.2);
+      final pin = Path()
+        ..moveTo(18, 32)
+        ..cubicTo(14, 26, 5, 19, 5, 13)
+        ..cubicTo(5, 5, 10.5, 1, 18, 1)
+        ..cubicTo(25.5, 1, 31, 5, 31, 13)
+        ..cubicTo(31, 19, 22, 26, 18, 32)
+        ..close();
+      canvas.drawPath(pin, Paint()..color = Colors.white);
+      canvas.drawPath(pin, Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5
+        ..strokeJoin = StrokeJoin.round);
+      final flame = Path()
+        ..moveTo(18, 23)
+        ..cubicTo(12, 23, 11, 19, 13, 16)
+        ..cubicTo(14, 14, 16, 12, 16, 8)
+        ..cubicTo(20, 11, 19, 14, 19, 16)
+        ..cubicTo(21, 15, 22, 13, 22, 11)
+        ..cubicTo(27, 17, 25, 23, 18, 23)
+        ..close();
+      canvas.drawPath(flame, Paint()..color = color);
+      canvas.drawCircle(const Offset(18, 19), 1.8, Paint()..color = Colors.white);
       final picture = recorder.endRecording();
-      final image = await picture.toImage(76, 64);
+      final image = await picture.toImage(72, 68);
       picture.dispose();
       try {
         final data = await image.toByteData(format: ui.ImageByteFormat.png);
