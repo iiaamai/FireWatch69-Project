@@ -10,6 +10,7 @@ import '../config/map_bounds.dart';
 import '../fw_screen.dart';
 import '../models/incident_point.dart';
 import 'incident_marker.dart';
+import 'map_availability.dart';
 
 export 'incident_marker.dart' show IncidentMarkerData;
 
@@ -218,7 +219,11 @@ class _ManilaMapState extends State<ManilaMap> {
           ? (longitude: 120.9865, latitude: 14.59)
           : (longitude: (bounds.southwest.longitude + bounds.northeast.longitude) / 2,
              latitude: (bounds.southwest.latitude + bounds.northeast.latitude) / 2);
-      content = MapWidget(
+      content = MapAvailability(builder: (loaded, failed) => IgnorePointer(ignoring: !widget.interactive, child: MapWidget(
+        onMapLoadedListener: (_) => loaded(),
+        onMapLoadErrorListener: (event) {
+          if (event.type == MapLoadErrorType.STYLE) failed();
+        },
         onMapCreated: _onMapCreated,
         viewport: CameraViewportState(
           center: _geo(focus ?? defaultPoint),
@@ -227,10 +232,10 @@ class _ManilaMapState extends State<ManilaMap> {
           pitch: 0,
         ),
         styleUri: MapboxStyles.MAPBOX_STREETS,
-      );
+      )));
     }
 
-    final map = IgnorePointer(ignoring: !widget.interactive, child: content);
+    final map = content;
     final height = widget.height;
     return height == null
         ? map

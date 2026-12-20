@@ -110,7 +110,7 @@ AssignedIncident mapApiToAssignedIncident({
         ? incidentPointFromLocation(incidentJson["location"])
         : null,
     incidentCode: incidentJson['incidentCode'] as String? ?? '',
-    addressText: address?.isNotEmpty == true ? address! : 'Barangay 69, Tondo, Manila',
+    addressText: address?.isNotEmpty == true ? address! : '',
     landmark: landmark?.isNotEmpty == true ? landmark! : '',
     severity: severityFromApi(incidentJson['severity'] as String?),
     status: status,

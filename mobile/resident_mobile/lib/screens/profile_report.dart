@@ -580,7 +580,7 @@ class _ReportFireScreenState extends State<ReportFireScreen> {
       _approximateLocation = canFrame && !usable;
       _locationHint = fix == null
           ? (hasMapboxPublicToken
-                ? 'Current location unavailable. Search or adjust the location.'
+          ? 'Current location unavailable. Search or adjust the location manually.'
                 : 'Current location and manual pin placement are unavailable. If you are in immediate danger, contact local emergency services.')
           : !canFrame
           ? 'Current location is outside the service area. Search or adjust the location.'

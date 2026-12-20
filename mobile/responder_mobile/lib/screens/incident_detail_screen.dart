@@ -373,11 +373,13 @@ class _MapStatsCard extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                ManilaMap(
-                  incidentMarkers: [if (incident.currentMapPoint case final point?) (point: point, severity: incident.severity.name, active: true)],
-                  focus: incident.currentMapPoint,
+                if (incident.mapPoint == null)
+                  const Center(child: Text('No saved map location'))
+                else ManilaMap(
+                  incidentMarkers: [if (incident.mapPoint case final point?) (point: point, severity: incident.severity.name, active: !incident.status.isComplete)],
+                  focus: incident.mapPoint,
                 ),
-                Positioned(
+                if (incident.mapPoint != null) Positioned(
                   top: 10.h,
                   left: 10.w,
                   child: Container(
@@ -393,7 +395,7 @@ class _MapStatsCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                Positioned(
+                if (incident.mapPoint != null) Positioned(
                   right: 10.w,
                   bottom: 10.h,
                   child: Material(
@@ -416,6 +418,19 @@ class _MapStatsCard extends StatelessWidget {
                     ),
                   ),
                 ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.all(12.w),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(incident.addressText.isNotEmpty ? incident.addressText : 'No saved address'),
+                if (incident.mapPoint case final point?)
+                  Text('${point.latitude}, ${point.longitude}')
+                else
+                  const Text('No saved map location'),
               ],
             ),
           ),

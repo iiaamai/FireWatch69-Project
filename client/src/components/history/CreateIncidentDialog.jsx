@@ -3,9 +3,9 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader } from '../Dialog.jsx
 import { Button } from '../Button.jsx';
 import { Input } from '../Input.jsx';
 import { Select } from '../Select.jsx';
-import { IncidentMap } from '../map/IncidentMap.jsx';
+import { LocationPickerField } from '../location/LocationPickerField.jsx';
+import { lngLatToMapPosition } from '../../data/seed/geo.js';
 import { severityMeta } from '../../utils/status.js';
-import { nearestStreet } from '../../utils/geo.js';
 
 export function CreateIncidentDialog({ isOpen, onClose, teamNames, nextNumber, onCreate }) {
   return (
@@ -25,13 +25,14 @@ function CreateIncidentFields({ teamNames, nextNumber, onCreate, onClose }) {
   const [resolution, setResolution] = useState('');
   const [finalStatus, setFinalStatus] = useState('resolved');
   const [cause, setCause] = useState('');
-  const [point, setPoint] = useState(null);
+  const [location, setLocation] = useState(null);
+  const point = location?.coordinates ? lngLatToMapPosition(location.coordinates) : null;
   const [errors, setErrors] = useState({});
 
   const submit = () => {
     const e = {};
     if (!date) e.date = 'Date and time are required.';
-    if (!point) e.point = 'Location picking is not enabled on this map yet.';
+    if (!point) e.point = 'Pick the incident location.';
     if (!team) e.team = 'Select the responding team.';
     if (!(Number(response) > 0)) e.response = 'Enter minutes (> 0).';
     if (!(Number(resolution) > 0)) e.resolution = 'Enter minutes (> 0).';
@@ -40,7 +41,7 @@ function CreateIncidentFields({ teamNames, nextNumber, onCreate, onClose }) {
     onCreate({
       id: `FW69-2026-${String(nextNumber).padStart(4, '0')}`,
       date: `${date}:00`,
-      location: nearestStreet(point),
+      location: location.address || location.coordinates.join(', '),
       severity,
       responseTimeMin: Number(response),
       resolutionTimeMin: Number(resolution),
@@ -81,11 +82,7 @@ function CreateIncidentFields({ teamNames, nextNumber, onCreate, onClose }) {
             <Input label="Cause" value={cause} onChange={(e) => setCause(e.target.value)} placeholder="e.g. Electrical overload" />
           </div>
           <div>
-            <p className="mb-1 text-sm font-medium text-neutral-text">Location map preview</p>
-            <IncidentMap className="h-80" showLegend={false} pickedPoint={point} onPick={setPoint} />
-            <p className={`mt-1 text-xs ${errors.point ? 'text-alert-critical-text' : 'text-neutral-text-muted'}`}>
-              {errors.point ?? (point ? `Nearest street: ${nearestStreet(point)} · grid ${point.x}, ${point.y}` : 'Map preview only. Location picking is not enabled yet.')}
-            </p>
+            <LocationPickerField label="Incident location" value={location} onChange={setLocation} error={errors.point} />
           </div>
         </div>
       </DialogContent>

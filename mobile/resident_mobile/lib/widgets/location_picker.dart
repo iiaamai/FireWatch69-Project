@@ -12,6 +12,7 @@ import '../models/incident_point.dart';
 import '../services/sos_location.dart';
 import 'manila_map.dart';
 import 'incident_marker.dart';
+import 'map_availability.dart';
 
 typedef PickedLocation = ({IncidentPoint point, String address});
 
@@ -52,12 +53,12 @@ class FireWatchLocationPicker extends StatefulWidget {
 class _FireWatchLocationPickerState extends State<FireWatchLocationPicker> {
   final _search = TextEditingController();
   final _http = http.Client();
-  late final Widget _mapView;
   mp.MapboxMap? _map;
   IncidentPoint? _point;
   String _resolved = '';
   String? _error;
   bool _busy = false;
+  bool _mapFailed = false;
   bool _findingLocation = false;
   bool _gpsInFlight = false;
   bool _moving = false;
@@ -82,8 +83,17 @@ class _FireWatchLocationPickerState extends State<FireWatchLocationPicker> {
     _point = widget.initialPoint;
     _selected = widget.initialPoint != null;
     _resolved = widget.initialAddress;
-    _mapView = hasMapboxPublicToken
+  }
+
+  Widget _mapView(VoidCallback loaded, VoidCallback failed) => hasMapboxPublicToken
         ? mp.MapWidget(
+            onMapLoadedListener: (_) {
+              loaded();
+              if (mounted && _mapFailed) setState(() => _mapFailed = false);
+            },
+            onMapLoadErrorListener: (event) {
+              if (event.type == mp.MapLoadErrorType.STYLE) failed();
+            },
             styleUri: mp.MapboxStyles.MAPBOX_STREETS,
             viewport: mp.CameraViewportState(
               center: mp.Point(coordinates: mp.Position(
@@ -110,7 +120,6 @@ class _FireWatchLocationPickerState extends State<FireWatchLocationPicker> {
             onMapIdleListener: (_) => _centerChanged(),
           )
         : const Center(child: Text('Mapbox access is not configured'));
-  }
 
   @override
   void dispose() {
@@ -147,10 +156,12 @@ class _FireWatchLocationPickerState extends State<FireWatchLocationPicker> {
     });
     final map = _map;
     if (map == null) {
-      if (mounted && move == _moveRequest) setState(() {
-        _point = previousPoint; _resolved = previousAddress; _selected = previousSelection; _approximate = previousApproximate;
-        _moving = false; _busy = false; _error = 'Map is still loading. Please try again.';
-      });
+      if (mounted && move == _moveRequest) {
+        setState(() {
+          _point = previousPoint; _resolved = previousAddress; _selected = previousSelection; _approximate = previousApproximate;
+          _moving = false; _busy = false; _error = 'Map is still loading. Please try again.';
+        });
+      }
       return;
     }
     try {
@@ -164,10 +175,12 @@ class _FireWatchLocationPickerState extends State<FireWatchLocationPicker> {
         mp.MapAnimationOptions(duration: 500),
       );
     } catch (_) {
-      if (mounted && move == _moveRequest) setState(() {
-        _point = previousPoint; _resolved = previousAddress; _selected = previousSelection; _approximate = previousApproximate;
-        _moving = false; _busy = false; _error = 'Could not move the map. Please try again.';
-      });
+      if (mounted && move == _moveRequest) {
+        setState(() {
+          _point = previousPoint; _resolved = previousAddress; _selected = previousSelection; _approximate = previousApproximate;
+          _moving = false; _busy = false; _error = 'Could not move the map. Please try again.';
+        });
+      }
     }
   }
 
@@ -348,9 +361,20 @@ class _FireWatchLocationPickerState extends State<FireWatchLocationPicker> {
                             _reverseRequest++;
                             setState(() { _moving = true; _busy = false; });
                           },
-                          child: _mapView,
+                          child: MapAvailability(
+                            builder: _mapView,
+                            onUnavailable: () {
+                              _map = null;
+                              if (mounted) setState(() => _mapFailed = true);
+                              if (_moving) {
+                                _moving = false;
+                                _selected = false;
+                                _busy = false;
+                              }
+                            },
+                          ),
                         ),
-                        IgnorePointer(
+                        if (!_mapFailed) IgnorePointer(
                           child: Transform.translate(
                             // The shared drawing's tip is at y=32 in its 34px image.
                             offset: Offset(0, widget.pin == LocationPickerPin.fire ? -15 : -20),
