@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { MapPin } from 'lucide-react';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { Button } from '../Button.jsx';
 import { geocodeLocation, mapboxToken, validCoordinates } from '../../utils/locationGeocoding.js';
@@ -19,7 +20,7 @@ export function LocationPickerDialog({ initial, onCancel, onConfirm }) {
   const [moving, setMoving] = useState(false);
   const [lookup, setLookup] = useState(Boolean(initial?.coordinates));
   const [message, setMessage] = useState('');
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(validCoordinates(initial?.coordinates) ? '' : initial?.address ?? '');
   const [results, setResults] = useState([]);
   const [searchError, setSearchError] = useState('');
 
@@ -33,8 +34,9 @@ export function LocationPickerDialog({ initial, onCancel, onConfirm }) {
     if (!mapboxToken.startsWith('pk.')) return undefined;
     let disposed = false;
     let instance;
+    let resizeObserver;
     const timeout = window.setTimeout(() => { if (!disposed) setStatus('unavailable'); }, 20000);
-    import('mapbox-gl/esm').then((sdk) => {
+    import('mapbox-gl').then(({ default: sdk }) => {
       if (disposed) return;
       if (!sdk.supported()) { setStatus('unavailable'); return; }
       const saved = initialValue.current?.coordinates;
@@ -45,6 +47,11 @@ export function LocationPickerDialog({ initial, onCancel, onConfirm }) {
         scrollZoom: true,
       });
       map.current = instance;
+      // Mapbox adds its own positioning class to the container. Resize after
+      // the dialog enters the top layer and whenever its dimensions change.
+      resizeObserver = new ResizeObserver(() => instance?.resize());
+      resizeObserver.observe(container.current);
+      requestAnimationFrame(() => { if (!disposed) instance?.resize(); });
       instance.addControl(new sdk.NavigationControl({ showCompass: false }), 'top-right');
       const selectCenter = () => {
         const center = instance.getCenter();
@@ -84,6 +91,7 @@ export function LocationPickerDialog({ initial, onCancel, onConfirm }) {
     return () => {
       disposed = true;
       window.clearTimeout(timeout);
+      resizeObserver?.disconnect();
       instance?.remove();
       map.current = null;
     };
@@ -114,7 +122,9 @@ export function LocationPickerDialog({ initial, onCancel, onConfirm }) {
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
-        const rows = await geocodeLocation(query.trim(), controller.signal);
+        const center = map.current?.getCenter();
+        const rows = await geocodeLocation(query.trim(), controller.signal, false,
+          center ? [center.lng, center.lat] : [120.9842, 14.5995]);
         if (!controller.signal.aborted) { setResults(rows); setSearchError(rows.length ? '' : 'No matches found.'); }
       } catch {
         if (!controller.signal.aborted) setSearchError('Search unavailable. Try again.');
@@ -158,19 +168,21 @@ export function LocationPickerDialog({ initial, onCancel, onConfirm }) {
       onKeyDown={(event) => { if (event.key === 'Escape') event.stopPropagation(); }}
       className="fixed inset-0 m-auto max-h-[90vh] w-[min(94vw,42rem)] overflow-y-auto rounded-lg border border-neutral-border bg-neutral-surface p-4 text-neutral-text shadow-lg backdrop:bg-black/40">
       <h2 className="mb-3 text-lg font-bold">Pick location</h2>
+      <div className="relative">
       <input aria-label="Search address" placeholder="Search address or landmark" value={query}
         onChange={(event) => { setQuery(event.target.value); setResults([]); setSearchError(''); }}
         className="w-full rounded-md border border-neutral-border bg-neutral-surface p-2" />
-      {results.length > 0 && <ul className="max-h-36 overflow-y-auto">
+      {results.length > 0 && <ul className="absolute left-0 right-0 top-full z-20 mt-1 max-h-48 overflow-y-auto rounded-md border border-neutral-border bg-neutral-surface shadow-lg">
         {results.map((result) => <li key={result.coordinates.join(',')}>
           <button type="button" className="w-full p-2 text-left text-sm hover:bg-neutral-bg" onClick={() => choose(result)}>{result.address}</button>
         </li>)}
       </ul>}
       {searchError && <p role="status" className="text-sm">{searchError}</p>}
+      </div>
       <div className="relative my-3 h-64 overflow-hidden rounded-md bg-neutral-bg sm:h-80">
-        <div ref={container} className="absolute inset-0" />
-        {status === 'ready' && <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-full text-red-700">
-          <span className="block h-7 w-7 rounded-full border-2 border-white bg-red-700 shadow" />
+        <div className="absolute inset-0"><div ref={container} className="h-full w-full" /></div>
+        {status === 'ready' && <div className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-full text-red-700">
+          <MapPin className="h-9 w-9 fill-red-700 stroke-white drop-shadow-md" />
         </div>}
         {status !== 'ready' && <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-neutral-bg">
           <p>{status === 'loading' ? 'Loading map…' : 'Map unavailable.'}</p>

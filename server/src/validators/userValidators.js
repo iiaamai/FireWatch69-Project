@@ -8,6 +8,7 @@ export const createUserSchema = z.object({
   password: passwordPolicySchema,
   role: z.enum(ROLE_VALUES),
   phoneNumber: z.string().trim().optional(),
+  homeAddress: z.string().trim().optional(),
   accountStatus: z.enum(ACCOUNT_STATUS_VALUES).optional(),
   departmentOrTeam: z.string().trim().optional(),
 });
@@ -30,6 +31,7 @@ export const updateUserSchema = z
     password: passwordPolicySchema.optional(),
     role: z.enum(ROLE_VALUES).optional(),
     phoneNumber: z.string().trim().optional(),
+    homeAddress: z.string().trim().optional(),
     accountStatus: z.enum(ACCOUNT_STATUS_VALUES).optional(),
     departmentOrTeam: z.string().trim().optional(),
   })

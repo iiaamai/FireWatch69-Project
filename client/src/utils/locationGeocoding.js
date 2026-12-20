@@ -5,9 +5,10 @@ export function validCoordinates(value) {
     value.every(Number.isFinite) && Math.abs(value[0]) <= 180 && Math.abs(value[1]) <= 85.051129;
 }
 
-export async function geocodeLocation(query, signal, reverse = false) {
+export async function geocodeLocation(query, signal, reverse = false, proximity = null) {
   if (!mapboxToken.startsWith('pk.')) throw new Error('Mapbox access is not configured.');
   const params = new URLSearchParams({ access_token: mapboxToken, limit: reverse ? '1' : '5' });
+  if (!reverse && validCoordinates(proximity)) params.set('proximity', proximity.join(','));
   const response = await fetch(
     `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(query)}.json?${params}`,
     { signal },

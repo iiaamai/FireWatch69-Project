@@ -13,6 +13,7 @@ export function mapApiUserToUi(apiUser) {
     name: apiUser.fullName,
     email: apiUser.email,
     phone: apiUser.phoneNumber ?? '',
+    homeAddress: apiUser.homeAddress ?? '',
     role: ROLE_LABELS[apiUser.role] ?? apiUser.role,
     roleKey: apiUser.role,
     department: apiUser.departmentOrTeam ?? '',
@@ -37,6 +38,7 @@ export function mapUiUserToCreatePayload(uiUser, password) {
     password,
     role: uiRoleToApi(uiUser.role, uiUser.roleKey),
     phoneNumber: uiUser.phone?.trim() || undefined,
+    homeAddress: uiUser.homeAddress?.trim() || undefined,
     accountStatus: uiUser.status,
     departmentOrTeam: uiUser.department?.trim() || undefined,
   };
@@ -48,6 +50,7 @@ export function mapUiUserToUpdatePayload(uiUser, password) {
     email: uiUser.email,
     role: uiRoleToApi(uiUser.role, uiUser.roleKey),
     phoneNumber: uiUser.phone?.trim() || undefined,
+    homeAddress: uiUser.homeAddress?.trim(),
     accountStatus: uiUser.status,
     departmentOrTeam: uiUser.department?.trim() || undefined,
   };

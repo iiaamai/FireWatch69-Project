@@ -7,6 +7,7 @@ import { Input } from '../Input.jsx';
 import { Select } from '../Select.jsx';
 import { Avatar } from '../Avatar.jsx';
 import { PasswordRequirements } from '../PasswordRequirements.jsx';
+import { LocationPickerField } from '../location/LocationPickerField.jsx';
 import { nowIso } from '../../utils/time.js';
 import { passwordFormReady, passwordPolicyError } from '../../utils/password.js';
 
@@ -33,6 +34,7 @@ function UserFormFields({ user, existing, onSave, onClose }) {
   const [name, setName] = useState(user?.name ?? '');
   const [email, setEmail] = useState(user?.email ?? '');
   const [phone, setPhone] = useState(user?.phone ?? '');
+  const [location, setLocation] = useState({ address: user?.homeAddress ?? '', coordinates: null });
   const [role, setRole] = useState(user?.role ?? 'Barangay official');
   const [department, setDepartment] = useState(user?.department ?? '');
   const [status, setStatus] = useState(user?.status ?? 'pending');
@@ -69,6 +71,7 @@ function UserFormFields({ user, existing, onSave, onClose }) {
       name: name.trim(),
       email: email.trim(),
       phone: phone.trim(),
+      homeAddress: location.address.trim(),
       role,
       department: department.trim(),
       status,
@@ -127,6 +130,9 @@ function UserFormFields({ user, existing, onSave, onClose }) {
                 { value: 'suspended', label: 'Suspended' },
               ]}
             />
+            <div className="sm:col-span-2">
+              <LocationPickerField label="Home address" value={location} onChange={setLocation} editableAddress />
+            </div>
             {!user && (
               <div className="sm:col-span-2">
                 <Input
