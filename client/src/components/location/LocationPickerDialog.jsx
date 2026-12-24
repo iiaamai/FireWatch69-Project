@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { MapPin } from 'lucide-react';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { Button } from '../Button.jsx';
+import { SuggestionField } from '../SuggestionField.jsx';
+import { ReadSkeleton } from '../ReadSkeleton.jsx';
 import { geocodeLocation, mapboxToken, validCoordinates } from '../../utils/locationGeocoding.js';
 import { MANILA_INITIAL_BOUNDS } from '../../utils/incidentMapData.js';
 
@@ -23,6 +25,7 @@ export function LocationPickerDialog({ initial, onCancel, onConfirm }) {
   const [query, setQuery] = useState(validCoordinates(initial?.coordinates) ? '' : initial?.address ?? '');
   const [results, setResults] = useState([]);
   const [searchError, setSearchError] = useState('');
+  const [searchLoading, setSearchLoading] = useState(Boolean(initial?.address && !validCoordinates(initial?.coordinates)));
 
   useEffect(() => {
     const element = dialog.current;
@@ -128,6 +131,8 @@ export function LocationPickerDialog({ initial, onCancel, onConfirm }) {
         if (!controller.signal.aborted) { setResults(rows); setSearchError(rows.length ? '' : 'No matches found.'); }
       } catch {
         if (!controller.signal.aborted) setSearchError('Search unavailable. Try again.');
+      } finally {
+        if (!controller.signal.aborted) setSearchLoading(false);
       }
     }, 350);
     return () => { controller.abort(); window.clearTimeout(timer); };
@@ -169,15 +174,11 @@ export function LocationPickerDialog({ initial, onCancel, onConfirm }) {
       className="fixed inset-0 m-auto max-h-[90vh] w-[min(94vw,42rem)] overflow-y-auto rounded-lg border border-neutral-border bg-neutral-surface p-4 text-neutral-text shadow-lg backdrop:bg-black/40">
       <h2 className="mb-3 text-lg font-bold">Pick location</h2>
       <div className="relative">
-      <input aria-label="Search address" placeholder="Search address or landmark" value={query}
-        onChange={(event) => { setQuery(event.target.value); setResults([]); setSearchError(''); }}
-        className="w-full rounded-md border border-neutral-border bg-neutral-surface p-2" />
-      {results.length > 0 && <ul className="absolute left-0 right-0 top-full z-20 mt-1 max-h-48 overflow-y-auto rounded-md border border-neutral-border bg-neutral-surface shadow-lg">
-        {results.map((result) => <li key={result.coordinates.join(',')}>
-          <button type="button" className="w-full p-2 text-left text-sm hover:bg-neutral-bg" onClick={() => choose(result)}>{result.address}</button>
-        </li>)}
-      </ul>}
-      {searchError && <p role="status" className="text-sm">{searchError}</p>}
+      <SuggestionField label="Search address" placeholder="Search address or landmark" value={query}
+        onChange={(value) => { setQuery(value); setResults([]); setSearchError(''); setSearchLoading(value.trim().length >= 2); }}
+        loading={searchLoading} error={searchError}
+        options={results.map((result) => ({ value: result.coordinates.join(','), label: result.address, result }))}
+        onSelect={(option) => choose(option.result)} />
       </div>
       <div className="relative my-3 h-64 overflow-hidden rounded-md bg-neutral-bg sm:h-80">
         <div className="absolute inset-0"><div ref={container} className="h-full w-full" /></div>
@@ -185,7 +186,7 @@ export function LocationPickerDialog({ initial, onCancel, onConfirm }) {
           <MapPin className="h-9 w-9 fill-red-700 stroke-white drop-shadow-md" />
         </div>}
         {status !== 'ready' && <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-neutral-bg">
-          <p>{status === 'loading' ? 'Loading map…' : 'Map unavailable.'}</p>
+          {status === 'loading' ? <ReadSkeleton rows={3} className="w-full max-w-sm" /> : <p>Map unavailable.</p>}
           {status === 'unavailable' && <Button variant="secondary" onClick={retry}>Retry map</Button>}
         </div>}
       </div>

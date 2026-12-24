@@ -1,3 +1,4 @@
+import { TableSkeleton } from '../components/ReadSkeleton.jsx';
 import { useMemo, useState, useEffect } from 'react';
 import { PlusIcon, DownloadIcon, EyeIcon, ArchiveIcon, RotateCcwIcon } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader.jsx';
@@ -30,6 +31,10 @@ import { ResetFiltersButton, listFilterResetPatch } from '../components/ResetFil
 import { BulkRecordActions } from '../components/BulkRecordActions.jsx';
 import { usePageSelection } from '../hooks/usePageSelection.js';
 import { Checkbox } from '../components/Checkbox.jsx';
+import { findRouteRecord, useModalRoute } from '../hooks/useModalRoute.js';
+import { RouteRecordStatus } from '../components/RouteRecordStatus.jsx';
+
+const loadHistoryRoute = (id) => findRouteRecord(id, fetchHistoryIncidentsPage, 'history');
 
 const finalLabels = { resolved: 'Resolved', contained: 'Contained', false_alarm: 'False alarm' };
 
@@ -109,8 +114,6 @@ export function IncidentHistory() {
   const showArchiveTabs = isSystemAdmin(authUser?.role);
   const { addToast } = useToast();
   const [params, setParams] = useListQueryParams(HISTORY_QUERY);
-  const [createOpen, setCreateOpen] = useState(false);
-  const [viewing, setViewing] = useState(null);
   const [archiving, setArchiving] = useState(null);
   const [restoring, setRestoring] = useState(null);
   const [filterKey, setFilterKey] = useState(0);
@@ -119,6 +122,11 @@ export function IncidentHistory() {
   const [liveLoading, setLiveLoading] = useState(false);
   const [liveError, setLiveError] = useState(null);
   const [chartLiveRows, setChartLiveRows] = useState([]);
+  const route = useModalRoute('/history', [...liveRows, ...history], useMockData ? null : loadHistoryRoute);
+  const createOpen = route.action === 'create';
+  const viewing = route.action === 'details' ? route.record : null;
+  const setCreateOpen = (open) => open ? route.open('create') : route.close();
+  const setViewing = (row) => row ? route.open('details', row.recordId ?? row.id) : route.close();
 
   const isArchivedView = params.view === 'archived';
 
@@ -246,6 +254,7 @@ export function IncidentHistory() {
 
   return (
     <div>
+      <RouteRecordStatus route={route} />
       <PageHeader
         title="Fire Incident History"
         description="Search, review, and export fire incidents in Barangay 69 — all lifecycle statuses."
@@ -317,7 +326,8 @@ export function IncidentHistory() {
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-border">
-              {rows.map((h) => (
+              {(!useMockData && liveLoading) && <TableSkeleton columns={9 + (showArchiveTabs ? 1 : 0)} />}
+              {!(!useMockData && liveLoading) && rows.map((h) => (
                 <tr key={`${h.id}-${recordIdFor(h)}`} className="hover:bg-neutral-bg">
                   {showArchiveTabs && <td className="table-cell"><Checkbox label={<span className="sr-only">Select {h.id}</span>} checked={bulkSelection.selectedIds.includes(recordIdFor(h))} onChange={() => bulkSelection.toggle(recordIdFor(h))} /></td>}
                   <td className="table-cell font-mono text-xs font-semibold">{h.id}</td>

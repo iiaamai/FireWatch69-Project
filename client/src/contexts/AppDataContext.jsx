@@ -490,9 +490,9 @@ export function AppDataProvider({ children }) {
     addLog(status === 'verified' ? 'Verified media' : 'Rejected media', 'Incidents', `Media ${mediaId} ${status}.`, incidentId);
   };
 
-  const saveTeam = async (team) => {
+  const saveTeam = async (team, editing = false) => {
     if (!useMockData) {
-      const exists = teams.some((t) => t.id === team.id);
+      const exists = editing || teams.some((t) => t.id === team.id);
       try {
         const payload = mapUiTeamToApiPayload(team);
         if (exists) {
@@ -512,6 +512,7 @@ export function AppDataProvider({ children }) {
         addToast({ type: 'success', message: `${exists ? 'Updated' : 'Created'} team ${team.name}` });
       } catch (err) {
         addToast({ type: 'error', message: toUserFacingMessage(err) || 'Team save failed' });
+        throw err;
       }
       return;
     }
@@ -579,9 +580,9 @@ export function AppDataProvider({ children }) {
     }
   };
 
-  const saveCenter = async (center) => {
+  const saveCenter = async (center, editing = false) => {
     if (!useMockData) {
-      const exists = centers.some((c) => c.id === center.id);
+      const exists = editing || centers.some((c) => c.id === center.id);
       try {
         if (exists) {
           const updated = await updateEvacuationCenterApi(center.id, center);
@@ -600,6 +601,7 @@ export function AppDataProvider({ children }) {
         addToast({ type: 'success', message: `${center.name} saved` });
       } catch (err) {
         addToast({ type: 'error', message: toUserFacingMessage(err) || 'Failed to save center' });
+        throw err;
       }
       return;
     }
@@ -678,7 +680,7 @@ export function AppDataProvider({ children }) {
     addLog('Changed status', 'Evacuation', `${center?.name} status set to ${status.replace('_', ' ')}.`);
   };
 
-  const saveUser = async (user) => {
+  const saveUser = async (user, editing = false) => {
     if (useMockData) {
       const exists = users.some((u) => u.id === user.id);
       setUsers((prev) => (exists ? prev.map((u) => (u.id === user.id ? user : u)) : [user, ...prev]));
@@ -686,7 +688,7 @@ export function AppDataProvider({ children }) {
       return;
     }
     try {
-      const existsOnServer = users.some((u) => u.id === user.id);
+      const existsOnServer = editing || users.some((u) => u.id === user.id);
       if (existsOnServer) {
         const updated = await updateUserApi(
           user.id,

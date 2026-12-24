@@ -1,3 +1,4 @@
+import { TableSkeleton } from '../components/ReadSkeleton.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PlusIcon, PencilIcon, NavigationIcon, EyeIcon, TrashIcon, RotateCcwIcon } from 'lucide-react';
@@ -25,6 +26,10 @@ import { toUserFacingMessage } from '../utils/userFacingError.js';
 import { BulkRecordActions } from '../components/BulkRecordActions.jsx';
 import { usePageSelection } from '../hooks/usePageSelection.js';
 import { Checkbox } from '../components/Checkbox.jsx';
+import { findRouteRecord, useModalRoute } from '../hooks/useModalRoute.js';
+import { RouteRecordStatus } from '../components/RouteRecordStatus.jsx';
+
+const loadTeamRoute = (id) => findRouteRecord(id, fetchTeamsPage, 'teams');
 
 const TEAM_LIST_QUERY = {
   page: { key: 'page', default: 1, parse: parsePageParam },
@@ -40,20 +45,19 @@ export function TeamManagement() {
   const showArchiveTabs = isSystemAdmin(authUser?.role);
   const [listParams, setListParams] = useListQueryParams(TEAM_LIST_QUERY);
   const { page, query, view } = listParams;
-  const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState(null);
-  const [viewingId, setViewingId] = useState(null);
   const [liveTeams, setLiveTeams] = useState([]);
   const [liveMeta, setLiveMeta] = useState({ page: 1, limit: TABLE_PAGE_SIZE, total: 0, totalPages: 1 });
   const [liveLoading, setLiveLoading] = useState(false);
   const [liveError, setLiveError] = useState(null);
   const [reloadToken, setReloadToken] = useState(0);
+  const route = useModalRoute('/teams', [...liveTeams, ...contextTeams], useMockData ? null : loadTeamRoute);
   const [deleteTeamId, setDeleteTeamId] = useState(null);
   const [restoreTeamTarget, setRestoreTeamTarget] = useState(null);
 
   const teams = useMockData ? contextTeams : contextTeams;
   const counts = Object.keys(teamStatusMeta).map((s) => ({ s, n: teams.filter((t) => t.status === s).length }));
-  const viewing = teams.find((t) => t.id === viewingId) ?? liveTeams.find((t) => t.id === viewingId) ?? null;
+  const viewing = route.action === 'details' ? route.record : null;
+  const editing = route.action === 'edit' ? route.record : null;
 
   useEffect(() => {
     if (useMockData) return;
@@ -102,14 +106,14 @@ export function TeamManagement() {
   const bumpReload = () => setReloadToken((t) => t + 1);
 
   const openEdit = (t) => {
-    setEditing(t);
-    setFormOpen(true);
+    route.open(t ? 'edit' : 'create', t?.id);
   };
 
   const isArchivedView = view === 'archived';
 
   return (
     <div>
+      <RouteRecordStatus route={route} />
       <PageHeader
         title="Team Management"
         description="Maintain fire response teams, their members, leaders, and availability."
@@ -172,7 +176,8 @@ export function TeamManagement() {
             </tr>
           </thead>
           <tbody className="divide-y divide-neutral-border">
-            {list.map((t) => {
+              {(listLoading) && <TableSkeleton columns={7 + (showArchiveTabs ? 1 : 0)} />}
+            {!(listLoading) && list.map((t) => {
               const inc = incidents.find((i) => i.id === t.assignedIncidentId);
               return (
                 <tr key={t.id} className="hover:bg-neutral-bg">
@@ -202,7 +207,7 @@ export function TeamManagement() {
                   <td className="table-cell"><StatusPill meta={teamStatusMeta[t.status]} /></td>
                   <td className="table-cell">
                     <div className="flex justify-end gap-1">
-                      <Button size="small" variant="tertiary" iconOnly={<EyeIcon className="h-4 w-4" />} aria-label={`View ${t.name}`} onClick={() => setViewingId(t.id)} />
+                      <Button size="small" variant="tertiary" iconOnly={<EyeIcon className="h-4 w-4" />} aria-label={`View ${t.name}`} onClick={() => route.open('details', t.id)} />
                       <Button size="small" variant="tertiary" iconOnly={<PencilIcon className="h-4 w-4" />} aria-label={`Edit ${t.name}`} onClick={() => openEdit(t)} />
                       <Button size="small" variant="tertiary" iconOnly={<NavigationIcon className="h-4 w-4" />} aria-label={`Track ${t.name}`} onClick={() => navigate(`/responders?team=${t.id}`)} />
                       {isArchivedView && showArchiveTabs ? (
@@ -222,7 +227,6 @@ export function TeamManagement() {
           </tbody>
         </table>
         {!list.length && !listLoading && <p className="py-12 text-center text-sm text-neutral-text-muted">No teams match this search.</p>}
-        {listLoading && <p className="py-12 text-center text-sm text-neutral-text-muted">Loading teams…</p>}
         <TablePagination
           page={listMeta.page}
           totalPages={listMeta.totalPages}
@@ -236,12 +240,12 @@ export function TeamManagement() {
       </div>
 
       <TeamFormDialog
-        isOpen={formOpen}
-        onClose={() => setFormOpen(false)}
+        isOpen={route.action === 'create' || Boolean(editing)}
+        onClose={route.close}
         team={editing}
         existingTeams={teams}
         onSave={async (t) => {
-          await saveTeam(t);
+          await saveTeam(t, Boolean(editing));
           addToast({ type: 'success', message: editing ? `${t.name} updated` : `${t.name} created` });
           bumpReload();
         }}
@@ -249,7 +253,7 @@ export function TeamManagement() {
 
       <TeamDetailsDrawer
         team={viewing}
-        onClose={() => setViewingId(null)}
+        onClose={route.close}
         footer={
           viewing && (
             <div className="space-y-3">
@@ -272,7 +276,7 @@ export function TeamManagement() {
                 {viewing.assignedIncidentId && <p className="mt-1 text-xs text-neutral-text-muted">Team is on an active assignment and can’t be set unavailable.</p>}
               </div>
               <div className="flex gap-2">
-                <Button variant="secondary" className="flex-1" leftIcon={<PencilIcon className="h-4 w-4" />} onClick={() => { const t = viewing; setViewingId(null); openEdit(t); }}>Edit team</Button>
+                <Button variant="secondary" className="flex-1" leftIcon={<PencilIcon className="h-4 w-4" />} onClick={() => openEdit(viewing)}>Edit team</Button>
                 <Button className="flex-1" leftIcon={<NavigationIcon className="h-4 w-4" />} onClick={() => navigate(`/responders?team=${viewing.id}`)}>Track responders</Button>
               </div>
               {!viewing.assignedIncidentId && !isArchivedView && (
@@ -292,7 +296,7 @@ export function TeamManagement() {
           if (!deleteTeamId) return;
           await deleteTeam(deleteTeamId);
           setDeleteTeamId(null);
-          setViewingId(null);
+          route.close();
           bumpReload();
         }}
         title="Archive team?"

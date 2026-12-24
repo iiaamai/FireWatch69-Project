@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Dialog, DialogContent, DialogFooter, DialogHeader } from './Dialog.jsx';
 import { Button } from './Button.jsx';
 import { Checkbox } from './Checkbox.jsx';
+import { DialogMutationStatus, useDialogMutation } from './DialogMutation.jsx';
 
 export function ConfirmDialog({
   isOpen,
@@ -47,11 +48,13 @@ function ConfirmFields({
   onConfirm,
 }) {
   const [ack, setAck] = useState(false);
+  const mutation = useDialogMutation();
   const blocked = confirmDisabled || (Boolean(acknowledgement) && !ack);
 
   return (
     <>
       <DialogHeader>{title}</DialogHeader>
+      <DialogMutationStatus {...mutation} />
       <DialogContent>
         <div className="space-y-4 text-sm text-neutral-text-muted">
           <div>{description}</div>
@@ -67,9 +70,8 @@ function ConfirmFields({
           <Button
             variant={destructive ? 'destructive' : 'primary'}
             disabled={blocked}
-            onClick={() => {
-              onConfirm();
-              onClose();
+            onClick={async () => {
+              if (await mutation.run(onConfirm)) onClose();
             }}
           >
             {confirmLabel}

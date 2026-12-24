@@ -7,6 +7,8 @@ const sizes = {
   sm: 'max-w-md',
   md: 'max-w-lg',
   lg: 'max-w-3xl',
+  xl: 'max-w-5xl',
+  wide: 'max-w-7xl',
 };
 
 export function Dialog({ isOpen, onClose, size = 'md', children }) {

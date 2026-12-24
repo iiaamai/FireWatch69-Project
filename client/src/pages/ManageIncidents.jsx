@@ -1,3 +1,4 @@
+import { TableSkeleton } from '../components/ReadSkeleton.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { useScreenInit } from '../useScreenInit.js';
 import { useSearchParams } from 'react-router-dom';
@@ -13,7 +14,7 @@ import { INCIDENT_STAGES, incidentStatusMeta, severityMeta, severityOrder } from
 import { formatMinutes, formatTime, timeAgo } from '../utils/time.js';
 import { incidentLabel } from '../utils/incidentDisplay.js';
 import { apiSeverityFromUi, UI_STATUS_TO_API_STATUSES } from '../utils/incidentApiMap.js';
-import { fetchIncidentsPage } from '../services/incidentService.js';
+import { fetchIncidentsPage, loadIncidentWithTimeline } from '../services/incidentService.js';
 import { TABLE_PAGE_SIZE } from '../constants/pagination.js';
 import { TablePagination } from '../components/TablePagination.jsx';
 import { paginationMetaFromTotal, slicePage } from '../utils/clientPagination.js';
@@ -26,6 +27,8 @@ import { usePageSelection } from '../hooks/usePageSelection.js';
 import { Checkbox } from '../components/Checkbox.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { isSystemAdmin } from '../utils/rbac.js';
+import { useModalRoute } from '../hooks/useModalRoute.js';
+import { RouteRecordStatus } from '../components/RouteRecordStatus.jsx';
 
 const LIST_PAGE_SIZE = TABLE_PAGE_SIZE;
 
@@ -52,6 +55,7 @@ export function ManageIncidents() {
   const { page, query, statusFilter, severity } = listParams;
 
   const [liveIncidents, setLiveIncidents] = useState([]);
+  const route = useModalRoute('/incidents', [...contextIncidents, ...liveIncidents], useMockData ? null : loadIncidentWithTimeline);
   const [liveMeta, setLiveMeta] = useState({ page: 1, limit: LIST_PAGE_SIZE, total: 0, totalPages: 0 });
   const [liveLoading, setLiveLoading] = useState(false);
   const [liveError, setLiveError] = useState(null);
@@ -119,19 +123,19 @@ export function ManageIncidents() {
     };
   }, [useMockData, page, statusFilter, severity, query, incidentsVersion, reloadToken]);
 
-  const selectedId = searchParams.get('id');
+  const selectedId = route.action === 'details' ? route.id : searchParams.get('id');
   const tabParam = searchParams.get('tab') ?? 'overview';
   const selected = useMemo(() => {
     if (!selectedId) return null;
     const hydrated = contextIncidents.find((i) => i.id === selectedId);
     const row = incidents.find((i) => i.id === selectedId);
-    return hydrated ?? row ?? null;
-  }, [selectedId, contextIncidents, incidents]);
+    return hydrated ?? row ?? route.record ?? null;
+  }, [selectedId, contextIncidents, incidents, route.record]);
 
   useEffect(() => {
     if (useMockData || !selectedId) return;
-    hydrateIncident(selectedId).catch(() => {});
-  }, [selectedId, useMockData, hydrateIncident]);
+    if (!route.action) hydrateIncident(selectedId).catch(() => {});
+  }, [selectedId, useMockData, hydrateIncident, route.action]);
 
   useEffect(() => {
     if (useMockData || !selectedId) return;
@@ -162,6 +166,14 @@ export function ManageIncidents() {
   const bulkSelection = usePageSelection(filtered, `${page}|${query}|${statusFilter}|${severity}`);
 
   const select = (id) => {
+    if (id) {
+      route.open('details', id);
+      return;
+    }
+    if (route.action === 'details') {
+      route.close();
+      return;
+    }
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       if (id) next.set('id', id);
@@ -200,7 +212,8 @@ export function ManageIncidents() {
             </tr>
           </thead>
           <tbody className="divide-y divide-neutral-border">
-            {filtered.map((inc) => {
+              {(incidentsLoading) && <TableSkeleton columns={8 + (canBulkArchive ? 1 : 0)} />}
+            {!(incidentsLoading) && filtered.map((inc) => {
               const team = teams.find((t) => t.id === inc.assignedTeamId);
               const isSel = inc.id === selectedId;
               return (
@@ -278,6 +291,7 @@ export function ManageIncidents() {
 
   return (
     <div>
+      <RouteRecordStatus route={route} />
       <PageHeader
         title="Manage Fire Incidents"
         description="Triage, dispatch, and track every fire incident from report to resolution."

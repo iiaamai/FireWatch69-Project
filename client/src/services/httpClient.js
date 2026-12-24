@@ -17,7 +17,8 @@ function shouldAttemptRefresh(path) {
 export async function apiFetch(path, options = {}) {
   const { apiUrl } = getClientEnv();
   const skipRefresh = options.skipAuthRefresh === true;
-  const showLoading = options.showLoading !== false;
+  const method = (options.method ?? 'GET').toUpperCase();
+  const showLoading = options.showLoading !== false && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
 
   async function doFetch() {
     const token = getStoredToken();

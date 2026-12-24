@@ -1,3 +1,4 @@
+import { TableSkeleton } from '../components/ReadSkeleton.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { PlusIcon, PencilIcon, TrashIcon, BanIcon, CircleCheckIcon, RotateCcwIcon } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader.jsx';
@@ -16,7 +17,7 @@ import { paginationMetaFromTotal, slicePage } from '../utils/clientPagination.js
 import { fetchUsersPage } from '../services/userService.js';
 import { uiDisplayRoleToApi } from '../utils/userApiMap.js';
 import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.js';
-import { DeferredSearchField } from '../components/DeferredSearchField.jsx';
+import { SuggestionField } from '../components/SuggestionField.jsx';
 import { ResetFiltersButton, listFilterResetPatch } from '../components/ResetFiltersButton.jsx';
 import { ListArchiveTabs } from '../components/ListArchiveTabs.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
@@ -25,6 +26,10 @@ import { toUserFacingMessage } from '../utils/userFacingError.js';
 import { BulkRecordActions } from '../components/BulkRecordActions.jsx';
 import { usePageSelection } from '../hooks/usePageSelection.js';
 import { Checkbox } from '../components/Checkbox.jsx';
+import { findRouteRecord, useModalRoute } from '../hooks/useModalRoute.js';
+import { RouteRecordStatus } from '../components/RouteRecordStatus.jsx';
+
+const loadUserRoute = (id) => findRouteRecord(id, fetchUsersPage, 'users');
 
 const USER_LIST_QUERY = {
   page: { key: 'page', default: 1, parse: parsePageParam },
@@ -50,8 +55,10 @@ export function ManageUsers() {
   const showArchiveTabs = isSystemAdmin(authUser?.role);
   const [listParams, setListParams] = useListQueryParams(USER_LIST_QUERY);
   const { page, query, roleFilter, view } = listParams;
-  const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState(null);
+  const [searchDraft, setSearchDraft] = useState(query);
+  const [suggestedUsers, setSuggestedUsers] = useState([]);
+  const [suggestionLoading, setSuggestionLoading] = useState(false);
+  const [suggestionError, setSuggestionError] = useState('');
   const [deleting, setDeleting] = useState(null);
   const [suspending, setSuspending] = useState(null);
   const [restoring, setRestoring] = useState(null);
@@ -60,6 +67,31 @@ export function ManageUsers() {
   const [liveLoading, setLiveLoading] = useState(false);
   const [liveError, setLiveError] = useState(null);
   const [reloadToken, setReloadToken] = useState(0);
+  const route = useModalRoute('/users', [...liveUsers, ...contextUsers], useMockData ? null : loadUserRoute);
+
+  useEffect(() => { setSearchDraft(query); }, [query]);
+  useEffect(() => {
+    const term = searchDraft.trim();
+    if (term.length < 2) return undefined;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (useMockData) return;
+      fetchUsersPage({ search: term, limit: 8, view }).then((result) => {
+        if (!cancelled) setSuggestedUsers(result.users);
+      }).catch(() => {
+        if (!cancelled) {
+          setSuggestedUsers([]);
+          setSuggestionError('Search unavailable. Try again.');
+        }
+      }).finally(() => { if (!cancelled) setSuggestionLoading(false); });
+    }, 300);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [searchDraft, useMockData, view]);
+
+  const suggestions = (useMockData
+    ? contextUsers.filter((u) => `${u.name} ${u.email} ${u.department}`.toLowerCase().includes(searchDraft.trim().toLowerCase())).slice(0, 8)
+    : suggestedUsers).filter(() => searchDraft.trim().length >= 2)
+    .map((u) => ({ value: u.id, label: `${u.name} · ${u.email}`, user: u }));
 
   useEffect(() => {
     if (useMockData) return;
@@ -123,8 +155,7 @@ export function ManageUsers() {
   };
 
   const openForm = (u) => {
-    setEditing(u);
-    setFormOpen(true);
+    route.open(u ? 'edit' : 'create', u?.id);
   };
 
   const existingForForm = useMockData ? contextUsers : liveUsers;
@@ -133,6 +164,7 @@ export function ManageUsers() {
 
   return (
     <div>
+      <RouteRecordStatus route={route} />
       <PageHeader
         title="Manage Users"
         description="Create and manage system accounts. System administrator access only."
@@ -161,13 +193,24 @@ export function ManageUsers() {
         ))}
       </div>
       <div className="mb-3 flex max-w-xl flex-col gap-2 sm:flex-row sm:items-end">
-        <DeferredSearchField
+        <SuggestionField
           className="min-w-0 flex-1"
-          value={query}
+          value={searchDraft}
           placeholder="Search name, email, department"
-          aria-label="Search users"
-          onSearch={(q) => setListParams({ query: q, page: 1 })}
+          label="Search users"
+          onChange={(value) => {
+            setSearchDraft(value);
+            setSuggestedUsers([]);
+            setSuggestionError('');
+            setSuggestionLoading(!useMockData && value.trim().length >= 2);
+          }}
+          loading={suggestionLoading}
+          error={suggestionError}
+          options={suggestions}
+          onSelect={(option) => { setSearchDraft(option.user.name); setListParams({ query: option.user.name, page: 1 }); }}
+          onEnter={() => setListParams({ query: searchDraft, page: 1 })}
         />
+        <Button variant="secondary" onClick={() => setListParams({ query: searchDraft, page: 1 })}>Search</Button>
         <ResetFiltersButton onClick={() => setListParams(listFilterResetPatch(USER_LIST_QUERY))} />
       </div>
 
@@ -193,7 +236,8 @@ export function ManageUsers() {
             </tr>
           </thead>
           <tbody className="divide-y divide-neutral-border">
-            {list.map((u) => {
+              {(listLoading) && <TableSkeleton columns={5 + (showArchiveTabs ? 1 : 0)} />}
+            {!(listLoading) && list.map((u) => {
               const isSelf = u.id === currentUser.id;
               return (
                 <tr key={u.id} className="hover:bg-neutral-bg">
@@ -240,7 +284,6 @@ export function ManageUsers() {
           </tbody>
         </table>
         {!list.length && !listLoading && <p className="py-12 text-center text-sm text-neutral-text-muted">No users match these filters.</p>}
-        {listLoading && <p className="py-12 text-center text-sm text-neutral-text-muted">Loading users…</p>}
         <TablePagination
           page={listMeta.page}
           totalPages={listMeta.totalPages}
@@ -254,12 +297,12 @@ export function ManageUsers() {
       </div>
 
       <UserFormDialog
-        isOpen={formOpen}
-        onClose={() => setFormOpen(false)}
-        user={editing}
+        isOpen={route.action === 'create' || (route.action === 'edit' && Boolean(route.record))}
+        onClose={route.close}
+        user={route.action === 'edit' ? route.record : null}
         existing={existingForForm}
         onSave={async (u) => {
-          await saveUser(u);
+          await saveUser(u, route.action === 'edit');
           reload();
         }}
       />

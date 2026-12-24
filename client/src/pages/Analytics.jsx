@@ -1,3 +1,4 @@
+import { TableSkeleton } from '../components/ReadSkeleton.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { FileTextIcon, FileDownIcon, FlameIcon, TimerIcon, HourglassIcon, MapPinIcon, AlertOctagonIcon } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader.jsx';
@@ -160,7 +161,8 @@ export function Analytics() {
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-border">
-              {recordsPage.rows.map((r) => (
+              {(!useMockData && liveLoading) && <TableSkeleton columns={5} />}
+              {!(!useMockData && liveLoading) && recordsPage.rows.map((r) => (
                 <tr key={`${r.location}-${r.date}`} className="hover:bg-neutral-bg">
                   <td className="table-cell text-sm">{r.location}</td>
                   <td className="table-cell">
@@ -176,8 +178,8 @@ export function Analytics() {
             </tbody>
           </table>
         </div>
-        {!recordsPage.rows.length && (
-          <p className="py-10 text-center text-sm text-neutral-text-muted">{liveLoading && !useMockData ? 'Loading records…' : 'No records in this range.'}</p>
+        {!recordsPage.rows.length && (useMockData || !liveLoading) && (
+          <p className="py-10 text-center text-sm text-neutral-text-muted">No records in this range.</p>
         )}
         <TablePagination
           page={recordsPage.meta.page}

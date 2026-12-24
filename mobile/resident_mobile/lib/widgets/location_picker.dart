@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:firewatch_ui/firewatch_selection_field.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart' as mp;
@@ -73,6 +74,8 @@ class _FireWatchLocationPickerState extends State<FireWatchLocationPicker> {
   Timer? _debounce;
   int _reverseRequest = 0;
   int _searchRequest = 0;
+  bool _searchLoading = false;
+  String? _searchError;
   List<({String name, IncidentPoint point})> _suggestions = [];
 
   String get _token => dotenv.maybeGet('MAPBOX_ACCESS_TOKEN')?.trim() ?? '';
@@ -153,6 +156,8 @@ class _FireWatchLocationPickerState extends State<FireWatchLocationPicker> {
       _resolved = '';
       _error = null;
       _suggestions = [];
+      _searchLoading = false;
+      _searchError = null;
     });
     final map = _map;
     if (map == null) {
@@ -247,7 +252,13 @@ class _FireWatchLocationPickerState extends State<FireWatchLocationPicker> {
 
   Future<void> _suggest(String query) async {
     if (query.trim().length < 2 || _token.isEmpty) {
-      setState(() => _suggestions = []);
+      if (mounted) setState(() {
+        _suggestions = [];
+        _searchLoading = false;
+        _searchError = query.trim().length >= 2 && _token.isEmpty
+            ? 'Address search is unavailable. Check map configuration.'
+            : null;
+      });
       return;
     }
     final request = ++_searchRequest;
@@ -266,12 +277,13 @@ class _FireWatchLocationPickerState extends State<FireWatchLocationPicker> {
           .get(uri)
           .timeout(const Duration(seconds: 10));
       if (!mounted || request != _searchRequest) return;
+      if (response.statusCode != 200) throw StateError('Search failed');
       final features =
           (jsonDecode(response.body) as Map<String, dynamic>)['features']
               as List? ??
           [];
       setState(
-        () => _suggestions = [
+        () { _searchLoading = false; _searchError = null; _suggestions = [
           for (final feature in features)
             if (feature['center'] is List &&
                 (feature['center'] as List).length == 2)
@@ -282,10 +294,14 @@ class _FireWatchLocationPickerState extends State<FireWatchLocationPicker> {
                   latitude: (feature['center'][1] as num).toDouble(),
                 ),
               ),
-        ],
+        ]; },
       );
     } catch (_) {
-      if (mounted && request == _searchRequest) setState(() => _suggestions = []);
+      if (mounted && request == _searchRequest) setState(() {
+        _suggestions = [];
+        _searchLoading = false;
+        _searchError = 'Address search failed. Try again or move the map.';
+      });
     }
   }
 
@@ -458,85 +474,30 @@ class _FireWatchLocationPickerState extends State<FireWatchLocationPicker> {
                 top: 12,
                 left: 16,
                 right: 16,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: bounds.maxHeight * 0.42),
-                  child: SingleChildScrollView(child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Material(
-                      elevation: 6,
-                      color: Theme.of(context).colorScheme.surface,
-                      borderRadius: BorderRadius.circular(16),
-                      child: TextField(
-                        controller: _search,
-                        textInputAction: TextInputAction.search,
-                        onSubmitted: (_) {
-                          if (_suggestions.isNotEmpty) {
-                            final first = _suggestions.first;
-                            FocusScope.of(context).unfocus();
-                            _search.text = first.name;
-                            _move(first.point);
-                          }
-                        },
-                        decoration: const InputDecoration(
-                          prefixIcon: Icon(Icons.search),
-                          labelText: 'Search street, place or landmark',
-                          contentPadding: EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 18,
-                          ),
-                        ),
-                        onChanged: (value) {
-                          _cancelLocationRequest();
-                          _searchRequest++;
-                          setState(() => _suggestions = []);
-                          _debounce?.cancel();
-                          _debounce = Timer(
-                            const Duration(milliseconds: 350),
-                            () => _suggest(value),
-                          );
-                        },
-                      ),
-                    ),
-                    if (_suggestions.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Material(
-                        elevation: 12,
-                        color: Theme.of(context).colorScheme.surface,
-                        borderRadius: BorderRadius.circular(12),
-                        clipBehavior: Clip.antiAlias,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxHeight: bounds.maxHeight * 0.4,
-                          ),
-                          child: ListView.separated(
-                            shrinkWrap: true,
-                            itemCount: _suggestions.length,
-                            separatorBuilder: (_, _) =>
-                                const Divider(height: 1),
-                            itemBuilder: (context, index) {
-                              final item = _suggestions[index];
-                              return ListTile(
-                                dense: true,
-                                title: Text(
-                                  item.name,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                onTap: () {
-                                  FocusScope.of(context).unfocus();
-                                  _search.text = item.name;
-                                  _move(item.point);
-                                },
-                              );
-                            },
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                )),
+                child: FireWatchSelectionField<({String name, IncidentPoint point})>(
+                  label: 'Search street, place or landmark',
+                  controller: _search,
+                  options: _suggestions,
+                  labelFor: (item) => item.name,
+                  loading: _searchLoading,
+                  error: _searchError,
+                  onSelected: (item) {
+                    _search.text = item.name;
+                    _move(item.point);
+                  },
+                  onQueryChanged: (value) {
+                    _cancelLocationRequest();
+                    _searchRequest++;
+                    _debounce?.cancel();
+                    setState(() {
+                      _suggestions = [];
+                      _searchError = null;
+                      _searchLoading = value.trim().length >= 2;
+                    });
+                    if (value.trim().length >= 2) {
+                      _debounce = Timer(const Duration(milliseconds: 350), () => _suggest(value));
+                    }
+                  },
                 ),
               ),
             ],

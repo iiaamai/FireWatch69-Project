@@ -100,7 +100,7 @@ export function Notifications() {
         <ResetFiltersButton onClick={() => setParams(listFilterResetPatch(QUERY_DEFS))} />
       </div>
       <div className="panel overflow-hidden">
-        {list.length ? (
+        {!useMockData && liveLoading ? <ReadSkeleton /> : list.length ? (
           <ul className="divide-y divide-neutral-border">
             {list.map((n) => (
               <li key={n.id}>
@@ -136,3 +136,4 @@ export function Notifications() {
     </div>
   );
 }
+import { ReadSkeleton } from '../components/ReadSkeleton.jsx';

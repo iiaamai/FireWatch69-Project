@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:firewatch_ui/firewatch_selection_field.dart';
 
 import '../fw_screen.dart';
 
@@ -87,24 +88,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 8.h),
-              child: Fw69SegmentedTrack(
-                children: [
-                  Fw69SegmentedTab(
-                    label: 'All',
-                    selected: _filter == 'all',
-                    onTap: () => setState(() => _filter = 'all'),
-                  ),
-                  Fw69SegmentedTab(
-                    label: 'Unread',
-                    selected: _filter == 'unread',
-                    onTap: () => setState(() => _filter = 'unread'),
-                  ),
-                  Fw69SegmentedTab(
-                    label: 'Urgent',
-                    selected: _filter == 'urgent',
-                    onTap: () => setState(() => _filter = 'urgent'),
-                  ),
-                ],
+              child: FireWatchSelectionField<String>(
+                label: 'Notification filter',
+                options: const ['all', 'unread', 'urgent'],
+                labelFor: (s) => '${s[0].toUpperCase()}${s.substring(1)}',
+                valueLabel: '${_filter[0].toUpperCase()}${_filter.substring(1)}',
+                onSelected: (s) => setState(() => _filter = s),
               ),
             ),
           ),

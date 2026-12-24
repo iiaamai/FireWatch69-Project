@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:firewatch_ui/firewatch_selection_field.dart';
 
 import '../fw_screen.dart';
 
@@ -19,12 +20,29 @@ class IncidentsScreen extends StatefulWidget {
 class _IncidentsScreenState extends State<IncidentsScreen> {
   String _bucket = 'enroute';
   bool _mapView = false;
+  final _search = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _setBucket(String bucket) {
+    setState(() { _bucket = bucket; _query = ''; _search.clear(); });
+  }
 
   @override
   Widget build(BuildContext context) {
     final state = ResponderScope.of(context);
     final active = state.activeAssignment;
-    final list = state.bucket(_bucket);
+    final matches = state.bucket(_bucket).where((incident) {
+      final query = _query.trim().toLowerCase();
+      return query.isEmpty ||
+          '${incident.incidentCode} · ${incident.addressText}'.toLowerCase().contains(query);
+    }).toList();
+    final list = matches;
 
     return Scaffold(
       backgroundColor: Fw69Colors.neutralBg,
@@ -66,6 +84,19 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
                       ),
                     ),
                   ),
+                FireWatchSelectionField<AssignedIncident>(
+                  label: 'Search incidents in this tab',
+                  controller: _search,
+                  minQueryLength: 1,
+                  options: matches,
+                  labelFor: (i) => '${i.incidentCode} · ${i.addressText}',
+                  onQueryChanged: (query) => setState(() => _query = query),
+                  onSelected: (i) => setState(() {
+                    _query = '${i.incidentCode} · ${i.addressText}';
+                    _search.text = _query;
+                  }),
+                ),
+                SizedBox(height: 12.h),
                 Row(
                   children: [
                     Expanded(
@@ -75,19 +106,19 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
                             label: 'En Route',
                             count: state.bucket('enroute').length,
                             selected: _bucket == 'enroute',
-                            onTap: () => setState(() => _bucket = 'enroute'),
+                            onTap: () => _setBucket('enroute'),
                           ),
                           Fw69SegmentedTab(
                             label: 'On Scene',
                             count: state.bucket('onscene').length,
                             selected: _bucket == 'onscene',
-                            onTap: () => setState(() => _bucket = 'onscene'),
+                            onTap: () => _setBucket('onscene'),
                           ),
                           Fw69SegmentedTab(
                             label: 'Completed',
                             count: state.bucket('completed').length,
                             selected: _bucket == 'completed',
-                            onTap: () => setState(() => _bucket = 'completed'),
+                            onTap: () => _setBucket('completed'),
                           ),
                         ],
                       ),
@@ -143,6 +174,11 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
                         ],
                       ),
                     ),
+                  )
+                else if (list.isEmpty && _query.trim().isNotEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 24),
+                    child: Center(child: Text('No incidents match this search.')),
                   )
                 else if (list.isEmpty)
                   _BucketEmptyState(bucket: _bucket)

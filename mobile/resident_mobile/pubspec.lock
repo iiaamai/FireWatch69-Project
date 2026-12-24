@@ -217,6 +217,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "7.0.1"
+  firewatch_ui:
+    dependency: "direct main"
+    description:
+      path: "../firewatch_ui"
+      relative: true
+    source: path
+    version: "1.0.0"
   fixnum:
     dependency: transitive
     description:

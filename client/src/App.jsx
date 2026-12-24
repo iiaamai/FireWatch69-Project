@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ToastProvider } from './components/ToastProvider.jsx';
 import { LoadingOverlay } from './components/LoadingOverlay.jsx';
+import { ReadSkeleton } from './components/ReadSkeleton.jsx';
 import { AuthProvider, useAuth } from './contexts/AuthContext.jsx';
 import { AppDataProvider } from './contexts/AppDataContext.jsx';
 import { AppDataErrorBoundary } from './components/AppDataErrorBoundary.jsx';
@@ -24,7 +25,7 @@ import { SessionExpiredDialog } from './components/SessionExpiredDialog.jsx';
 function AuthGate({ children }) {
   const { loading } = useAuth();
   if (loading) {
-    return <div className="min-h-screen bg-canvas" aria-busy="true" />;
+    return <div className="min-h-screen bg-canvas" aria-busy="true"><ReadSkeleton rows={3} className="mx-auto max-w-lg pt-20" /></div>;
   }
   return children;
 }
@@ -58,11 +59,11 @@ export default function App() {
               <Route path="/login" element={<LoginRoute />} />
               <Route element={<ProtectedRoutes />}>
                 <Route path="/" element={<Dashboard />} />
-                <Route path="/incidents" element={<ManageIncidents />} />
+                <Route path="/incidents/*" element={<ManageIncidents />} />
                 <Route path="/responders" element={<TrackResponders />} />
-                <Route path="/teams" element={<TeamManagement />} />
-                <Route path="/evacuation" element={<EvacuationCenters />} />
-                <Route path="/history" element={<IncidentHistory />} />
+                <Route path="/teams/*" element={<TeamManagement />} />
+                <Route path="/evacuation/*" element={<EvacuationCenters />} />
+                <Route path="/history/*" element={<IncidentHistory />} />
                 <Route path="/analytics" element={<Analytics />} />
                 <Route path="/heatmap" element={<Heatmap />} />
                 <Route path="/notifications" element={<Notifications />} />
@@ -75,7 +76,7 @@ export default function App() {
                   }
                 />
                 <Route
-                  path="/users"
+                  path="/users/*"
                   element={
                     <RequireSystemAdmin>
                       <ManageUsers />

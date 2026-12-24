@@ -3,6 +3,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader } from '../Dialog.jsx
 import { Button } from '../Button.jsx';
 import { Input } from '../Input.jsx';
 import { Select } from '../Select.jsx';
+import { DialogMutationStatus, useDialogMutation } from '../DialogMutation.jsx';
 import { personnelPool } from '../../data/teams.js';
 import { teamStatusMeta } from '../../utils/status.js';
 
@@ -28,6 +29,7 @@ export function TeamFormDialog({ isOpen, onClose, team, existingTeams, onSave })
 }
 
 function TeamFormFields({ team, existingTeams, onSave, onClose }) {
+  const mutation = useDialogMutation();
   const [form, setForm] = useState(
     team
       ? { name: team.name, callsign: team.callsign, department: team.department, vehicle: team.vehicle, contact: team.contact, leader: team.leader, members: team.members.map((m) => m.name), status: team.status }
@@ -37,7 +39,7 @@ function TeamFormFields({ team, existingTeams, onSave, onClose }) {
 
   const pool = Array.from(new Set([...(team?.members.map((m) => m.name) ?? []), ...personnelPool]));
 
-  const submit = () => {
+  const submit = async () => {
     const e = {};
     if (!form.name.trim()) e.name = 'Team name is required.';
     else if (existingTeams.some((t) => t.name.toLowerCase() === form.name.trim().toLowerCase() && t.id !== team?.id)) e.name = 'A team with this name already exists.';
@@ -66,7 +68,7 @@ function TeamFormFields({ team, existingTeams, onSave, onClose }) {
       vehicle: '',
       station: { x: 300, y: 250 },
     };
-    onSave({
+    const saved = await mutation.run(() => onSave({
       ...base,
       name: form.name.trim(),
       callsign: form.callsign.trim().toUpperCase(),
@@ -79,8 +81,8 @@ function TeamFormFields({ team, existingTeams, onSave, onClose }) {
         const prev = base.members.find((m) => m.name === name);
         return prev ?? { id: `m-${Date.now()}-${i}`, name, role: name === form.leader ? 'Team Leader' : 'Member' };
       }),
-    });
-    onClose();
+    }));
+    if (saved) onClose();
   };
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
@@ -88,6 +90,7 @@ function TeamFormFields({ team, existingTeams, onSave, onClose }) {
   return (
     <>
       <DialogHeader>{team ? `Edit ${team.name}` : 'Create response team'}</DialogHeader>
+      <DialogMutationStatus {...mutation} />
       <DialogContent>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Input label="Team name" value={form.name} onChange={(e) => set('name', e.target.value)} error={errors.name} placeholder="e.g. Engine 8" />

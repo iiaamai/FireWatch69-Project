@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CheckIcon, ChevronDownIcon, SearchIcon, XIcon } from 'lucide-react';
+import { ChevronDownIcon, ChevronUpIcon, SearchIcon, XIcon } from 'lucide-react';
 import { cn } from '../utils/cn.js';
+import { DropdownList } from './DropdownList.jsx';
 
 const MENU_GAP = 4;
 const MENU_Z = 60;
@@ -135,32 +136,9 @@ export function Select({
                 )}
               </div>
             )}
-            <ul role="listbox" className="min-h-0 flex-1 overflow-y-auto py-1">
-              {filtered.length ? (
-                filtered.map((opt) => {
-                  const selected = multiple
-                    ? selectedValues.includes(opt.value)
-                    : value === opt.value;
-                  return (
-                    <li key={String(opt.value)}>
-                      <button
-                        type="button"
-                        onClick={() => toggle(opt.value)}
-                        className={cn(
-                          'flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-neutral-bg',
-                          selected && 'bg-neutral-bg font-medium',
-                        )}
-                      >
-                        {opt.label}
-                        {selected && <CheckIcon className="h-3.5 w-3.5" />}
-                      </button>
-                    </li>
-                  );
-                })
-              ) : (
-                <li className="px-3 py-2 text-sm text-neutral-text-muted">No options</li>
-              )}
-            </ul>
+            <DropdownList options={filtered} label={label || 'Options'} multiple={multiple}
+              isSelected={(opt) => multiple ? selectedValues.includes(opt.value) : value === opt.value}
+              onSelect={(opt) => toggle(opt.value)} className="flex-1" />
           </div>,
           document.body,
         )
@@ -194,7 +172,9 @@ export function Select({
               : placeholder
             : selectedLabels ?? placeholder}
         </span>
-        <ChevronDownIcon className="h-4 w-4 shrink-0 text-neutral-text-muted" />
+        {open
+          ? <ChevronUpIcon aria-hidden="true" className="h-4 w-4 shrink-0 text-neutral-text-muted" />
+          : <ChevronDownIcon aria-hidden="true" className="h-4 w-4 shrink-0 text-neutral-text-muted" />}
       </button>
       {menu}
       {error && <p className="mt-1 text-xs text-alert-critical-text">{error}</p>}

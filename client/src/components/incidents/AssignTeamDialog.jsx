@@ -4,6 +4,7 @@ import { Button } from '../Button.jsx';
 import { StatusPill } from '../StatusPill.jsx';
 import { teamStatusMeta } from '../../utils/status.js';
 import { buildRoute, formatMeters, routeLength } from '../../utils/geo.js';
+import { DialogMutationStatus, useDialogMutation } from '../DialogMutation.jsx';
 
 export function AssignTeamDialog({ isOpen, onClose, incident, teams, onAssign }) {
   return (
@@ -16,6 +17,7 @@ export function AssignTeamDialog({ isOpen, onClose, incident, teams, onAssign })
 }
 
 function AssignTeamFields({ incident, teams, onAssign, onClose }) {
+  const mutation = useDialogMutation();
   const [selected, setSelected] = useState(null);
 
   const ranked = teams
@@ -31,6 +33,7 @@ function AssignTeamFields({ incident, teams, onAssign, onClose }) {
   return (
     <>
       <DialogHeader>{incident.assignedTeamId ? 'Reassign response team' : 'Assign response team'}</DialogHeader>
+      <DialogMutationStatus {...mutation} />
       <DialogContent>
         <p className="mb-3 text-sm text-neutral-text-muted">
           {incident.incidentCode} · {incident.location}. Teams are ranked by availability and estimated driving distance.
@@ -89,9 +92,8 @@ function AssignTeamFields({ incident, teams, onAssign, onClose }) {
           </Button>
           <Button
             disabled={!selected}
-            onClick={() => {
-              if (selected) onAssign(selected);
-              onClose();
+            onClick={async () => {
+              if (selected && await mutation.run(() => onAssign(selected))) onClose();
             }}
           >
             Dispatch team

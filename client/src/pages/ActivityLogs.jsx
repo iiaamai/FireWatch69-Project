@@ -1,3 +1,4 @@
+import { TableSkeleton } from '../components/ReadSkeleton.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowDownWideNarrowIcon, ArrowUpWideNarrowIcon, ScrollTextIcon } from 'lucide-react';
@@ -146,7 +147,8 @@ export function ActivityLogs() {
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-border">
-              {rows.map((l) => (
+              {(listLoading) && <TableSkeleton columns={6} />}
+              {!(listLoading) && rows.map((l) => (
                 <tr key={l.id} className="hover:bg-neutral-bg">
                   <td className="table-cell whitespace-nowrap font-mono text-xs">{formatDateTime(l.timestamp)}</td>
                   <td className="table-cell">

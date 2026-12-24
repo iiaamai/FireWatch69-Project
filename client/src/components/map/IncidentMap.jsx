@@ -179,7 +179,9 @@ export function IncidentMap({
       <div ref={container} className="inset-0" style={{ position: 'absolute' }} />
       {message && (
         <div className="absolute inset-0 z-[3] flex items-center justify-center bg-neutral-bg p-4 text-center" role="status">
-          <p className="text-sm text-neutral-text-muted">{message}</p>
+          {configured && state === 'loading'
+            ? <ReadSkeleton rows={3} className="w-full max-w-sm" />
+            : <p className="text-sm text-neutral-text-muted">{message}</p>}
         </div>
       )}
       {state === 'ready' && dataMessage && (
@@ -197,3 +199,4 @@ export function IncidentMap({
     </div>
   );
 }
+import { ReadSkeleton } from '../ReadSkeleton.jsx';

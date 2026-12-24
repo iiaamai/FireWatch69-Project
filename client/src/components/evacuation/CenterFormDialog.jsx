@@ -6,6 +6,7 @@ import { LocationPickerField } from '../location/LocationPickerField.jsx';
 import { lngLatToMapPosition, mapPositionToLngLat } from '../../data/seed/geo.js';
 import { centerStatusFromOccupancy } from '../../utils/status.js';
 import { nowIso } from '../../utils/time.js';
+import { DialogMutationStatus, useDialogMutation } from '../DialogMutation.jsx';
 
 export function CenterFormDialog({ isOpen, onClose, center, onSave }) {
   return (
@@ -18,6 +19,7 @@ export function CenterFormDialog({ isOpen, onClose, center, onSave }) {
 }
 
 function CenterFormFields({ center, onSave, onClose }) {
+  const mutation = useDialogMutation();
   const [name, setName] = useState(center?.name ?? '');
   const [location, setLocation] = useState(() => ({
     address: center?.address ?? '',
@@ -30,7 +32,7 @@ function CenterFormFields({ center, onSave, onClose }) {
   const [facilities, setFacilities] = useState(center?.facilities.join(', ') ?? '');
   const [errors, setErrors] = useState({});
 
-  const submit = () => {
+  const submit = async () => {
     const e = {};
     const cap = Number(capacity);
     const occ = Number(occupants);
@@ -42,7 +44,7 @@ function CenterFormFields({ center, onSave, onClose }) {
     if (!location.coordinates) e.point = 'Pick the center’s location.';
     setErrors(e);
     if (Object.keys(e).length || !location.coordinates) return;
-    onSave({
+    const saved = await mutation.run(() => onSave({
       id: center?.id ?? `EC-${Date.now().toString(36).toUpperCase()}`,
       name: name.trim(),
       address: location.address.trim(),
@@ -55,13 +57,14 @@ function CenterFormFields({ center, onSave, onClose }) {
       contactPerson: contactPerson.trim(),
       contactNumber: contactNumber.trim(),
       facilities: facilities.split(',').map((f) => f.trim()).filter(Boolean),
-    });
-    onClose();
+    }));
+    if (saved) onClose();
   };
 
   return (
     <>
       <DialogHeader>{center ? `Edit ${center.name}` : 'Create evacuation center'}</DialogHeader>
+      <DialogMutationStatus {...mutation} />
       <DialogContent>
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
           <div className="space-y-4">

@@ -25,6 +25,10 @@ import { ResetFiltersButton, listFilterResetPatch } from '../components/ResetFil
 import { BulkRecordActions } from '../components/BulkRecordActions.jsx';
 import { usePageSelection } from '../hooks/usePageSelection.js';
 import { Checkbox } from '../components/Checkbox.jsx';
+import { findRouteRecord, useModalRoute } from '../hooks/useModalRoute.js';
+import { RouteRecordStatus } from '../components/RouteRecordStatus.jsx';
+
+const loadCenterRoute = (id) => findRouteRecord(id, fetchEvacuationCentersPage, 'centers');
 
 const QUERY_DEFS = {
   page: { key: 'page', default: 1, parse: parsePageParam },
@@ -37,19 +41,20 @@ export function EvacuationCenters() {
   const { user: authUser } = useAuth();
   const showArchiveTabs = isSystemAdmin(authUser?.role);
   const [params, setParams] = useListQueryParams(QUERY_DEFS);
-  const [viewingId, setViewingId] = useState(null);
-  const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState(null);
   const [focus, setFocus] = useState(null);
   const [liveCenters, setLiveCenters] = useState([]);
   const [liveMeta, setLiveMeta] = useState(paginationMetaFromTotal(0, 1, TABLE_PAGE_SIZE));
   const [liveLoading, setLiveLoading] = useState(false);
   const [liveError, setLiveError] = useState(null);
   const [reloadToken, setReloadToken] = useState(0);
+  const route = useModalRoute('/evacuation', [...liveCenters, ...contextCenters], useMockData ? null : loadCenterRoute);
+  const viewingId = route.action === 'details' ? route.id : null;
+  const editing = route.action === 'edit' ? route.record : null;
 
   const centers = useMockData ? contextCenters : liveCenters.length ? liveCenters : contextCenters;
   const active = incidents.filter((i) => isActiveIncident(i.status));
-  const viewing = centers.find((c) => c.id === viewingId) ?? null;
+  const viewing = route.action === 'details' ? route.record : null;
+  const setViewingId = (id) => id ? route.open('details', id) : route.close();
 
   useEffect(() => {
     if (useMockData) return;
@@ -97,14 +102,14 @@ export function EvacuationCenters() {
   const totalOcc = centers.reduce((s, c) => s + c.occupants, 0);
 
   const openForm = (c) => {
-    setEditing(c);
-    setFormOpen(true);
+    route.open(c ? 'edit' : 'create', c?.id);
   };
 
   const isArchivedView = params.view === 'archived';
 
   return (
     <div>
+      <RouteRecordStatus route={route} />
       <PageHeader
         title="Evacuation Centers"
         description="Monitor capacity and availability of fire evacuation centers in and around Barangay 69."
@@ -147,7 +152,12 @@ export function EvacuationCenters() {
         <div>
         {showArchiveTabs && <BulkRecordActions selection={bulkSelection} entity="centers" archived={isArchivedView} onApply={bulkRecords} onComplete={() => setReloadToken((n) => n + 1)} />}
         <ul className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {list.map((c) => {
+          {!useMockData && liveLoading && Array.from({ length: 4 }, (_, i) =>
+            <li key={i} className="panel overflow-hidden">
+              <div className="aspect-[16/8] animate-pulse bg-neutral-border/60 motion-reduce:animate-none" />
+              <ReadSkeleton rows={3} />
+            </li>)}
+          {!(!useMockData && liveLoading) && list.map((c) => {
             const d = nearest(c);
             return (
               <li key={c.id}>
@@ -191,7 +201,7 @@ export function EvacuationCenters() {
         center={viewing}
         nearestFireUnits={viewing ? nearest(viewing) : null}
         onClose={() => setViewingId(null)}
-        onEdit={() => { const c = viewing; setViewingId(null); openForm(c); }}
+        onEdit={() => openForm(viewing)}
         onViewOnMap={() => { if (viewing) setFocus({ point: viewing.position, key: Date.now() }); setViewingId(null); }}
         onStatus={(s) => viewing && setCenterStatus(viewing.id, s)}
         onSave={saveCenter}
@@ -207,11 +217,15 @@ export function EvacuationCenters() {
         readOnly={isArchivedView}
       />
       <CenterFormDialog
-        isOpen={formOpen}
-        onClose={() => setFormOpen(false)}
+        isOpen={route.action === 'create' || Boolean(editing)}
+        onClose={route.close}
         center={editing}
-        onSave={(c) => { saveCenter(c); }}
+        onSave={async (center) => {
+          await saveCenter(center, Boolean(editing));
+          setReloadToken((n) => n + 1);
+        }}
       />
     </div>
   );
 }
+import { ReadSkeleton } from '../components/ReadSkeleton.jsx';

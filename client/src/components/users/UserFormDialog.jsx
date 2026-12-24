@@ -8,6 +8,7 @@ import { Select } from '../Select.jsx';
 import { Avatar } from '../Avatar.jsx';
 import { PasswordRequirements } from '../PasswordRequirements.jsx';
 import { LocationPickerField } from '../location/LocationPickerField.jsx';
+import { DialogMutationStatus, useDialogMutation } from '../DialogMutation.jsx';
 import { nowIso } from '../../utils/time.js';
 import { passwordFormReady, passwordPolicyError } from '../../utils/password.js';
 
@@ -30,6 +31,7 @@ export function UserFormDialog({ isOpen, onClose, user, existing, onSave }) {
 }
 
 function UserFormFields({ user, existing, onSave, onClose }) {
+  const mutation = useDialogMutation();
   const fileRef = useRef(null);
   const [name, setName] = useState(user?.name ?? '');
   const [email, setEmail] = useState(user?.email ?? '');
@@ -52,7 +54,7 @@ function UserFormFields({ user, existing, onSave, onClose }) {
     (!departmentRequired || department.trim()) &&
     (user ? !passwordFieldActive || passwordValid : passwordValid);
 
-  const submit = () => {
+  const submit = async () => {
     const e = {};
     if (!name.trim()) e.name = 'Full name is required.';
     if (!/^\S+@\S+\.\S+$/.test(email)) e.email = 'Enter a valid email address.';
@@ -66,7 +68,7 @@ function UserFormFields({ user, existing, onSave, onClose }) {
     }
     setErrors(e);
     if (Object.keys(e).length) return;
-    onSave({
+    const saved = await mutation.run(() => onSave({
       id: user?.id ?? `U-${Date.now().toString(36).toUpperCase()}`,
       name: name.trim(),
       email: email.trim(),
@@ -78,13 +80,14 @@ function UserFormFields({ user, existing, onSave, onClose }) {
       avatar,
       lastActivity: user?.lastActivity ?? nowIso(),
       password: user ? password.trim() || undefined : password.trim(),
-    });
-    onClose();
+    }));
+    if (saved) onClose();
   };
 
   return (
     <>
       <DialogHeader>{user ? `Edit ${user.name}` : 'Create user'}</DialogHeader>
+      <DialogMutationStatus {...mutation} />
       <DialogContent>
         <div className="space-y-4">
           <div className="flex items-center gap-4">
