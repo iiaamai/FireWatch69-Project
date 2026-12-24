@@ -39,7 +39,9 @@ export function IncidentDetailPanel({ incident, initialTab = 'overview', onClose
   const [advanceOpen, setAdvanceOpen] = useState(false);
   const [retryOpen, setRetryOpen] = useState(false);
   const [notes, setNotes] = useState('');
-  const team = teams.find((t) => t.id === incident.assignedTeamId);
+  const assignedTeams = teams.filter((t) => (incident.assignedTeamIds ?? [incident.assignedTeamId]).includes(t.id));
+  const team = assignedTeams[0] ?? teams.find((t) => t.id === incident.assignedTeamId);
+  const reinforcementRequests = (incident.assignments ?? []).filter((assignment) => assignment.reinforcementRequested);
   const next = INCIDENT_STAGES[INCIDENT_STAGES.indexOf(incident.status) + 1];
   const resolved = incident.status === 'resolved';
   const liveVideoAvailable = !resolved && ['resident_app', 'guest_app'].includes(incident.reportSource);
@@ -68,9 +70,13 @@ export function IncidentDetailPanel({ incident, initialTab = 'overview', onClose
     },
     {
       label: 'Assigned team',
-      value: team ? (
+      value: assignedTeams.length ? (
         <span className="flex flex-wrap items-center gap-1.5">
-          {team.name} <StatusPill meta={teamStatusMeta[team.status]} />
+          {assignedTeams.map((assignedTeam) => (
+            <span key={assignedTeam.id} className="inline-flex items-center gap-1.5 rounded-md border border-neutral-border px-2 py-1">
+              {assignedTeam.name} <StatusPill meta={teamStatusMeta[assignedTeam.status]} />
+            </span>
+          ))}
         </span>
       ) : (
         <span className="font-medium text-alert-critical-text">Unassigned</span>
@@ -103,6 +109,20 @@ export function IncidentDetailPanel({ incident, initialTab = 'overview', onClose
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
         <WorkflowStepper status={incident.status} />
 
+        {reinforcementRequests.length > 0 && (
+          <section aria-label="Reinforcement requests" className="rounded-md border border-alert-medium-border bg-alert-medium-bg p-3 text-sm text-alert-medium-text">
+            <p className="font-semibold">Reinforcement requested</p>
+            <ul className="mt-1 list-inside list-disc">
+              {reinforcementRequests.map((request) => (
+                <li key={request.id}>
+                  {request.teamName}{request.reinforcementNotes ? ` — ${request.reinforcementNotes}` : ''}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1 text-xs">Assign one or more available teams below. The request clears after teams are assigned.</p>
+          </section>
+        )}
+
         {incident.dispatchFailed && (
           <div role="alert" className="flex items-start gap-2.5 rounded-md border border-alert-critical-border bg-alert-critical-bg p-3 text-sm text-alert-critical-text">
             <AlertTriangleIcon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -124,7 +144,7 @@ export function IncidentDetailPanel({ incident, initialTab = 'overview', onClose
           )}
           {!resolved && (
             <Button size="small" variant="secondary" leftIcon={<UserPlusIcon className="h-3.5 w-3.5" />} onClick={() => setAssignOpen(true)}>
-              {team ? 'Reassign team' : 'Assign team'}
+              {team ? 'Assign / add teams' : 'Assign response teams'}
             </Button>
           )}
           {!resolved && !incident.dispatchFailed && (
@@ -189,7 +209,7 @@ export function IncidentDetailPanel({ incident, initialTab = 'overview', onClose
         </Tabs>
       </div>
 
-      <AssignTeamDialog isOpen={assignOpen} onClose={() => setAssignOpen(false)} incident={incident} teams={teams} onAssign={(id) => assignTeam(incident.id, id)} />
+      <AssignTeamDialog isOpen={assignOpen} onClose={() => setAssignOpen(false)} incident={incident} teams={teams} onAssign={(ids) => assignTeam(incident.id, ids)} />
       <ConfirmDialog
         isOpen={advanceOpen}
         onClose={() => setAdvanceOpen(false)}

@@ -244,6 +244,8 @@ export function TeamManagement() {
         onClose={route.close}
         team={editing}
         existingTeams={teams}
+        useMockData={useMockData}
+        canEditResponders={isSystemAdmin(authUser?.role)}
         onSave={async (t) => {
           await saveTeam(t, Boolean(editing));
           addToast({ type: 'success', message: editing ? `${t.name} updated` : `${t.name} created` });

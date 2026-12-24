@@ -27,6 +27,7 @@ import { usePageSelection } from '../hooks/usePageSelection.js';
 import { Checkbox } from '../components/Checkbox.jsx';
 import { findRouteRecord, useModalRoute } from '../hooks/useModalRoute.js';
 import { RouteRecordStatus } from '../components/RouteRecordStatus.jsx';
+import { mapPositionToLngLat } from '../data/seed/geo.js';
 
 const loadCenterRoute = (id) => findRouteRecord(id, fetchEvacuationCentersPage, 'centers');
 
@@ -97,6 +98,12 @@ export function EvacuationCenters() {
   const list = useMockData ? mockPage.rows : liveCenters;
   const bulkSelection = usePageSelection(list, `${params.page}|${params.filter}|${params.view}`);
   const listMeta = useMockData ? mockPage.meta : liveMeta;
+  const mapCenters = centers.filter((center) => center.position).map((center) => ({
+    id: center.id,
+    label: center.name,
+    coordinates: mapPositionToLngLat(center.position),
+    kind: 'center',
+  }));
   const nearest = (c) => (active.length ? Math.min(...active.map((i) => distance(i.position, c.position))) : null);
   const totalCap = centers.filter((c) => c.status !== 'unavailable').reduce((s, c) => s + c.capacity, 0);
   const totalOcc = centers.reduce((s, c) => s + c.occupants, 0);
@@ -193,7 +200,8 @@ export function EvacuationCenters() {
         />
         </div>
         <div className="xl:sticky xl:top-20 xl:h-[calc(100vh-7rem)]">
-          <IncidentMap className="h-[420px] xl:h-full" incidents={active} centers={centers} selectedCenterId={viewingId} onSelectCenter={setViewingId} focus={focus} />
+          <IncidentMap className="h-[420px] xl:h-full" mode="pins" points={mapCenters}
+            onSelectPoint={setViewingId} focus={focus} ariaLabel="Evacuation center locations" />
         </div>
       </div>
 
@@ -202,7 +210,7 @@ export function EvacuationCenters() {
         nearestFireUnits={viewing ? nearest(viewing) : null}
         onClose={() => setViewingId(null)}
         onEdit={() => openForm(viewing)}
-        onViewOnMap={() => { if (viewing) setFocus({ point: viewing.position, key: Date.now() }); setViewingId(null); }}
+        onViewOnMap={() => { if (viewing?.position) setFocus({ coordinates: mapPositionToLngLat(viewing.position), key: Date.now() }); setViewingId(null); }}
         onStatus={(s) => viewing && setCenterStatus(viewing.id, s)}
         onSave={saveCenter}
         onDelete={!isArchivedView ? deleteCenter : undefined}

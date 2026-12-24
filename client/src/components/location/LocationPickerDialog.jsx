@@ -15,6 +15,7 @@ export function LocationPickerDialog({ initial, onCancel, onConfirm }) {
   const initialValue = useRef(initial);
   const pending = useRef(null);
   const searchSelection = useRef(null);
+  const gpsRequest = useRef(0);
   const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState(mapboxToken.startsWith('pk.') ? 'loading' : 'unavailable');
   const [point, setPoint] = useState(validCoordinates(initial?.coordinates) ? initial.coordinates : null);
@@ -26,6 +27,8 @@ export function LocationPickerDialog({ initial, onCancel, onConfirm }) {
   const [results, setResults] = useState([]);
   const [searchError, setSearchError] = useState('');
   const [searchLoading, setSearchLoading] = useState(Boolean(initial?.address && !validCoordinates(initial?.coordinates)));
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [approximate, setApproximate] = useState(false);
 
   useEffect(() => {
     const element = dialog.current;
@@ -60,6 +63,7 @@ export function LocationPickerDialog({ initial, onCancel, onConfirm }) {
         const center = instance.getCenter();
         const coordinates = [center.lng, center.lat];
         if (validCoordinates(coordinates)) {
+          if (pending.current !== 'gps') setApproximate(false);
           setPoint(coordinates);
           const selected = pending.current === 'search' ? searchSelection.current : null;
           setAddress(selected && Math.abs(selected.coordinates[0] - coordinates[0]) < 1e-6 &&
@@ -140,6 +144,9 @@ export function LocationPickerDialog({ initial, onCancel, onConfirm }) {
 
   function choose(result) {
     if (!map.current || status !== 'ready') return;
+    gpsRequest.current += 1;
+    setGpsLoading(false);
+    setApproximate(false);
     setQuery('');
     setResults([]);
     setSearchError('');
@@ -159,6 +166,65 @@ export function LocationPickerDialog({ initial, onCancel, onConfirm }) {
     // Search text remains separate from the confirmed map point.
   }
 
+  function cancelGps() {
+    gpsRequest.current += 1;
+    setGpsLoading(false);
+  }
+
+  function useCurrentLocation() {
+    if (!navigator.geolocation || status !== 'ready' || gpsLoading) {
+      if (!navigator.geolocation) setMessage('Current location is unavailable in this browser. Search or move the map to choose a location.');
+      return;
+    }
+    const request = ++gpsRequest.current;
+    setGpsLoading(true);
+    setMessage('');
+    try {
+      navigator.geolocation.getCurrentPosition((position) => {
+        if (request !== gpsRequest.current) return;
+        const coordinates = [position.coords.longitude, position.coords.latitude];
+        if (!validCoordinates(coordinates)) {
+          setGpsLoading(false);
+          setMessage('Current location is invalid. Search or move the map to choose a location.');
+          return;
+        }
+        const isApproximate = position.coords.accuracy > 50;
+        setPoint(coordinates);
+        setAddress('');
+        setLookup(true);
+        setApproximate(isApproximate);
+        setMoving(true);
+        pending.current = 'gps';
+        try {
+          const center = map.current?.getCenter();
+          if (center && Math.abs(center.lng - coordinates[0]) < 1e-8 && Math.abs(center.lat - coordinates[1]) < 1e-8) {
+            pending.current = null;
+            setMoving(false);
+          } else {
+            map.current?.flyTo({ center: coordinates, zoom: 15 });
+          }
+          setGpsLoading(false);
+        } catch {
+          pending.current = null;
+          setMoving(false);
+          setGpsLoading(false);
+          setMessage('Could not move the map to your location. Please try again or move the map manually.');
+        }
+      }, (error) => {
+        if (request !== gpsRequest.current) return;
+        setGpsLoading(false);
+        setMessage(error.code === error.PERMISSION_DENIED
+          ? 'Location permission was denied. Allow location access or search/move the map to choose a location.'
+          : 'Could not get your current location. Check GPS and try again, or search/move the map.');
+      }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+    } catch {
+      if (request === gpsRequest.current) {
+        setGpsLoading(false);
+        setMessage('Could not get your current location. Check GPS and try again, or search/move the map.');
+      }
+    }
+  }
+
   function retry() {
     if (!mapboxToken.startsWith('pk.')) return;
     setStatus('loading');
@@ -169,9 +235,10 @@ export function LocationPickerDialog({ initial, onCancel, onConfirm }) {
   }
 
   return createPortal(
-    <dialog ref={dialog} aria-label="Pick location" onCancel={(event) => { event.preventDefault(); onCancel(); }}
+    <dialog ref={dialog} aria-label="Pick location" onCancel={(event) => { event.preventDefault(); if (!gpsLoading) onCancel(); }}
       onKeyDown={(event) => { if (event.key === 'Escape') event.stopPropagation(); }}
       className="fixed inset-0 m-auto max-h-[90vh] w-[min(94vw,42rem)] overflow-y-auto rounded-lg border border-neutral-border bg-neutral-surface p-4 text-neutral-text shadow-lg backdrop:bg-black/40">
+      <div inert={gpsLoading}>
       <h2 className="mb-3 text-lg font-bold">Pick location</h2>
       <div className="relative">
       <SuggestionField label="Search address" placeholder="Search address or landmark" value={query}
@@ -193,11 +260,32 @@ export function LocationPickerDialog({ initial, onCancel, onConfirm }) {
       <p role="status" className="text-sm text-neutral-text-muted">
         {moving ? 'Moving map…' : lookup ? 'Looking up address…' : address || (point ? point.join(', ') : 'Pan the map or select a search result.')}
       </p>
+      {approximate && <p className="mt-1 text-xs text-neutral-text-muted">Approximate location. Check or adjust the pin before confirming.</p>}
       {message && <p className="text-xs text-neutral-text-muted">{message}</p>}
+      <div className="mt-3 flex justify-end">
+        <Button variant="secondary" onClick={useCurrentLocation} disabled={status !== 'ready' || gpsLoading}>
+          Use current location
+        </Button>
+      </div>
       <div className="mt-4 flex flex-wrap justify-end gap-2">
         <Button variant="secondary" onClick={onCancel}>Cancel</Button>
         <Button disabled={!point || moving || lookup || status !== 'ready'} onClick={() => onConfirm({ coordinates: point, address })}>Confirm location</Button>
       </div>
+      </div>
+      {gpsLoading && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4" role="alertdialog" aria-modal="true" aria-labelledby="location-gps-title">
+          <div className="w-full max-w-sm rounded-lg border border-neutral-border bg-neutral-surface p-5 text-neutral-text shadow-xl">
+            <div className="flex items-center gap-3">
+              <span className="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-neutral-text-muted border-t-transparent" aria-hidden="true" />
+              <h2 id="location-gps-title" className="text-base font-semibold">Finding your current location</h2>
+            </div>
+            <p className="mt-3 text-sm text-neutral-text-muted">Please wait while we check your device location.</p>
+            <div className="mt-4 flex justify-end">
+              <Button variant="secondary" onClick={cancelGps} autoFocus>Cancel</Button>
+            </div>
+          </div>
+        </div>
+      )}
     </dialog>, document.body,
   );
 }

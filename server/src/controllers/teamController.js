@@ -6,6 +6,8 @@ import {
   getTeamById,
   listAssignments,
   listTeams,
+  listTeamResponderOptions,
+  getTeamResponderDetails,
   restoreTeamById,
   updateTeam,
   requestAssignmentReinforcement,
@@ -15,6 +17,16 @@ import { assertCanReadTeam } from '../services/mobileAccessService.js';
 export const getTeams = asyncHandler(async (req, res) => {
   const result = await listTeams(req.query);
   res.status(200).json({ success: true, data: { teams: result.teams }, meta: result.meta });
+});
+
+export const getTeamResponders = asyncHandler(async (_req, res) => {
+  const responders = await listTeamResponderOptions();
+  res.status(200).json({ success: true, data: { responders } });
+});
+
+export const getTeamResponder = asyncHandler(async (req, res) => {
+  const responder = await getTeamResponderDetails(req.params.id);
+  res.status(200).json({ success: true, data: { responder } });
 });
 
 export const getTeam = asyncHandler(async (req, res) => {
@@ -44,7 +56,7 @@ export const restoreTeam = asyncHandler(async (req, res) => {
 });
 
 export const postAssignTeam = asyncHandler(async (req, res) => {
-  const result = await assignTeamToIncident(req.params.id, req.body.teamId, req.user._id);
+  const result = await assignTeamToIncident(req.params.id, req.body.teamIds ?? [req.body.teamId], req.user._id);
   res.status(200).json({ success: true, data: result });
 });
 

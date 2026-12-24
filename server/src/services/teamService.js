@@ -1,5 +1,6 @@
 import { AppError } from '../utils/AppError.js';
 import { Team } from '../models/Team.js';
+import { User } from '../models/User.js';
 import { Assignment } from '../models/Assignment.js';
 import { Incident } from '../models/Incident.js';
 import { IncidentEvent } from '../models/IncidentEvent.js';
@@ -18,6 +19,7 @@ import {
   markRecordRestored,
 } from '../utils/recordArchive.js';
 import { RECORD_STATUS } from '../constants/archive.js';
+import { ROLES, ACCOUNT_STATUS } from '../constants/roles.js';
 
 const ACTIVE_ASSIGNMENT_STATUSES = [
   ASSIGNMENT_STATUS.ASSIGNED,
@@ -74,7 +76,7 @@ export async function listTeams(query) {
       .skip(skip)
       .limit(limit)
       .populate('leader', 'fullName')
-      .populate('members', 'fullName'),
+      .populate('members', 'fullName email'),
   ]);
   const ids = rows.map((r) => r._id);
   const assignmentMap = await getActiveAssignmentsByTeamIds(ids);
@@ -88,17 +90,32 @@ export async function listTeams(query) {
         : null,
       memberUsers: (team.members ?? [])
         .filter((m) => m && typeof m === 'object' && m.fullName)
-        .map((m) => ({ id: m._id.toString(), fullName: m.fullName })),
+        .map((m) => ({ id: m._id.toString(), fullName: m.fullName, email: m.email ?? '' })),
       activeAssignment: active ? active.toPublicJSON() : null,
     };
   });
   return { teams, meta: paginationMeta(page, limit, total) };
 }
 
+export async function listTeamResponderOptions() {
+  const users = await User.find({ role: ROLES.RESPONDER, accountStatus: ACCOUNT_STATUS.ACTIVE })
+    .select('fullName email')
+    .sort({ fullName: 1 });
+  return users.map((user) => ({ id: user._id.toString(), name: user.fullName, email: user.email ?? '' }));
+}
+
+export async function getTeamResponderDetails(id) {
+  const user = await User.findOne({ _id: id, role: ROLES.RESPONDER });
+  if (!user || user.accountStatus === ACCOUNT_STATUS.ARCHIVED) {
+    throw new AppError('Responder account not found', 404);
+  }
+  return user.toSafeJSON();
+}
+
 export async function getTeamById(id) {
   const team = await Team.findById(id)
     .populate('leader', 'fullName phoneNumber')
-    .populate('members', 'fullName phoneNumber');
+    .populate('members', 'fullName phoneNumber email');
   if (!team) throw new AppError('Team not found', 404);
   const active = await getActiveAssignmentForTeam(team._id);
   const json = team.toPublicJSON();
@@ -117,6 +134,7 @@ export async function getTeamById(id) {
         .map((m) => ({
           id: m._id.toString(),
           fullName: m.fullName,
+          email: m.email ?? '',
           phoneNumber: m.phoneNumber ?? '',
         })),
     },
@@ -125,24 +143,48 @@ export async function getTeamById(id) {
 }
 
 export async function createTeam(payload, actorId) {
+  assertValidRoster(payload);
   const team = await Team.create({
     ...payload,
     createdBy: actorId,
   });
-  return team.toPublicJSON();
+  return presentTeamMembers(team);
 }
 
 export async function updateTeam(id, payload) {
   const team = await Team.findById(id);
   if (!team) throw new AppError('Team not found', 404);
   assertNotArchivedRecord(team, 'Team');
+  assertValidRoster({ ...team.toObject(), ...payload });
   Object.assign(team, payload);
   await team.save();
   const active = await getActiveAssignmentForTeam(team._id);
   return {
-    team: team.toPublicJSON(),
+    team: await presentTeamMembers(team),
     activeAssignment: active ? active.toPublicJSON() : null,
   };
+}
+
+async function presentTeamMembers(team) {
+  await team.populate('leader', 'fullName email');
+  await team.populate('members', 'fullName email');
+  return {
+    ...team.toPublicJSON(),
+    leaderUser: team.leader?.fullName ? { id: team.leader._id.toString(), fullName: team.leader.fullName, email: team.leader.email ?? '' } : null,
+    memberUsers: (team.members ?? []).filter((member) => member?.fullName).map((member) => ({
+      id: member._id.toString(), fullName: member.fullName, email: member.email ?? '',
+    })),
+  };
+}
+
+function assertValidRoster(payload) {
+  const members = payload.members ?? [];
+  if (members.length > 5) throw new AppError('A team can have at most 5 responders.', 400);
+  const memberIds = members.map((member) => member.toString());
+  if (new Set(memberIds).size !== memberIds.length) throw new AppError('A responder can only appear once on a team.', 400);
+  if (payload.leader && memberIds.length && !memberIds.includes(payload.leader.toString())) {
+    throw new AppError('The team leader must be included in the team roster.', 400);
+  }
 }
 
 export async function archiveTeamById(id, actorId) {
@@ -190,50 +232,53 @@ async function appendIncidentEvent(incidentId, eventType, actorId, note, newValu
   });
 }
 
-export async function assignTeamToIncident(incidentId, teamId, actorId) {
-  const [incident, team] = await Promise.all([
-    Incident.findById(incidentId),
-    Team.findById(teamId),
-  ]);
+export async function assignTeamToIncident(incidentId, teamIds, actorId) {
+  const uniqueTeamIds = [...new Set(teamIds.map(String))];
+  const incident = await Incident.findById(incidentId);
   if (!incident) throw new AppError('Incident not found', 404);
-  if (!team) throw new AppError('Team not found', 404);
-  assertNotArchivedRecord(team, 'Team');
-  if (team.availability === TEAM_AVAILABILITY.UNAVAILABLE) {
-    throw new AppError('Team is unavailable', 400);
+  const teams = await Team.find({ _id: { $in: uniqueTeamIds } });
+  if (teams.length !== uniqueTeamIds.length) throw new AppError('One or more teams were not found.', 404);
+  const conflicts = [];
+  const existingForIncident = await Assignment.find({ incident: incidentId, status: { $in: ACTIVE_ASSIGNMENT_STATUSES } });
+  const existingTeamIds = new Set(existingForIncident.map((assignment) => assignment.team.toString()));
+  for (const team of teams) {
+    assertNotArchivedRecord(team, 'Team');
+    if (team.availability === TEAM_AVAILABILITY.UNAVAILABLE) throw new AppError(`${team.teamName} is unavailable.`, 400);
+    const active = await getActiveAssignmentForTeam(team._id);
+    if (active && active.incident.toString() !== incidentId) {
+      const assignedIncident = await Incident.findById(active.incident).select('incidentCode');
+      conflicts.push(`${team.teamName} is already assigned to ${assignedIncident?.incidentCode ?? 'another active incident'}`);
+    }
   }
+  if (conflicts.length) throw new AppError(conflicts.join('. '), 409);
 
-  const priorForIncident = await Assignment.find({
-    incident: incidentId,
-    status: { $in: ACTIVE_ASSIGNMENT_STATUSES },
-  });
-  await Promise.all(
-    priorForIncident.map(async (a) => {
-      a.status = ASSIGNMENT_STATUS.CANCELLED;
-      await a.save();
-      const prevTeam = await Team.findById(a.team);
-      if (prevTeam && prevTeam._id.toString() !== teamId) {
-        const otherActive = await getActiveAssignmentForTeam(prevTeam._id);
-        if (!otherActive) {
-          prevTeam.availability = TEAM_AVAILABILITY.AVAILABLE;
-          await prevTeam.save();
-        }
-      }
-    })
-  );
+  const requestedReinforcementAssignments = existingForIncident.filter((assignment) => assignment.reinforcementRequested);
 
-  const assignment = await Assignment.create({
-    incident: incidentId,
-    team: teamId,
-    assignedBy: actorId,
-    responders: team.members?.length ? team.members : team.leader ? [team.leader] : [],
-    status: ASSIGNMENT_STATUS.ASSIGNED,
-    assignedAt: new Date(),
-  });
-
-  team.availability = TEAM_AVAILABILITY.ASSIGNED;
-  await team.save();
-
-  incident.currentAssignment = assignment._id.toString();
+  const createdAssignments = [];
+  for (const team of teams) {
+    if (existingTeamIds.has(team._id.toString())) continue;
+    const assignment = await Assignment.create({
+      incident: incidentId,
+      team: team._id,
+      assignedBy: actorId,
+      responders: team.members?.length ? team.members : team.leader ? [team.leader] : [],
+      status: ASSIGNMENT_STATUS.ASSIGNED,
+      assignedAt: new Date(),
+    });
+    createdAssignments.push(assignment);
+    team.availability = TEAM_AVAILABILITY.ASSIGNED;
+    await team.save();
+    if (!incident.currentAssignment) incident.currentAssignment = assignment._id.toString();
+    await appendIncidentEvent(incidentId, INCIDENT_EVENT_TYPE.ASSIGNED, actorId, `${team.teamName} dispatched`, {
+      teamId: team._id.toString(), assignmentId: assignment._id.toString(), status: INCIDENT_STATUS.DISPATCHED,
+    });
+  }
+  if (createdAssignments.length) {
+    await Promise.all(requestedReinforcementAssignments.map(async (assignment) => {
+      assignment.reinforcementRequested = false;
+      await assignment.save();
+    }));
+  }
   incident.dispatchFailed = false;
   if (
     [INCIDENT_STATUS.SUBMITTED, INCIDENT_STATUS.UNDER_REVIEW, INCIDENT_STATUS.VERIFIED].includes(
@@ -244,18 +289,14 @@ export async function assignTeamToIncident(incidentId, teamId, actorId) {
   }
   await incident.save();
 
-  await appendIncidentEvent(
-    incidentId,
-    INCIDENT_EVENT_TYPE.ASSIGNED,
-    actorId,
-    `${team.teamName} dispatched`,
-    { teamId, assignmentId: assignment._id.toString(), status: incident.status }
-  );
-
+  const activeAssignments = await Assignment.find({ incident: incidentId, status: { $in: ACTIVE_ASSIGNMENT_STATUSES } });
   return {
-    assignment: assignment.toPublicJSON(),
+    assignment: createdAssignments[0]?.toPublicJSON() ?? null,
+    assignments: createdAssignments.map((assignment) => assignment.toPublicJSON()),
+    assignedTeamIds: activeAssignments.map((assignment) => assignment.team.toString()),
     incident: await enrichIncidentPublicJson(incident),
-    team: team.toPublicJSON(),
+    team: teams[0]?.toPublicJSON() ?? null,
+    teams: teams.map((team) => team.toPublicJSON()),
   };
 }
 

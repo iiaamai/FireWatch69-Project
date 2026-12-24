@@ -1,6 +1,7 @@
 import { apiFetch, buildQuery } from './httpClient.js';
 import { mapApiTeamToUi } from '../utils/teamApiMap.js';
 import { mapApiIncidentToUi } from '../utils/incidentApiMap.js';
+import { mapApiUserToUi } from '../utils/userApiMap.js';
 import { TABLE_PAGE_SIZE } from '../constants/pagination.js';
 
 export async function fetchTeamsPage(params = {}) {
@@ -9,6 +10,16 @@ export async function fetchTeamsPage(params = {}) {
     teams: body.data.teams.map((row) => mapApiTeamToUi(row)),
     meta: body.meta,
   };
+}
+
+export async function fetchTeamResponderOptions() {
+  const body = await apiFetch('/teams/responders');
+  return body.data.responders;
+}
+
+export async function fetchTeamResponderDetails(id) {
+  const body = await apiFetch(`/teams/responders/${id}`);
+  return mapApiUserToUi(body.data.responder);
 }
 
 export async function createTeamApi(payload) {
@@ -27,15 +38,15 @@ export async function updateTeamApi(id, payload) {
   return mapApiTeamToUi({ ...body.data.team, activeAssignment: body.data.activeAssignment });
 }
 
-export async function assignTeamToIncidentApi(incidentId, teamId) {
+export async function assignTeamToIncidentApi(incidentId, teamIds) {
   const body = await apiFetch(`/incidents/${incidentId}/assign`, {
     method: 'POST',
-    body: JSON.stringify({ teamId }),
+    body: JSON.stringify({ teamIds }),
   });
   return {
     incident: mapApiIncidentToUi(body.data.incident),
-    team: mapApiTeamToUi({ ...body.data.team, activeAssignment: body.data.assignment }),
-    assignment: body.data.assignment,
+    teams: (body.data.teams ?? []).map((team) => mapApiTeamToUi({ ...team, activeAssignment: null })),
+    assignments: body.data.assignments ?? [],
   };
 }
 

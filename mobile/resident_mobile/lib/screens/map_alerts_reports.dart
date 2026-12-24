@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:firewatch_ui/firewatch_selection_field.dart';
 
 import '../fw_screen.dart';
 
@@ -618,12 +617,26 @@ class _AlertsScreenState extends State<AlertsScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, fw69NavClearance),
         children: [
-          FireWatchSelectionField<Severity?>(
-            label: 'Filter by severity',
-            options: [null, ...Severity.values.where((s) => active.any((i) => i.severity == s))],
-            labelFor: (s) => s == null ? 'All ${active.length}' : '${s.label} ${active.where((i) => i.severity == s).length}',
-            valueLabel: _filter == null ? 'All ${active.length}' : '${_filter!.label} ${items.length}',
-            onSelected: (s) => setState(() => _filter = s),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _AlertsFilterChip(
+                  label: 'All ${active.length}',
+                  selected: _filter == null,
+                  onTap: () => setState(() => _filter = null),
+                  filled: true,
+                ),
+                for (final severity in Severity.values)
+                  if (active.any((incident) => incident.severity == severity))
+                    _AlertsFilterChip(
+                      label: '${severity.label} ${active.where((incident) => incident.severity == severity).length}',
+                      selected: _filter == severity,
+                      onTap: () => setState(() => _filter = severity),
+                      severity: severity,
+                    ),
+              ],
+            ),
           ),
           SizedBox(height: 12.h),
           if (items.isEmpty)
@@ -637,6 +650,78 @@ class _AlertsScreenState extends State<AlertsScreen> {
       ),
     );
   }
+}
+
+class _AlertsFilterChip extends StatelessWidget {
+  const _AlertsFilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.filled = false,
+    this.severity,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final bool filled;
+  final Severity? severity;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = filled && selected;
+    final (border, foreground, background) = switch (severity) {
+      Severity.critical => (Fw69Colors.alertCriticalBorder, Fw69Colors.alertCriticalText, Fw69Colors.alertCriticalBg),
+      Severity.high => (Fw69Colors.alertHighBorder, Fw69Colors.alertHighText, Fw69Colors.alertHighBg),
+      Severity.medium => (Fw69Colors.alertMediumBorder, Fw69Colors.alertMediumText, Fw69Colors.alertMediumBg),
+      Severity.low => (Fw69Colors.alertLowBorder, Fw69Colors.alertLowText, Fw69Colors.alertLowBg),
+      null => (Fw69Colors.neutralBorder, Fw69Colors.neutralTextMuted, Fw69Colors.neutralSurface),
+    };
+
+    return Padding(
+      padding: EdgeInsets.only(right: 8.w),
+      child: Material(
+        color: isDark ? Fw69Colors.neutralText : (selected ? background : Fw69Colors.neutralSurface),
+        elevation: isDark ? 1 : 0,
+        borderRadius: BorderRadius.circular(20.r),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(20.r),
+          child: Container(
+            padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 8.h),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20.r),
+              border: isDark ? null : Border.all(color: selected ? foreground : border),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (severity != null) ...[
+                  Icon(_severityFilterIcon(severity!), size: 16.sp, color: isDark ? Fw69Colors.neutralOnDark : foreground),
+                  SizedBox(width: 6.w),
+                ],
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 13.sp,
+                    fontWeight: FontWeight.w600,
+                    color: isDark ? Fw69Colors.neutralOnDark : (selected ? foreground : Fw69Colors.neutralTextMuted),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  IconData _severityFilterIcon(Severity value) => switch (value) {
+        Severity.critical => Icons.local_fire_department,
+        Severity.high => Icons.warning_amber_rounded,
+        Severity.medium => Icons.info_outline,
+        Severity.low => Icons.info_outline,
+      };
 }
 
 class _AlertsIncidentCard extends StatelessWidget {

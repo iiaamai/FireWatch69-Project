@@ -115,6 +115,8 @@ export function mapApiIncidentToUi(apiIncident, events = []) {
     structuresAffected: apiIncident.impact?.structuresAffected ?? 0,
     familiesAffected: apiIncident.impact?.familiesAffected ?? 0,
     assignedTeamId: apiIncident.assignedTeamId ?? null,
+    assignedTeamIds: apiIncident.assignedTeamIds ?? (apiIncident.assignedTeamId ? [apiIncident.assignedTeamId] : []),
+    assignments: apiIncident.assignments ?? [],
     currentAssignment: apiIncident.currentAssignment,
     dispatchFailed: Boolean(apiIncident.dispatchFailed),
     reportedAt: apiIncident.reportedAt,

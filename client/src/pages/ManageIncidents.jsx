@@ -214,7 +214,8 @@ export function ManageIncidents() {
           <tbody className="divide-y divide-neutral-border">
               {(incidentsLoading) && <TableSkeleton columns={8 + (canBulkArchive ? 1 : 0)} />}
             {!(incidentsLoading) && filtered.map((inc) => {
-              const team = teams.find((t) => t.id === inc.assignedTeamId);
+              const assignedTeams = teams.filter((t) => (inc.assignedTeamIds ?? [inc.assignedTeamId]).includes(t.id));
+              const hasReinforcementRequest = (inc.assignments ?? []).some((assignment) => assignment.reinforcementRequested);
               const isSel = inc.id === selectedId;
               return (
                 <tr
@@ -234,7 +235,10 @@ export function ManageIncidents() {
                   <td className="table-cell"><StatusPill meta={severityMeta[inc.severity]} pulse={inc.severity === 'critical' && inc.status !== 'resolved'} /></td>
                   <td className="table-cell font-mono text-xs">{formatTime(inc.reportedAt)}</td>
                   <td className="table-cell"><StatusPill meta={incidentStatusMeta[inc.status]} /></td>
-                  <td className="table-cell text-sm">{team ? team.name : <span className="text-alert-critical-text">Unassigned</span>}</td>
+                  <td className="table-cell text-sm">
+                    {assignedTeams.length ? assignedTeams.map((team) => team.name).join(', ') : <span className="text-alert-critical-text">Unassigned</span>}
+                    {hasReinforcementRequest && <span className="mt-0.5 block text-xs font-semibold text-alert-medium-text">Reinforcement requested</span>}
+                  </td>
                   <td className="table-cell font-mono text-xs">{formatMinutes(inc.responseTimeMin)}</td>
                   <td className="table-cell font-mono text-xs text-neutral-text-muted">{timeAgo(inc.lastUpdate)}</td>
                   <td className="table-cell text-right">

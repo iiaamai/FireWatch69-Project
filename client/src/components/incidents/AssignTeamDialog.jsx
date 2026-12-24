@@ -18,7 +18,8 @@ export function AssignTeamDialog({ isOpen, onClose, incident, teams, onAssign })
 
 function AssignTeamFields({ incident, teams, onAssign, onClose }) {
   const mutation = useDialogMutation();
-  const [selected, setSelected] = useState(null);
+  const assignedIds = incident.assignedTeamIds ?? (incident.assignedTeamId ? [incident.assignedTeamId] : []);
+  const [selected, setSelected] = useState(assignedIds);
 
   const ranked = teams
     .map((t) => {
@@ -32,33 +33,32 @@ function AssignTeamFields({ incident, teams, onAssign, onClose }) {
 
   return (
     <>
-      <DialogHeader>{incident.assignedTeamId ? 'Reassign response team' : 'Assign response team'}</DialogHeader>
+      <DialogHeader>{assignedIds.length ? 'Assign reinforcement teams' : 'Assign response teams'}</DialogHeader>
       <DialogMutationStatus {...mutation} />
       <DialogContent>
         <p className="mb-3 text-sm text-neutral-text-muted">
-          {incident.incidentCode} · {incident.location}. Teams are ranked by availability and estimated driving distance.
+          {incident.incidentCode} · {incident.location}. A team can only serve one active incident; this incident can have multiple teams.
         </p>
         <fieldset>
           <legend className="sr-only">Select a team</legend>
           <ul className="max-h-[50vh] space-y-2 overflow-y-auto">
             {ranked.map(({ team, len, eta }) => {
               const disabled = team.status === 'unavailable';
-              const current = team.id === incident.assignedTeamId;
-              const busy = !disabled && team.status !== 'available' && !current;
+              const current = assignedIds.includes(team.id);
+              const busy = !disabled && Boolean(team.assignedIncidentId) && team.assignedIncidentId !== incident.id;
               return (
                 <li key={team.id}>
                   <label
                     className={`flex cursor-pointer items-center gap-3 rounded-md border p-3 ${
-                      selected === team.id ? 'border-neutral-active ring-1 ring-neutral-active' : 'border-neutral-border'
-                    } ${disabled ? 'cursor-not-allowed opacity-50' : 'hover:bg-neutral-bg'}`}
+                      selected.includes(team.id) ? 'border-neutral-active ring-1 ring-neutral-active' : 'border-neutral-border'
+                    } ${disabled || current || busy ? 'cursor-not-allowed opacity-50' : 'hover:bg-neutral-bg'}`}
                   >
                     <input
-                      type="radio"
-                      name="team"
+                      type="checkbox"
                       value={team.id}
-                      disabled={disabled || current}
-                      checked={selected === team.id}
-                      onChange={() => setSelected(team.id)}
+                      disabled={disabled || current || busy}
+                      checked={selected.includes(team.id)}
+                      onChange={(event) => setSelected((items) => event.target.checked ? [...items, team.id] : items.filter((id) => id !== team.id))}
                       className="h-4 w-4 accent-neutral-active"
                     />
                     <div className="min-w-0 flex-1">
@@ -68,7 +68,7 @@ function AssignTeamFields({ incident, teams, onAssign, onClose }) {
                       <p className="truncate text-xs text-neutral-text-muted">
                         {team.department} · {team.members.length} members
                       </p>
-                      {busy && <p className="mt-0.5 text-xs text-alert-medium-text">Currently assigned to {team.assignedIncidentId}</p>}
+                      {busy && <p className="mt-0.5 text-xs text-alert-medium-text">Already assigned to another active incident</p>}
                     </div>
                     <div className="text-right">
                       <StatusPill meta={teamStatusMeta[team.status]} />
@@ -91,12 +91,13 @@ function AssignTeamFields({ incident, teams, onAssign, onClose }) {
             Cancel
           </Button>
           <Button
-            disabled={!selected}
+            disabled={!selected.some((id) => !assignedIds.includes(id))}
             onClick={async () => {
-              if (selected && await mutation.run(() => onAssign(selected))) onClose();
+              const additions = selected.filter((id) => !assignedIds.includes(id));
+              if (additions.length && await mutation.run(() => onAssign(additions))) onClose();
             }}
           >
-            Dispatch team
+            {assignedIds.length ? 'Assign reinforcement teams' : 'Assign selected teams'}
           </Button>
         </div>
       </DialogFooter>

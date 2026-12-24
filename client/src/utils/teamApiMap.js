@@ -46,6 +46,7 @@ export function mapApiTeamToUi(teamRow, incidentPosition = null) {
     members: (teamRow.memberUsers ?? []).map((m) => ({
       id: m.id,
       name: m.fullName,
+      email: m.email ?? '',
       role: m.id === teamRow.leader ? 'Team Leader' : 'Member',
     })),
     status,
@@ -70,6 +71,8 @@ export function mapUiTeamToApiPayload(uiTeam) {
     department: uiTeam.department,
     contactPhone: uiTeam.contact,
     vehicleLabel: uiTeam.vehicle,
+    leader: uiTeam.leaderId ?? null,
+    members: uiTeam.members.map((member) => member.id),
     availability: mapUiStatusToAvailability(uiTeam.status),
     stationLocation: { type: 'Point', coordinates },
   };

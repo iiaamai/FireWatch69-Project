@@ -20,10 +20,29 @@ function departmentRequiredForRole(roleLabel) {
   return !DEPARTMENT_OPTIONAL_ROLES.has(roleLabel);
 }
 
-export function UserFormDialog({ isOpen, onClose, user, existing, onSave }) {
+export function UserFormDialog({ isOpen, onClose, user, existing, onSave, readOnly = false }) {
   return (
     <Dialog isOpen={isOpen} onClose={onClose} size="md">
-      {isOpen ? (
+      {isOpen && readOnly && user ? (
+        <>
+          <DialogHeader>{user.name}</DialogHeader>
+          <DialogContent>
+            <div className="mb-4 flex items-center gap-3">
+              <Avatar name={user.name} alt={user.name} src={user.avatar} size="lg" />
+              <div><p className="font-semibold text-neutral-text">Responder profile</p><p className="text-sm text-neutral-text-muted">Read-only account details</p></div>
+            </div>
+            <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {[['Email', user.email], ['Phone', user.phone], ['Department', user.department], ['Role', user.role], ['Account status', user.status], ['Home address', user.homeAddress]].map(([label, value]) => (
+                <div key={label} className="rounded-md border border-neutral-border p-3">
+                  <dt className="eyebrow">{label}</dt>
+                  <dd className="mt-1 break-words text-sm text-neutral-text">{value || 'Not provided'}</dd>
+                </div>
+              ))}
+            </dl>
+          </DialogContent>
+          <DialogFooter><div className="flex justify-end"><Button variant="secondary" onClick={onClose}>Close</Button></div></DialogFooter>
+        </>
+      ) : isOpen ? (
         <UserFormFields key={user?.id ?? 'new'} user={user} existing={existing} onSave={onSave} onClose={onClose} />
       ) : null}
     </Dialog>

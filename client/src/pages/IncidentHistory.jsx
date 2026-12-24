@@ -33,6 +33,7 @@ import { usePageSelection } from '../hooks/usePageSelection.js';
 import { Checkbox } from '../components/Checkbox.jsx';
 import { findRouteRecord, useModalRoute } from '../hooks/useModalRoute.js';
 import { RouteRecordStatus } from '../components/RouteRecordStatus.jsx';
+import { mapPositionToLngLat } from '../data/seed/geo.js';
 
 const loadHistoryRoute = (id) => findRouteRecord(id, fetchHistoryIncidentsPage, 'history');
 
@@ -398,7 +399,11 @@ export function IncidentHistory() {
               </div>
             </div>
             <div className="flex-1 space-y-4 overflow-y-auto p-5">
-              <IncidentMap className="h-48" showLegend={false} cluster={false} pickedPoint={viewing.position} />
+              <IncidentMap className="h-48" mode="pins" ariaLabel={`Location of ${viewing.id}`}
+                points={viewing.position ? [{ id: viewing.id, label: viewing.location, severity: viewing.severity,
+                  coordinates: mapPositionToLngLat(viewing.position) }] : []}
+                focus={viewing.position ? { coordinates: mapPositionToLngLat(viewing.position), key: viewing.id } : null}
+                dataMessage={!viewing.position ? 'This report has no valid map location.' : undefined} />
               <dl className="divide-y divide-neutral-border rounded-md border border-neutral-border text-sm">
                 {[
                   ['Reported', formatDateTime(viewing.date)],

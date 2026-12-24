@@ -389,20 +389,23 @@ export function AppDataProvider({ children }) {
     addToast({ type: 'success', message: `${inc.incidentCode} marked as ${incidentStatusMeta[status].label}` });
   };
 
-  const assignTeam = async (incidentId, teamId) => {
+  const assignTeam = async (incidentId, teamIds) => {
+    const requestedTeamIds = (Array.isArray(teamIds) ? teamIds : [teamIds]).filter(Boolean);
+    if (!requestedTeamIds.length) return;
     if (!useMockData) {
       const inc = incidents.find((i) => i.id === incidentId);
-      const team = teamsForUi.find((t) => t.id === teamId);
-      if (!inc || !team) return;
+      const selectedTeams = teamsForUi.filter((t) => requestedTeamIds.includes(t.id));
+      if (!inc || !selectedTeams.length) return;
       try {
-        const result = await assignTeamToIncidentApi(incidentId, teamId);
+        const result = await assignTeamToIncidentApi(incidentId, requestedTeamIds);
         await refreshTeams();
         setIncidents((prev) =>
           prev.map((i) =>
             i.id === incidentId
               ? {
                   ...result.incident,
-                  assignedTeamId: teamId,
+                  assignedTeamIds: result.incident.assignedTeamIds,
+                  assignedTeamId: result.incident.assignedTeamId ?? result.incident.assignedTeamIds?.[0] ?? null,
                   status: result.incident.status === 'reported' ? 'dispatched' : result.incident.status,
                 }
               : i,
@@ -412,29 +415,29 @@ export function AppDataProvider({ children }) {
         pushNotification({
           type: 'dispatched',
           title: 'Response team dispatched',
-          message: `${team.name} → ${inc.location}`,
+          message: `${selectedTeams.map((team) => team.name).join(', ')} → ${inc.location}`,
           severity: inc.severity,
           incidentId,
         });
         addLog(
-          inc.assignedTeamId ? 'Reassigned team' : 'Dispatched team',
+          inc.assignedTeamIds?.length ? 'Assigned reinforcement teams' : 'Dispatched response teams',
           'Incidents',
-          `${team.name} assigned to ${inc.incidentCode}.`,
+          `${selectedTeams.map((team) => team.name).join(', ')} assigned to ${inc.incidentCode}.`,
           incidentId,
         );
-        addToast({ type: 'success', message: `${team.name} dispatched to ${inc.incidentCode}` });
+        addToast({ type: 'success', message: `${selectedTeams.map((team) => team.name).join(', ')} assigned to ${inc.incidentCode}` });
       } catch (err) {
         addToast({ type: 'error', message: toUserFacingMessage(err) || 'Dispatch failed' });
       }
       return;
     }
     const inc = incidents.find((i) => i.id === incidentId);
-    const team = teams.find((t) => t.id === teamId);
-    if (!inc || !team) return;
-    const route = buildRoute(team.position, inc.position);
+    const selectedTeams = teams.filter((t) => requestedTeamIds.includes(t.id));
+    if (!inc || !selectedTeams.length) return;
     setTeams((prev) =>
       prev.map((t) => {
-        if (t.id === teamId) {
+        if (requestedTeamIds.includes(t.id)) {
+          const route = buildRoute(t.position, inc.position);
           return {
             ...t,
             status: 'dispatched',
@@ -442,9 +445,6 @@ export function AppDataProvider({ children }) {
             route,
             etaMin: Math.max(1, Math.ceil(routeLength(route, t.position) / 100)),
           };
-        }
-        if (t.id === inc.assignedTeamId && t.id !== teamId) {
-          return { ...t, status: 'available', assignedIncidentId: null, route: [], etaMin: null };
         }
         return t;
       }),
@@ -454,16 +454,16 @@ export function AppDataProvider({ children }) {
       prev.map((i) =>
         i.id === incidentId
           ? appendTimeline(
-              { ...i, assignedTeamId: teamId, dispatchFailed: false, status: stageIndex ? 'dispatched' : i.status },
-              `${team.name} ${inc.assignedTeamId ? 'reassigned' : 'dispatched'}`,
+              { ...i, assignedTeamId: i.assignedTeamId ?? requestedTeamIds[0], assignedTeamIds: [...new Set([...(i.assignedTeamIds ?? (i.assignedTeamId ? [i.assignedTeamId] : [])), ...requestedTeamIds])], dispatchFailed: false, status: stageIndex ? 'dispatched' : i.status },
+              `${selectedTeams.map((team) => team.name).join(', ')} ${inc.assignedTeamIds?.length ? 'assigned as reinforcement' : 'dispatched'}`,
               currentUser.name,
             )
           : i,
       ),
     );
-    pushNotification({ type: 'dispatched', title: 'Response team dispatched', message: `${team.name} → ${inc.location}`, severity: inc.severity, incidentId });
-    addLog(inc.assignedTeamId ? 'Reassigned team' : 'Dispatched team', 'Incidents', `${team.name} assigned to ${inc.incidentCode}.`, incidentId);
-    addToast({ type: 'info', message: `${team.name} dispatched to ${inc.incidentCode}` });
+    pushNotification({ type: 'dispatched', title: inc.assignedTeamIds?.length ? 'Reinforcement teams assigned' : 'Response teams dispatched', message: `${selectedTeams.map((team) => team.name).join(', ')} → ${inc.location}`, severity: inc.severity, incidentId });
+    addLog(inc.assignedTeamIds?.length ? 'Assigned reinforcement teams' : 'Dispatched response teams', 'Incidents', `${selectedTeams.map((team) => team.name).join(', ')} assigned to ${inc.incidentCode}.`, incidentId);
+    addToast({ type: 'info', message: `${selectedTeams.length} team${selectedTeams.length === 1 ? '' : 's'} assigned to ${inc.incidentCode}` });
   };
 
   const retryDispatch = async (incidentId) => {

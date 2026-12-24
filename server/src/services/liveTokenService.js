@@ -60,7 +60,7 @@ export async function issueLiveToken({ incidentId, user, guestCredential, viewer
     if (!user) throw new AppError('Insufficient permissions', 403);
     if (isResponder(user.role)) {
       const assignment = await findAssignmentForResponderOnIncident(user._id, incident._id);
-      if (!assignment || String(assignment._id) !== incident.currentAssignment) {
+      if (!assignment) {
         throw new AppError('Not assigned to this incident', 403);
       }
     } else if (!isIncidentOfficial(user.role)) {

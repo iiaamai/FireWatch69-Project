@@ -2,8 +2,9 @@ import { useRef } from 'react';
 import { CheckIcon } from 'lucide-react';
 import { cn } from '../utils/cn.js';
 
-export function DropdownList({ options = [], isSelected, onSelect, emptyText = 'No options', multiple = false, className, label = 'Options' }) {
-  const list = useRef(null);
+export function DropdownList({ options = [], isSelected, onSelect, emptyText = 'No options', multiple = false, className, label = 'Options', listRef }) {
+  const localList = useRef(null);
+  const list = listRef ?? localList;
   function navigate(event) {
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
     const buttons = Array.from(list.current?.querySelectorAll('button') ?? []);

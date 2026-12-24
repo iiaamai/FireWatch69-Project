@@ -20,6 +20,8 @@ import { incidentIdParamSchema } from '../validators/incidentValidators.js';
 import {
   getAssignments,
   getTeam,
+  getTeamResponders,
+  getTeamResponder,
   getTeams,
   patchAssignmentReinforcement,
   patchTeam,
@@ -50,6 +52,21 @@ router.patch(
   validate(assignmentIdParamSchema, 'params'),
   validate(reinforcementRequestSchema),
   patchAssignmentReinforcement,
+);
+
+router.get(
+  '/responders/:id',
+  requireAuth,
+  requireRoles(...TEAM_OFFICIAL_ROLES),
+  validate(teamIdParamSchema, 'params'),
+  getTeamResponder,
+);
+
+router.get(
+  '/responders',
+  requireAuth,
+  requireRoles(...TEAM_OFFICIAL_ROLES),
+  getTeamResponders,
 );
 
 router.get(

@@ -19,3 +19,11 @@ export function mountIncidentMarker() {
   root.render(<IncidentMarker />);
   return { element, unmount: () => queueMicrotask(() => root.unmount()) };
 }
+
+export function mountCenterMarker() {
+  const element = document.createElement('div');
+  element.className = 'firewatch-center-marker';
+  const root = createRoot(element);
+  root.render(<MapPin aria-hidden="true" className="h-8 w-8 fill-emerald-700 stroke-white drop-shadow-md" strokeWidth={1.8} />);
+  return { element, unmount: () => queueMicrotask(() => root.unmount()) };
+}

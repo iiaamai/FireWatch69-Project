@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ChevronDownIcon, ChevronUpIcon, SearchIcon } from 'lucide-react';
 import { DropdownList } from './DropdownList.jsx';
 
 export function SuggestionField({ value, onChange, options = [], onSelect, placeholder, label = 'Search', onEnter,
   loading = false, error = '', emptyMessage = 'No results found. Try a different search.' }) {
   const [expanded, setExpanded] = useState(false);
+  const listRef = useRef(null);
   const Icon = expanded ? ChevronUpIcon : ChevronDownIcon;
   return <div className="relative min-w-0 flex-1" onBlur={(event) => {
     if (!event.currentTarget.contains(event.relatedTarget)) setExpanded(false);
@@ -16,14 +17,32 @@ export function SuggestionField({ value, onChange, options = [], onSelect, place
         onFocus={() => setExpanded(true)}
         onKeyDown={(event) => {
           if (event.key === 'Escape') { event.stopPropagation(); setExpanded(false); }
-          if (event.key === 'Enter') { event.preventDefault(); setExpanded(false); onEnter?.(); }
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            const items = listRef.current?.querySelectorAll('[role="option"]');
+            if (expanded && items?.length) {
+              event.preventDefault();
+              items[event.key === 'ArrowDown' ? 0 : items.length - 1].focus();
+            }
+          }
+          if (event.key === 'Enter') {
+            if (listRef.current?.querySelector('[role="option"]:focus')) return;
+            if (expanded && options.length) {
+              event.preventDefault();
+              onSelect(options[0]);
+              setExpanded(false);
+            } else {
+              event.preventDefault();
+              setExpanded(false);
+              onEnter?.();
+            }
+          }
         }}
         className="min-w-0 flex-1 bg-transparent p-2 text-sm outline-none" />
       <button type="button" aria-label={expanded ? 'Collapse suggestions' : 'Expand suggestions'}
         aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}
         className="p-2 text-neutral-text-muted"><Icon className="h-4 w-4" /></button>
     </div>
-    {expanded && !loading && !error && options.length > 0 && <DropdownList label={label} options={options}
+    {expanded && !loading && !error && options.length > 0 && <DropdownList listRef={listRef} label={label} options={options}
       onSelect={(option) => { setExpanded(false); onSelect(option); }}
       className="absolute left-0 right-0 top-full z-30 mt-1 max-h-48 rounded-md border border-neutral-border bg-neutral-surface shadow-lg" />}
     {expanded && (loading || error || (value.trim().length >= 2 && options.length === 0)) &&

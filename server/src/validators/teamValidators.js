@@ -22,7 +22,7 @@ export const createTeamSchema = z.object({
   teamCode: z.string().trim().optional(),
   department: z.string().trim().optional(),
   leader: z.string().trim().optional().nullable(),
-  members: z.array(z.string().trim()).optional(),
+  members: z.array(z.string().trim()).max(5, 'A team can have at most 5 responders.').optional(),
   availability: z.enum(TEAM_AVAILABILITY_VALUES).optional(),
   stationLocation: geoPointSchema.optional().nullable(),
   contactPhone: z.string().trim().optional(),
@@ -32,7 +32,10 @@ export const createTeamSchema = z.object({
 export const updateTeamSchema = createTeamSchema.partial();
 
 export const assignTeamSchema = z.object({
-  teamId: z.string().trim().min(1),
+  teamIds: z.array(z.string().trim().min(1)).min(1).max(20).optional(),
+  teamId: z.string().trim().min(1).optional(),
+}).refine((value) => value.teamId || value.teamIds?.length, {
+  message: 'Select at least one response team.',
 });
 
 export const listAssignmentsQuerySchema = z.object({

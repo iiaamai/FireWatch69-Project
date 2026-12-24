@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { MANILA_INITIAL_BOUNDS, toHeatCollection } from '../../utils/incidentMapData.js';
 import { severityMeta } from '../../utils/status.js';
-import { mountIncidentMarker } from './IncidentMarker.jsx';
+import { mountCenterMarker, mountIncidentMarker } from './IncidentMarker.jsx';
 import { parseMapBounds } from '../../utils/mapBounds.js';
 
 const accessToken = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN?.trim();
@@ -17,6 +17,7 @@ export function IncidentMap({
   points = EMPTY,
   focus,
   onSelectIncident,
+  onSelectPoint,
   dataMessage,
 }) {
   const container = useRef(null);
@@ -127,32 +128,33 @@ export function IncidentMap({
     }
     for (const point of pinPoints) {
       const color = severityMeta[point.severity]?.hex ?? '#dc2626';
+      const select = onSelectPoint ?? onSelectIncident;
       let entry = store.get(point.id);
       if (!entry) {
-        const { element, unmount } = mountIncidentMarker();
+        const { element, unmount } = point.kind === 'center' ? mountCenterMarker() : mountIncidentMarker();
         entry = { marker: new sdk.current.Marker({ element, anchor: 'bottom' }), unmount };
         entry.marker.setLngLat(point.coordinates).addTo(instance);
         store.set(point.id, entry);
       }
       entry.marker.setLngLat(point.coordinates);
       const element = entry.marker.getElement();
-      element.style.color = color;
+      element.style.color = point.kind === 'center' ? '#047857' : color;
       element.dataset.active = String(point.active === true);
       element.setAttribute('aria-label', point.label);
       element.title = point.label;
-      element.setAttribute('role', onSelectIncident ? 'button' : 'img');
-      element.tabIndex = onSelectIncident ? 0 : -1;
-      element.style.cursor = onSelectIncident ? 'pointer' : '';
-      element.onclick = onSelectIncident ? () => onSelectIncident(point.id) : null;
-      element.onkeydown = onSelectIncident ? (event) => {
+      element.setAttribute('role', select ? 'button' : 'img');
+      element.tabIndex = select ? 0 : -1;
+      element.style.cursor = select ? 'pointer' : '';
+      element.onclick = select ? () => select(point.id) : null;
+      element.onkeydown = select ? (event) => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
           event.stopPropagation();
-          onSelectIncident(point.id);
+          select(point.id);
         }
       } : null;
     }
-  }, [state, mode, points, onSelectIncident]);
+  }, [state, mode, points, onSelectIncident, onSelectPoint]);
 
   useEffect(() => {
     if (state === 'ready' && Number.isFinite(focusLng) && Number.isFinite(focusLat)) {

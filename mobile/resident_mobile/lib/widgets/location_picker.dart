@@ -305,17 +305,63 @@ class _FireWatchLocationPickerState extends State<FireWatchLocationPicker> {
     }
   }
 
-  Future<void> _gps() async {
+  Future<void> _gps({bool showProgressDialog = false}) async {
     if (_gpsInFlight) return;
     final request = ++_gpsRequest;
     setState(() { _gpsInFlight = true; _findingLocation = true; _error = null; });
+    BuildContext? progressDialogContext;
+    var cancelled = false;
+    if (showProgressDialog) {
+      unawaited(showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) {
+          progressDialogContext = dialogContext;
+          return PopScope(
+            canPop: false,
+            child: AlertDialog(
+              title: const Text('Finding your current location'),
+              content: const Row(
+                children: [
+                  SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)),
+                  SizedBox(width: 14),
+                  Expanded(child: Text('Please wait while we check your device location.')),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    cancelled = true;
+                    _cancelLocationRequest();
+                    Navigator.of(dialogContext).pop();
+                  },
+                  child: const Text('Cancel'),
+                ),
+              ],
+            ),
+          );
+        },
+      ).then<void>((_) {}));
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || cancelled || request != _gpsRequest) return;
+    }
     final SosFix? fix;
     try {
       fix = await currentSosLocation();
+    } catch (_) {
+      if (mounted && request == _gpsRequest) {
+        setState(() => _error = 'Could not get your location. Check GPS permission or choose a point on the map.');
+      }
+      return;
     } finally {
-      if (mounted) setState(() { _gpsInFlight = false; _findingLocation = false; });
+      if (progressDialogContext?.mounted == true) {
+        Navigator.of(progressDialogContext!).pop();
+      }
+      if (mounted && request == _gpsRequest) {
+        setState(() { _gpsInFlight = false; _findingLocation = false; });
+      }
     }
-    if (!mounted || !ModalRoute.of(context)!.isCurrent || request != _gpsRequest) return;
+    if (!mounted || cancelled || !ModalRoute.of(context)!.isCurrent || request != _gpsRequest) return;
     setState(() => _findingLocation = false);
     if (fix == null) {
       setState(
@@ -338,7 +384,9 @@ class _FireWatchLocationPickerState extends State<FireWatchLocationPicker> {
 
   void _cancelLocationRequest() {
     _gpsRequest++;
-    if (_findingLocation) setState(() => _findingLocation = false);
+    if (_findingLocation || _gpsInFlight) {
+      setState(() { _findingLocation = false; _gpsInFlight = false; });
+    }
   }
 
   @override
@@ -424,7 +472,13 @@ class _FireWatchLocationPickerState extends State<FireWatchLocationPicker> {
                           children: [
                             if (_busy) const LinearProgressIndicator(),
                             if (_findingLocation) const Text('Finding your location…'),
-                            if (_approximate) const Text('Approximate location. Check or adjust the pin before using this location.'),
+                            if (_approximate)
+                              Text(
+                                'Approximate location. Check or adjust the pin before using this location.',
+                                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                ),
+                              ),
                             if (_selected && _point != null)
                               Text(_resolved.isNotEmpty ? _resolved : '${_point!.latitude}, ${_point!.longitude}'),
                             if (_error != null)
@@ -436,7 +490,7 @@ class _FireWatchLocationPickerState extends State<FireWatchLocationPicker> {
                                 ),
                               ),
                             FilledButton.icon(
-                              onPressed: _gpsInFlight ? null : _gps,
+                              onPressed: _gpsInFlight ? null : () => _gps(showProgressDialog: true),
                               icon: const Icon(Icons.my_location),
                               label: const Text('Use current location'),
                             ),

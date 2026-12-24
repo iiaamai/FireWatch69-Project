@@ -2,6 +2,9 @@ import mongoose from 'mongoose';
 import { Assignment } from '../models/Assignment.js';
 import { User } from '../models/User.js';
 import { Team } from '../models/Team.js';
+import { ASSIGNMENT_STATUS } from '../constants/teams.js';
+
+const ACTIVE_ASSIGNMENTS = [ASSIGNMENT_STATUS.ASSIGNED, ASSIGNMENT_STATUS.ACCEPTED, ASSIGNMENT_STATUS.EN_ROUTE, ASSIGNMENT_STATUS.ON_SCENE];
 
 function isObjectIdString(value) {
   return typeof value === 'string' && mongoose.Types.ObjectId.isValid(value) && value.length === 24;
@@ -39,7 +42,7 @@ export async function enrichIncidentsPublicJson(incidentDocs) {
   const incidentIds = incidentDocs.map((row) => row._id);
   const assignmentsByIncident = await Assignment.find({ incident: { $in: incidentIds } })
     .sort({ assignedAt: -1 })
-    .select('incident team assignedAt');
+    .select('incident team assignedAt status reinforcementRequested reinforcementNotes');
 
   const teamIds = [
     ...new Set([
@@ -47,7 +50,7 @@ export async function enrichIncidentsPublicJson(incidentDocs) {
       ...assignmentsByIncident.map((a) => a.team.toString()),
     ]),
   ];
-  const teams = teamIds.length ? await Team.find({ _id: { $in: teamIds } }).select('name callsign') : [];
+  const teams = teamIds.length ? await Team.find({ _id: { $in: teamIds } }).select('teamName callsign') : [];
   const teamById = new Map(teams.map((t) => [t._id.toString(), t.teamName ?? t.callsign ?? 'Team']));
 
   const assignmentById = new Map(
@@ -68,10 +71,23 @@ export async function enrichIncidentsPublicJson(incidentDocs) {
 
   return incidentDocs.map((row) => {
     const json = row.toPublicJSON();
+    const activeAssignments = assignmentsByIncident.filter(
+      (item) => item.incident.toString() === row._id.toString() && ACTIVE_ASSIGNMENTS.includes(item.status),
+    );
     const assignment = row.currentAssignment
       ? assignmentById.get(row.currentAssignment)
       : null;
-    json.assignedTeamId = assignment ? assignment.team.toString() : null;
+    json.assignedTeamIds = activeAssignments.map((item) => item.team.toString());
+    json.assignedTeamId = activeAssignments[0]?.team.toString() ?? (assignment ? assignment.team.toString() : null);
+    json.assignments = activeAssignments.map((item) => ({
+        id: item._id.toString(),
+        teamId: item.team.toString(),
+        teamName: teamById.get(item.team.toString()) ?? 'Response team',
+        status: item.status,
+        assignedAt: item.assignedAt?.toISOString() ?? null,
+        reinforcementRequested: Boolean(item.reinforcementRequested),
+        reinforcementNotes: item.reinforcementNotes ?? null,
+      }));
     if (assignment?.assignedAt && row.reportedAt) {
       const reported = new Date(row.reportedAt).getTime();
       const assigned = new Date(assignment.assignedAt).getTime();
@@ -87,7 +103,7 @@ export async function enrichIncidentsPublicJson(incidentDocs) {
     const reporterId = reporterIdFromDoc(row);
     json.reportedByUser = reporterId ? reporterById.get(reporterId) ?? null : null;
 
-    const latestAssignment = assignmentsByIncident.find(
+    const latestAssignment = activeAssignments[0] ?? assignmentsByIncident.find(
       (a) => a.incident.toString() === row._id.toString(),
     );
     json.teamName = latestAssignment ? teamById.get(latestAssignment.team.toString()) ?? null : null;
