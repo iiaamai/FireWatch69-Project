@@ -3,7 +3,6 @@ import { LiveKitRoom, RoomAudioRenderer, useConnectionState, useTracks, VideoTra
 import { ConnectionState, DisconnectReason, RoomEvent, Track } from 'livekit-client';
 import { fetchLiveViewToken } from '../../services/incidentService.js';
 import { Button } from '../Button.jsx';
-import { LiveIncidentVideoDialog } from './LiveIncidentVideoDialog.jsx';
 import { freshViewerJoinAllowed, isLiveViewAccessDenied } from './liveViewerRecovery.js';
 
 const VIEWER_ROOM_OPTIONS = Object.freeze({ adaptiveStream: true });
@@ -133,16 +132,35 @@ function IncidentLiveSession({ incidentId, expandable }) {
   }, [attempt, startFresh]);
   const handleConnectionError = useCallback(() => handleDisconnect(), [handleDisconnect]);
 
+  useEffect(() => {
+    if (!expanded) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setExpanded(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [expanded]);
+
   const showVideo = (content) => {
     if (!expandable) return content;
-    return expanded ? (
-      <>
-        <p className="py-4 text-sm text-neutral-text-muted">Live video is open in the expanded view.</p>
-        <LiveIncidentVideoDialog isOpen onClose={() => setExpanded(false)}>
-          {content}
-        </LiveIncidentVideoDialog>
-      </>
-    ) : content;
+    return (
+      <div className={expanded ? 'fixed inset-0 z-50 flex items-center justify-center p-4' : ''}>
+        {expanded && <button type="button" className="absolute inset-0 bg-black/40" aria-label="Close live video" onClick={() => setExpanded(false)} />}
+        <div role={expanded ? 'dialog' : undefined} aria-modal={expanded ? 'true' : undefined}
+          aria-label={expanded ? 'Live Incident Video' : undefined}
+          className={expanded ? 'relative z-10 flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-neutral-border bg-neutral-surface shadow-lg' : ''}>
+          {expanded && <div className="border-b border-neutral-border px-5 py-4 text-base font-bold text-neutral-text">Live Incident Video</div>}
+          {expanded && (
+            <button type="button" onClick={() => setExpanded(false)} className="absolute right-3 top-3 rounded-md p-1.5 text-neutral-text-muted hover:bg-neutral-bg" aria-label="Close">
+              <span aria-hidden="true">×</span>
+            </button>
+          )}
+          <div key="live-video-content" className={expanded ? 'min-h-0 flex-1 overflow-y-auto px-5 py-4' : ''}>
+            {content}
+          </div>
+        </div>
+      </div>
+    );
   };
 
   return (

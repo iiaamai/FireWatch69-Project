@@ -129,7 +129,7 @@ export function LiveVideoPanel() {
                 {searchError && <p role="alert" className="mb-3 text-sm text-alert-critical-text">{searchError}</p>}
               </>
             )}
-            {streamContent(expanded)}
+            <div key="selected-live-stream">{streamContent(expanded)}</div>
           </div>
         </div>
       </div>
