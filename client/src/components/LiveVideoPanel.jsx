@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { IncidentLiveVideo } from './incidents/IncidentLiveVideo.jsx';
 import { fetchActiveLiveIncidents } from '../services/incidentService.js';
 import { Button } from './Button.jsx';
-import { LiveIncidentVideoDialog } from './incidents/LiveIncidentVideoDialog.jsx';
 
 export function LiveVideoPanel() {
   const navigate = useNavigate();
@@ -34,6 +33,15 @@ export function LiveVideoPanel() {
     const timer = window.setInterval(refresh, 15000);
     return () => { active = false; window.clearInterval(timer); };
   }, []);
+
+  useEffect(() => {
+    if (!expanded) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setExpanded(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [expanded]);
 
   const selected = streams.find((incident) => incident.id === selectedId);
   const selectedIndex = streams.findIndex((incident) => incident.id === selectedId);
@@ -98,17 +106,33 @@ export function LiveVideoPanel() {
         </div>
       </div>
       {error && <p role="alert" className="mb-2 text-xs text-alert-critical-text">{error}</p>}
-      {expanded ? <p className="py-8 text-center text-sm text-neutral-text-muted">Live video is open in the expanded view.</p> : streamContent(false)}
-      <LiveIncidentVideoDialog isOpen={expanded} onClose={() => setExpanded(false)}>
-          <form onSubmit={searchStream} className="mb-4 flex gap-2">
-            <input type="search" value={incidentSearch} onChange={(event) => { setIncidentSearch(event.target.value); setSearchError(''); }}
-              placeholder="Search incident ID" aria-label="Search live incident by ID"
-              className="min-w-0 flex-1 rounded-md border border-neutral-border bg-neutral-surface px-3 py-2 text-sm text-neutral-text" />
-            <Button type="submit" variant="secondary">Search</Button>
-          </form>
-          {searchError && <p role="alert" className="mb-3 text-sm text-alert-critical-text">{searchError}</p>}
-          {streamContent(true)}
-      </LiveIncidentVideoDialog>
+      <div className={expanded ? 'fixed inset-0 z-50 flex items-center justify-center p-4' : ''}>
+        {expanded && <button type="button" className="absolute inset-0 bg-black/40" aria-label="Close live video" onClick={() => setExpanded(false)} />}
+        <div role={expanded ? 'dialog' : undefined} aria-modal={expanded ? 'true' : undefined}
+          aria-label={expanded ? 'Live Incident Video' : undefined}
+          className={expanded ? 'relative z-10 flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-neutral-border bg-neutral-surface shadow-lg' : ''}>
+          {expanded && <div className="border-b border-neutral-border px-5 py-4 text-base font-bold text-neutral-text">Live Incident Video</div>}
+          {expanded && (
+            <button type="button" onClick={() => setExpanded(false)} className="absolute right-3 top-3 rounded-md p-1.5 text-neutral-text-muted hover:bg-neutral-bg" aria-label="Close">
+              <span aria-hidden="true">×</span>
+            </button>
+          )}
+          <div className={expanded ? 'min-h-0 flex-1 overflow-y-auto px-5 py-4' : ''}>
+            {expanded && (
+              <>
+                <form onSubmit={searchStream} className="mb-4 flex gap-2">
+                  <input type="search" value={incidentSearch} onChange={(event) => { setIncidentSearch(event.target.value); setSearchError(''); }}
+                    placeholder="Search incident ID" aria-label="Search live incident by ID"
+                    className="min-w-0 flex-1 rounded-md border border-neutral-border bg-neutral-surface px-3 py-2 text-sm text-neutral-text" />
+                  <Button type="submit" variant="secondary">Search</Button>
+                </form>
+                {searchError && <p role="alert" className="mb-3 text-sm text-alert-critical-text">{searchError}</p>}
+              </>
+            )}
+            {streamContent(expanded)}
+          </div>
+        </div>
+      </div>
     </section>
   );
 }
