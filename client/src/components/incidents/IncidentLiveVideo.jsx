@@ -6,6 +6,8 @@ import { Button } from '../Button.jsx';
 import { LiveIncidentVideoDialog } from './LiveIncidentVideoDialog.jsx';
 import { freshViewerJoinAllowed, isLiveViewAccessDenied } from './liveViewerRecovery.js';
 
+const VIEWER_ROOM_OPTIONS = Object.freeze({ adaptiveStream: true });
+
 function CameraFeed() {
   const state = useConnectionState();
   const tracks = useTracks([Track.Source.Camera], {
@@ -15,6 +17,58 @@ function CameraFeed() {
   const reporterTrack = tracks.find((reference) => (
     reference.participant.identity.startsWith('reporter-') && !reference.publication.isMuted
   ));
+
+  useEffect(() => {
+    if (!import.meta.env.DEV || !new URLSearchParams(window.location.search).has('livekitStats')) return undefined;
+    const track = reporterTrack?.publication.track;
+    if (!track) return undefined;
+
+    let active = true;
+    let previous = null;
+    const sample = async () => {
+      try {
+        const report = await track.getRTCStatsReport();
+        if (!active || !report) return;
+        const inbound = [...report.values()].find((stat) => (
+          stat.type === 'inbound-rtp' && (stat.kind === 'video' || stat.mediaType === 'video')
+        ));
+        if (!inbound) return;
+        const now = performance.now();
+        const elapsedSeconds = previous ? (now - previous.at) / 1000 : null;
+        const delta = (field) => previous ? Number(inbound[field] ?? 0) - previous[field] : null;
+        const emittedDelta = delta('jitterBufferEmittedCount');
+        console.debug('[LiveKit viewer stats]', {
+          receiveKbps: elapsedSeconds ? Math.round((delta('bytesReceived') * 8) / elapsedSeconds / 1000) : null,
+          packetsLostDelta: delta('packetsLost'),
+          averageJitterBufferMs: emittedDelta > 0
+            ? Math.round((delta('jitterBufferDelay') * 1000) / emittedDelta)
+            : null,
+          framesPerSecond: inbound.framesPerSecond ?? null,
+          framesDroppedDelta: delta('framesDropped'),
+          freezesDelta: delta('freezeCount'),
+        });
+        previous = {
+          at: now,
+          bytesReceived: Number(inbound.bytesReceived ?? 0),
+          packetsLost: Number(inbound.packetsLost ?? 0),
+          jitterBufferEmittedCount: Number(inbound.jitterBufferEmittedCount ?? 0),
+          jitterBufferDelay: Number(inbound.jitterBufferDelay ?? 0),
+          framesDropped: Number(inbound.framesDropped ?? 0),
+          freezeCount: Number(inbound.freezeCount ?? 0),
+        };
+      } catch {
+        // Stats are optional diagnostics and must not affect video playback.
+      }
+    };
+
+    void sample();
+    const timer = window.setInterval(() => { void sample(); }, 5000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [reporterTrack?.publication.track]);
+
   const reconnecting = state === ConnectionState.Reconnecting || state === ConnectionState.SignalReconnecting;
   return (
     <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-md bg-neutral-900 text-sm text-white">
@@ -112,6 +166,7 @@ function IncidentLiveSession({ incidentId, expandable }) {
           connect
           audio={false}
           video={false}
+          options={VIEWER_ROOM_OPTIONS}
           onError={handleConnectionError}
           onDisconnected={handleDisconnect}
         >
