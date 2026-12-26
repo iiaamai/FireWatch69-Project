@@ -16,7 +16,11 @@ import '../services/session_guard.dart';
 import '../utils/incident_api_map.dart';
 import '../utils/user_facing_error.dart';
 
-typedef SosSubmissionResult = ({Incident? receipt, String? error, bool unconfirmed});
+typedef SosSubmissionResult = ({
+  Incident? receipt,
+  String? error,
+  bool unconfirmed,
+});
 
 class ResidentAppState extends ChangeNotifier {
   ResidentAppState({
@@ -24,10 +28,10 @@ class ResidentAppState extends ChangeNotifier {
     AuthApiService? authApi,
     IncidentApiService? incidentApi,
     EvacuationApiService? evacuationApi,
-  })  : auth = auth ?? MockAuthService(),
-        _authApi = authApi ?? AuthApiService(),
-        _incidentApi = incidentApi ?? IncidentApiService(),
-        _evacuationApi = evacuationApi ?? EvacuationApiService() {
+  }) : auth = auth ?? MockAuthService(),
+       _authApi = authApi ?? AuthApiService(),
+       _incidentApi = incidentApi ?? IncidentApiService(),
+       _evacuationApi = evacuationApi ?? EvacuationApiService() {
     _authApi.bindSessionGuard(SessionGuard.shared);
     if (useMock) {
       _loadMockCatalog();
@@ -55,6 +59,11 @@ class ResidentAppState extends ChangeNotifier {
   String? bannerIncidentId;
   Timer? _bannerTimer;
   DateTime alertsLastRefreshed = DateTime.now();
+  String? trackingIncidentId;
+  List<Map<String, dynamic>> trackingResponderLocations = [];
+  String? trackingError;
+  int _trackingGeneration = 0;
+  bool _trackingRequestInFlight = false;
   String? _userId;
   String? liveError;
   bool liveLoading = false;
@@ -70,9 +79,7 @@ class ResidentAppState extends ChangeNotifier {
     final authenticated = isVerified && _userId != null;
     final submitted = myIncident;
     return selectResidentMapIncidents(
-      ownReports: authenticated
-          ? myReports
-          : [?submitted],
+      ownReports: authenticated ? myReports : [?submitted],
       recipientAlerts: authenticated && _mapAlertRecipient == _userId
           ? _notifiedMapIncidents
           : const [],
@@ -143,7 +150,8 @@ class ResidentAppState extends ChangeNotifier {
     try {
       var token = await _authApi.readToken();
       final refresh = await _authApi.readRefreshToken();
-      if ((token == null || token.isEmpty) && (refresh != null && refresh.isNotEmpty)) {
+      if ((token == null || token.isEmpty) &&
+          (refresh != null && refresh.isNotEmpty)) {
         await _authApi.refreshSession();
         token = await _authApi.readToken();
       }
@@ -251,6 +259,11 @@ class ResidentAppState extends ChangeNotifier {
     }
     role = null;
     _userId = null;
+    trackingIncidentId = null;
+    trackingResponderLocations = [];
+    trackingError = null;
+    _trackingGeneration++;
+    _trackingRequestInFlight = false;
     _mapAlertRecipient = null;
     _notifiedMapIncidents = [];
     myIncident = null;
@@ -281,11 +294,15 @@ class ResidentAppState extends ChangeNotifier {
     try {
       if (isVerified && _userId != null) {
         await _refreshPublicCatalog(authenticated: true);
-        if (generation != _sessionGeneration || !isVerified || _userId == null) return;
+        if (generation != _sessionGeneration || !isVerified || _userId == null) {
+          return;
+        }
         final reports = await _incidentApi.fetchMyIncidents(_userId!);
         if (generation != _sessionGeneration || !isVerified) return;
         _pastReports = reports;
-        final activeMine = _pastReports.where((i) => i.status.isActive).toList();
+        final activeMine = _pastReports
+            .where((i) => i.status.isActive)
+            .toList();
         myIncident = activeMine.isNotEmpty ? activeMine.first : null;
         await _refreshMapAlerts();
         if (generation != _sessionGeneration) return;
@@ -300,9 +317,13 @@ class ResidentAppState extends ChangeNotifier {
       }
       alertsLastRefreshed = DateTime.now();
     } on ApiException catch (e) {
-      if (generation == _sessionGeneration) liveError = userFacingMessage(error: e);
+      if (generation == _sessionGeneration) {
+        liveError = userFacingMessage(error: e);
+      }
     } catch (e) {
-      if (generation == _sessionGeneration) liveError = userFacingMessage(error: e);
+      if (generation == _sessionGeneration) {
+        liveError = userFacingMessage(error: e);
+      }
     } finally {
       if (generation == _sessionGeneration) {
         liveLoading = false;
@@ -318,11 +339,14 @@ class ResidentAppState extends ChangeNotifier {
     if (userId == null || !isVerified) return;
     try {
       final notifiedIds = await _incidentApi.fetchNotifiedIncidentIds();
-      final catalog = {for (final incident in _nearbyCatalog) incident.id: incident};
+      final catalog = {
+        for (final incident in _nearbyCatalog) incident.id: incident,
+      };
       final alerts = <Incident>[];
       for (final id in notifiedIds) {
         if (!isVerified || _userId != userId) return;
-        final incident = catalog[id] ??
+        final incident =
+            catalog[id] ??
             await _incidentApi.fetchNotifiedMapIncident(id, userId: userId);
         if (incident != null && incident.status.isActive) alerts.add(incident);
       }
@@ -364,12 +388,20 @@ class ResidentAppState extends ChangeNotifier {
 
   Future<SosSubmissionResult> startReport(ReportDraft draft) async {
     if (_sosSending) {
-      return (receipt: null, error: 'An SOS report is already sending.', unconfirmed: false);
+      return (
+        receipt: null,
+        error: 'An SOS report is already sending.',
+        unconfirmed: false,
+      );
     }
     final guest = isGuest;
     final userId = _userId;
     if (!guest && (!isVerified || (!useMock && userId == null))) {
-      return (receipt: null, error: 'Sign in or continue as guest to report.', unconfirmed: false);
+      return (
+        receipt: null,
+        error: 'Sign in or continue as guest to report.',
+        unconfirmed: false,
+      );
     }
     _sosSending = true;
     try {
@@ -381,7 +413,9 @@ class ResidentAppState extends ChangeNotifier {
       final Incident created;
       String? guestCredential;
       if (guest) {
-        final result = await _incidentApi.submitGuestReport(draft).timeout(_sosTimeout);
+        final result = await _incidentApi
+            .submitGuestReport(draft)
+            .timeout(_sosTimeout);
         created = result.incident;
         guestCredential = result.liveCredential;
       } else {
@@ -400,7 +434,10 @@ class ResidentAppState extends ChangeNotifier {
         _guestLiveCredential = guestCredential;
         myIncident = receipt;
         if (!guest) {
-          _pastReports = [receipt, ..._pastReports.where((i) => i.id != receipt.id)];
+          _pastReports = [
+            receipt,
+            ..._pastReports.where((i) => i.id != receipt.id),
+          ];
         }
         _showBanner('Report received · #${receipt.incidentCode}', receipt.id);
       }
@@ -409,7 +446,11 @@ class ResidentAppState extends ChangeNotifier {
       // Connection errors, gateway failures, and malformed acknowledgments
       // cannot prove that the server did not already save the incident.
       if (const {400, 401, 403, 422}.contains(error.statusCode)) {
-        return (receipt: null, error: userFacingMessage(error: error), unconfirmed: false);
+        return (
+          receipt: null,
+          error: userFacingMessage(error: error),
+          unconfirmed: false,
+        );
       }
       return _unconfirmedSos();
     } catch (_) {
@@ -425,7 +466,9 @@ class ResidentAppState extends ChangeNotifier {
     unconfirmed: true,
   );
 
-  bool get canOpenSosVideo => sosCameraEnabled && !useMock &&
+  bool get canOpenSosVideo =>
+      sosCameraEnabled &&
+      !useMock &&
       (!isGuest || _guestLiveCredential?.trim().isNotEmpty == true);
 
   Future<LiveAccess> requestMyLiveToken() async {
@@ -448,7 +491,9 @@ class ResidentAppState extends ChangeNotifier {
       id: 'local-sos',
       mapPoint: draft.mapPoint,
       incidentCode: 'FW69-2026-0146',
-      addressText: draft.location.trim().isNotEmpty ? draft.location.trim() : '',
+      addressText: draft.location.trim().isNotEmpty
+          ? draft.location.trim()
+          : '',
       area: 'Barangay 69, Tondo, Manila',
       severity: Severity.high,
       status: IncidentStatus.submitted,
@@ -482,7 +527,20 @@ class ResidentAppState extends ChangeNotifier {
 
   String _formatReportCalendar(DateTime dt) {
     const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
     return '${weekdays[dt.weekday - 1]}, ${months[dt.month - 1]} ${dt.day}, ${dt.year}';
   }
 
@@ -570,6 +628,88 @@ class ResidentAppState extends ChangeNotifier {
       if (i.id == id) return i;
     }
     return null;
+  }
+
+  Future<void> openOwnedIncidentTracking(String incidentId) async {
+    final incident = getIncident(incidentId);
+    if (!isVerified ||
+        incident == null ||
+        !incident.isMine ||
+        incident.team == null ||
+        incident.status.stageIndex < 2 ||
+        !incident.status.isActive) {
+      return;
+    }
+    _trackingGeneration++;
+    _trackingRequestInFlight = false;
+    trackingIncidentId = incidentId;
+    trackingResponderLocations = [];
+    trackingError = null;
+    notifyListeners();
+    await refreshOwnedIncidentTracking(incidentId);
+  }
+
+  Future<void> refreshOwnedIncidentTracking(String incidentId) async {
+    if (useMock || !isVerified || trackingIncidentId != incidentId || _trackingRequestInFlight) return;
+    final incident = getIncident(incidentId);
+    if (incident == null ||
+        !incident.isMine ||
+        incident.team == null ||
+        incident.status.stageIndex < 2 ||
+        !incident.status.isActive) {
+      stopOwnedIncidentTracking(incidentId);
+      return;
+    }
+    final generation = _sessionGeneration;
+    final request = ++_trackingGeneration;
+    _trackingRequestInFlight = true;
+    try {
+      final rows = await _incidentApi.fetchOwnedIncidentResponderLocations(
+        incidentId,
+      );
+      if (generation != _sessionGeneration ||
+          request != _trackingGeneration ||
+          trackingIncidentId != incidentId ||
+          !isVerified) {
+        return;
+      }
+      trackingResponderLocations = rows;
+      trackingError = null;
+      notifyListeners();
+    } on ApiException catch (error) {
+      if (generation != _sessionGeneration ||
+          request != _trackingGeneration ||
+          trackingIncidentId != incidentId) {
+        return;
+      }
+      if (error.statusCode == 404 ||
+          error.statusCode == 409 ||
+          error.statusCode == 403) {
+        stopOwnedIncidentTracking(incidentId);
+      } else {
+        trackingError = 'Responder locations are temporarily unavailable.';
+        notifyListeners();
+      }
+    } catch (_) {
+      if (generation == _sessionGeneration &&
+          request == _trackingGeneration &&
+          trackingIncidentId == incidentId) {
+        trackingError = 'Responder locations are temporarily unavailable.';
+        notifyListeners();
+      }
+    } finally {
+      if (request == _trackingGeneration) _trackingRequestInFlight = false;
+    }
+  }
+
+  void stopOwnedIncidentTracking(String incidentId) {
+    if (trackingIncidentId != incidentId) return;
+    _trackingGeneration++;
+    _trackingRequestInFlight = false;
+    trackingIncidentId = null;
+    trackingResponderLocations = [];
+    trackingError = null;
+    notifyListeners();
   }
 }
 

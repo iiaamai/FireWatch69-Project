@@ -1,191 +1,97 @@
-FIREWATCH 69 — BACKLOG
-======================
+FIREWATCH 69 - TEMPORARY CORE DEVELOPMENT BACKLOG
+================================================
+Approved sequence: December 26, 2026
+Baseline: development 3b24892 (December 24, 2026).
+Scope: unimplemented core features only, within FireWatch's project context.
+Use E-ResQ as a reference for compatible reusable components and workflows.
+Implement mobile clients first, then Web, with the required API support.
 
-December 2026 capacity: one developer, half days on Saturdays and Sundays.
-December acceptance target: a resident or guest confirms an SOS, publishes live
-video, an admin or barangay official watches it in the web incident view, and
-an assigned responder can watch it in the responder app.
-LiveKit Cloud free tier is the test environment. This is a tested demo target.
+Prerequisite: finish the existing Flutter and end-to-end reinforcement QA.
+QA is tracked separately, not as new feature implementation:
+https://chatgpt.com/space/page_c0b6608094548191abf0e291cbfb2f2e
 
-DECEMBER 12 MANUAL QA RECORD
-----------------------------
-- The commit-separated checklist was marked complete for the LiveKit UI
-  (44102e3), viewer hardening (cce1e9f), initial Mapbox (79dc3e3), and the
-  local SOS delivery confirmation changes. The entries below record the scope.
-- The local SOS checks covered rapid taps for Resident and Guest, receipt
-  only after server confirmation, and the 15-second unconfirmed state without
-  immediate resend. The implementation is included on development.
-  Accurate GPS and manual pin capture are out of scope.
-- The checklist does not record exact deployed API or installed APK revisions.
-  Treat the checkmarks as reported manual QA, not build-specific release sign-off.
+1. MAPBOX - LIVE RESPONDER AND TEAM TRACKING [PLANNED / NEXT]
+-----------------------------------------------------------
+- Capture and update the authorized responder's GPS location while an active
+  incident assignment is in progress. Agree foreground/background permission,
+  update frequency, accuracy, battery and offline policies before coding.
+- Store an authoritative timestamp, location accuracy and assignment scope
+  through the API. Stop collection/sharing when the assignment ends or is
+  removed; show last updated or unavailable instead of guessing a location.
+- Account for multiple teams on one incident and a maximum of one active
+  incident per team. Keep individual responder positions distinct from any
+  agreed team representative position.
+- Responder mobile: live own/team location and active incident map.
+- Web: authorized officials/admins see active response locations, assignment
+  and progress on Track Responders and relevant incident maps.
+- Resident/Guest: expose only permitted response progress for their own
+  incident; precise responder GPS is not public by default.
+- Acceptance: assigned locations update reliably, stale positions are
+  distinguishable, and unrelated accounts cannot read tracking data.
 
-DECEMBER WEEKEND DEVELOPMENT — LIVE SOS VIDEO
----------------------------------------------
+2. MAPBOX - ROUTING, NAVIGATION AND ETA [PLANNED / AFTER TRACKING]
+----------------------------------------------------------------
+- Replace the Responder navigation preview with a real route from a usable
+  current location to the incident's confirmed coordinates.
+- Display route distance, estimated travel time, progress and rerouting when
+  appropriate. Provide clear fallback if location or routing is unavailable.
+- Preserve manual response-status updates (En Route, On Scene, resolved)
+  and support multiple assigned teams without collapsing their progress.
+- Web: display authorized team route/progress and ETA when available.
+- Resident/Guest: show only approved response updates, not unrestricted
+  location or precise tracking data. ETA is an estimate, not a guarantee.
+- Confirm routing service configuration, authorized tokens and budget.
+- Acceptance: correct incident destination, reliable route/ETA, graceful
+  offline or denied-permission behavior, and consistent response workflow.
 
-DECEMBER 5–6 — LIVEKIT ACCESS AND TOKEN API [PENDING TESTING]
-- Configure the LiveKit Cloud test project and keep its keys on the server.
-- Add incident-specific, short-lived publishing tokens for signed-in resident
-  reporters and viewing-only tokens for authorized officials.
-- Return a short-lived, incident-bound guest credential with a newly created
-  guest report. It may request a publishing token only for that report.
-- Add server tests for ownership, guest scope, expiration, and viewing roles.
-- Connect each alerted incident's web detail view for system admins and barangay
-  officials, and the assigned incident view in the responder mobile app.
-- Allow only responders actively assigned to that incident to receive a
-  view-only token. No viewer can publish into the reporter's room.
-- Implemented locally: the token API and both viewer integrations are in the
-  working tree. All three targeted LiveKit token tests pass, including admin,
-  barangay, assigned responder, and unassigned responder access. Credentials
-  passed a read-only cloud API check. The web production build and responder
-  Android debug build pass. See the December 12-13 entry for manual checks.
+3. MAPBOX - HYDRANT PINS AND STATUS [ON HOLD]
+--------------------------------------------
+- When resumed, render verified hydrant coordinates with availability/status
+  and inspection details allowed for each role.
+- Responder mobile: show nearby hydrants and allow navigation when routing is
+  available. Resident and Web display only the data authorized for their roles.
+- Reuse the map/marker components; avoid guessed locations and false status.
+- Keep on hold until explicitly resumed.
 
-DECEMBER 12-13 - RESIDENT AND GUEST PUBLISHING [MANUAL VIDEO CHECKS PASSED]
-- After Confirm creates an incident, connect the existing mobile video step to
-  its LiveKit room for both registered residents and guests.
-- Use the LiveKit camera track for the preview and stream. Keep camera switching
-  and End video working, and release the room and camera on exit.
-- A failed connection or denied camera permission must leave the SOS submitted
-  and show a clear error.
-- Run the first full flow with a resident or guest publishing while an admin,
-  barangay official, and assigned responder watch the same incident room.
-- The mobile publishing code and Android debug build are complete locally.
-- December 11, 2026 manual video checks passed (reported by Page Aurellano):
-  verified resident to responder mobile and to web; guest to responder
-  mobile and to web.
-- LiveKit microphone audio passed manual QA (confirmed by Page Aurellano).
-- The December 12 checklist records separate checks for both web roles.
-- First UI revisions: implemented locally and passed manual QA per Page.
-  Web build and targeted lint, Dart analysis, and the Responder full-screen
-  widget test passed. The follow-up QA results are recorded below.
-  - Responder mobile: always show an Expand button on the live stream preview,
-    whether the incoming video is portrait or landscape. Open the same feed
-    on a dedicated full-screen viewer that supports portrait and landscape.
-    Closing the viewer returns to the same incident.
-  - Responder and Resident apps: lock the app UI to portrait by default. Only
-    screens that explicitly support rotation may rotate, including the
-    responder full-screen live viewer. Restore portrait on exit.
-  - Web Fire Incidents: remove the separate Live Video tab. In the right-hand
-    Details panel, stack live video first, the map below it, and then the SOS
-    report details. Keep severity, status, time reported, reporter name and
-    contact, assignee, and all other existing report fields.
+4. MAPBOX - CLIENT-APPROVED SERVICE-AREA BOUNDS [DEFERRED / FINAL MAPBOX PHASE]
+----------------------------------------------------------------------------
+- Implement only after the other Mapbox integrations are developed.
+- Obtain the measured client-approved perimeter (GeoJSON polygon or ordered
+  GPS points), reference map and confirmed coverage from the interview.
+- Clarify whether the client requires rectangular camera constraints or also
+  masking outside the exact service-area polygon.
+- Use one authoritative service boundary across Web, Resident, Responder and
+  API; restore consistent camera constraints and SOS polygon validation where
+  previously removed. Permit boundary-edge points under the approved policy.
+- Keep deployment-only bounds disabled until staging validation and explicit
+  rollout approval. No in-app toggle or guessed production perimeter.
+- Acceptance: consistent off/on behavior, inside/on-edge/outside validation,
+  clear unavailable/invalid-config handling and no accidental SOS blocking.
 
-MANUAL QA FOR THE FIRST UI REVISIONS [PASSED PER PAGE]
-- In the test environment, use both portrait and landscape incoming streams.
-  In the Responder app, verify Expand is always available and opens the same
-  incident feed full-screen. Rotate the device both ways, check video and
-  audio continue, then close and confirm the same incident opens in portrait.
-- On physical devices, rotate ordinary screens in both the Resident and
-  Responder apps. They should stay portrait; only designated screens rotate.
-- In the web Fire Incidents page, check both barangay official and admin
-  accounts. The Details panel should show live video, then the map, then the
-  SOS report with existing fields; the separate Live Video tab should be gone.
-  Check the dashboard Open incident link still leads to the Details panel.
+5. LIVEKIT - INCIDENT RECORDING AND AUTHORIZED PLAYBACK [DEFERRED]
+-----------------------------------------------------------------
+- Introduce LiveKit Egress and a supported recording/storage flow after the
+  live demo; select storage based on cost, compatibility and privacy.
+- Associate recording metadata with the correct incident, enable playback
+  only for authorized roles, and handle recording/upload failures separately
+  from emergency report delivery and the live stream.
+- Confirm stakeholder consent, notice, retention/deletion, recording costs
+  and access rules before recording real incidents. Cloudinary is not yet
+  approved as the recording destination.
+- Acceptance: recording linked to the correct incident, secure playback,
+  no unauthorized access, and documented retention and failure handling.
 
-FOLLOW-UP UI REVISIONS [MANUAL QA REPORTED PASSED: 44102e3]
-- Responder full-screen: no app bar; overlay Back, the live stream label, and
-  elapsed time from the reporter's LiveKit join. Recheck rotation and return.
-- Incident Details: use the dashboard's shared modal to expand the live feed.
-  Check on a narrow viewport; closing returns to the same incident and stream.
-- Admin archive lists: verify Archive selected is pale red and disabled when
-  nothing is selected, and alert red when at least one row is selected. Check
-  both a single row and Select all. Permissions and confirmations are unchanged.
+DEVELOPMENT GUARDRAILS
+----------------------
+- Preserve existing SOS delivery, role and assignment permission rules,
+  event history, shared map/picker components and LiveKit access safeguards.
+- Complete focused automated checks and manual QA before proceeding to each
+  next integration. Do not treat a commit's QA label as full release approval.
+- Keep completed work and pending verification in the separate QA checklist;
+  this temporary backlog does not replace the permanent project inventory.
+- No deployment, paid service changes or production boundary enforcement
+  without explicit approval.
 
-DECEMBER 19-20 - LIVE VIEWER HARDENING [MANUAL QA REPORTED PASSED: cce1e9f]
-- Implemented locally on December 12: the web and Responder viewers show
-  waiting and reconnecting states. LiveKit handles brief drops. If it cannot
-  recover, try one fresh join with a new token checked by the FireWatch API.
-- Viewer tokens are not cached. Existing access rules and the Slice C
-  incident alert entry point for officials are unchanged.
-- Passed: four server token tests, three web recovery tests, web build and
-  targeted lint, three Responder widget tests, and strict Dart analysis.
-  Server tests covered both official roles, assigned and unassigned
-  responders, fresh tokens, reassignment, and denial after closure.
-- The December 12 checklist marks waiting-to-playback for both official roles
-  and the assigned responder, reconnect and one fresh-token attempt, and
-  access checks for unassigned, reassigned, and closed incidents as passed.
-- Open decision: whether to disconnect viewers already watching after
-  reassignment or incident closure. No policy behavior changed.
-
-DECEMBER 26-27 - MAPBOX WEB [BASELINE QA REPORTED PASSED: 79dc3e3]
-- Base map on all eight web surfaces. Initial viewport: City of Manila,
-  Metro Manila, Philippines. No hard boundaries or panning restrictions.
-- Incident Details pins the selected report; Dashboard pins active incidents
-  across all API pages; Heatmap shows density for those active locations.
-- Local web build, targeted tests and lint passed. The checklist marks all
-  eight base maps, saved-coordinate pins, and active incident heatmap checks
-  as passed. See docs/mapbox_integration_plan.md for staging configuration.
-- Follow-up: staging Dashboard and Heatmap were blank despite a successful
-  style response. A DevTools position override restored the Heatmap. Commit
-  9cb74af applies that layout fix in the shared web component. Retest both
-  pages on the deployed fix without the DevTools override.
-- Non-incident overlays and location picking remain deferred.
-
-MAPBOX FLUTTER BASE MAPS [MANUAL QA REPORTED PASSED: 79dc3e3]
-- Resident: Home, Map and report-area preview. Responder: Map, incidents,
-  incident detail and navigation preview. Manila initial view, no locked boundary.
-- The checked setup uses public mobile tokens; committed examples stay blank.
-  No new tracking, heatmap, or routing on mobile.
-- Incident pins: active assignments only on Responder; active owned reports
-  plus read-only incident alerts delivered to the signed-in resident.
-- Pins show saved coordinates, not verified GPS. Manual checks: reassignment,
-  denied/unrelated incidents, resident read-only alerts, and invalid locations.
-- The checklist marks all seven mobile base map views and scoped incident pins
-  as passed. Exact installed APK revisions and device details were not logged.
-  Details in docs/mapbox_integration_plan.md. LiveKit QA stays separate.
-
-LIVEKIT DEVICE QA AND FIXES [REMAINING EDGE CASES; TRACK SEPARATELY]
-- The checklist covers resident/guest video and audio, waiting, reconnect,
-  and the viewer access checks above. It does not separately log camera
-  switching, End video, denied permissions, or token expiry as test cases.
-
-SOS RELIABILITY: DELIVERY RECEIPT [MANUAL QA REPORTED PASSED]
-- Resident and Guest: rapid taps during one submission should create only one
-  request. The submit button should say Sending SOS while disabled.
-- In staging, verify the receipt and incident code appear only after the
-  create-report response. Confirm that code in the official portal. Check that
-  camera denied, disabled, or unavailable does not undo report receipt.
-- Simulate a slow or lost response. After 15 seconds show Delivery unconfirmed,
-  without a receipt or immediate resend. Check for an existing incident first.
-  Definite validation failures should still allow a correction and another try.
-- Demo mode must not imply a real SOS was sent. Protection covers concurrent
-  sends in the app, not resubmissions after reopening the form or application.
-  Server-side deduplication and verified location remain out of scope.
-- Automated cases are included; no automated run is recorded here.
-
-
-DECEMBER 18 - FLUTTER SESSION RESTORE [QA REPORTED COMPLETE]
-- Resident and Responder show a neutral loading state while validating a
-  saved session. A valid session opens Home before dashboard data finishes
-  loading. Missing or invalid sessions go to sign-in; temporary connection
-  failures keep the saved session and offer Retry.
-- QA completion was reported by the project owner. No new build or test was
-  run for this documentation update.
-
-DECEMBER 18 - MAPBOX PICKER AND SOS LOCATION [FULL QA PENDING]
-- Resident registration, profile address edit, and Resident and Guest SOS
-  reuse a separate E-ResQ-inspired picker. Pan under the fixed center pin,
-  search by address, or use current location. The picker auto-locates on
-  each opening. Confirm returns the point; cancel preserves the draft.
-- SOS opening automatically pins a usable GPS fix, even if approximate.
-  The inline map is read-only; the picker is the only editor. Confirming
-  in the picker does not send an SOS. Use Confirm + Send SOS explicitly.
-- Android spot-checks covered basic picker behavior and removal of house or
-  building, unit, and landmark fields. Verify the latest GPS, exact saved
-  coordinates, and repeat-tap behavior separately. Web picker parity is
-  planned; no editable Responder surface was found.
-- Bounds are the final Mapbox phase after the other integrations. Keep off. The current working changes remove the
-  API SOS polygon check and Resident general-map clamp. Restore and verify
-  these with one approved boundary before staging sign-off.
-- See docs/mapbox_location_picker.md and docs/mapbox_qa_and_boundary_checklist.md.
-
-AFTER DECEMBER — RECORDING AND REPLAY [DEFERRED]
-------------------------------------------------
-
-- Add LiveKit Egress, a supported storage destination, recording metadata, and
-  authorized playback after the live demo. Cloudinary requires an additional
-  upload path and is not yet selected as the recording destination.
-- Confirm consent, retention, cost, and access rules before recording actual
-  incident video.
-
-Planning references: docs/tech_stack.txt, docs/phases.txt,
-docs/document_acl.txt, and docs/permissions_matrix.txt.
+References: docs/features.txt, docs/phases.txt, docs/lifecycle.txt,
+docs/permissions_matrix.txt, docs/mapbox_integration_plan.md,
+docs/mapbox_location_picker.md, docs/eresq_reference.md.

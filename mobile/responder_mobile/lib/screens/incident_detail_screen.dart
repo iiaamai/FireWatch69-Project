@@ -376,7 +376,7 @@ class _MapStatsCard extends StatelessWidget {
                 if (incident.mapPoint == null)
                   const Center(child: Text('No saved map location'))
                 else ManilaMap(
-                  incidentMarkers: [if (incident.mapPoint case final point?) (point: point, severity: incident.severity.name, active: !incident.status.isComplete)],
+                  incidentMarkers: [if (incident.mapPoint case final point?) (point: point, severity: incident.severity.name, active: !incident.status.isComplete, responder: false)],
                   focus: incident.mapPoint,
                 ),
                 if (incident.mapPoint != null) Positioned(

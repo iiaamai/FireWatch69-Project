@@ -9,6 +9,7 @@ import activityLogRoutes from './activityLogRoutes.js';
 import notificationRoutes from './notificationRoutes.js';
 import analyticsRoutes from './analyticsRoutes.js';
 import bulkRecordRoutes from './bulkRecordRoutes.js';
+import trackingRoutes from './trackingRoutes.js';
 
 const router = Router();
 
@@ -24,5 +25,6 @@ router.use('/activity-logs', activityLogRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/analytics', analyticsRoutes);
 router.use('/bulk-records', bulkRecordRoutes);
+router.use('/tracking', trackingRoutes);
 
 export default router;

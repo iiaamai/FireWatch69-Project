@@ -1,5 +1,6 @@
 import '../models/models.dart';
 import 'http_client.dart';
+import 'responder_location_service.dart';
 
 class AssignmentApiService {
   AssignmentApiService({HttpClient? http}) : _http = http ?? HttpClient();
@@ -27,6 +28,28 @@ class AssignmentApiService {
       },
     );
     return body['data']['assignment'] as Map<String, dynamic>;
+  }
+}
+
+class ResponderTrackingApiService {
+  ResponderTrackingApiService({HttpClient? http}) : _http = http ?? HttpClient();
+  final HttpClient _http;
+  final ResponderLocationService _location = ResponderLocationService();
+
+  Future<Map<String, dynamic>> capture() async {
+    final fix = await _location.current();
+    if (fix == null) throw ApiException('Location unavailable or permission declined');
+    return {'coordinates': [fix.point.longitude, fix.point.latitude], 'accuracyMeters': fix.accuracyMeters, 'capturedAt': DateTime.now().toUtc().toIso8601String()};
+  }
+
+  Future<void> send({required String incidentId, required String assignmentId, required Map<String, dynamic> fix}) async {
+    await _http.postJson('/tracking/responders/me/location', body: {'incidentId': incidentId, 'assignmentId': assignmentId, ...fix});
+  }
+
+  Future<List<Map<String, dynamic>>> fetchIncident(String incidentId) async {
+    final body = await _http.getJson('/tracking/incidents/$incidentId/responders');
+    final rows = body['data']['locations'] as List<dynamic>? ?? [];
+    return rows.map((row) => Map<String, dynamic>.from(row as Map)).toList();
   }
 }
 

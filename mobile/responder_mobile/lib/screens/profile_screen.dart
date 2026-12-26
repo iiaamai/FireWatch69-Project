@@ -302,8 +302,8 @@ class _PermissionsCard extends StatelessWidget {
     _PermissionItem(
       id: 'live_location',
       title: 'Live location sharing',
-      description: 'Shares your position while responding so command can track the team.',
-      usedFor: 'En route · On scene updates',
+      description: 'While FireWatch is open and you have an active assignment, shares your position with command and the registered resident who reported that incident. Sharing stops when the assignment ends or you sign out.',
+      usedFor: 'Active incident · Command · Report owner',
       showRequiredBadge: true,
     ),
     _PermissionItem(

@@ -70,14 +70,24 @@ class _ManilaMapState extends State<ManilaMap> {
   Future<void> _onMapCreated(MapboxMap map) async {
     _map = map;
     if (widget.onLocationPick != null) {
-      map.addInteraction(TapInteraction.onMap((event) {
-        final position = event.point.coordinates;
-        widget.onLocationPick?.call((longitude: position.lng.toDouble(), latitude: position.lat.toDouble()));
-      }));
-      map.addInteraction(LongTapInteraction.onMap((event) {
-        final position = event.point.coordinates;
-        widget.onLocationPick?.call((longitude: position.lng.toDouble(), latitude: position.lat.toDouble()));
-      }));
+      map.addInteraction(
+        TapInteraction.onMap((event) {
+          final position = event.point.coordinates;
+          widget.onLocationPick?.call((
+            longitude: position.lng.toDouble(),
+            latitude: position.lat.toDouble(),
+          ));
+        }),
+      );
+      map.addInteraction(
+        LongTapInteraction.onMap((event) {
+          final position = event.point.coordinates;
+          widget.onLocationPick?.call((
+            longitude: position.lng.toDouble(),
+            latitude: position.lat.toDouble(),
+          ));
+        }),
+      );
     }
     try {
       final rings = await map.annotations.createCircleAnnotationManager();
@@ -138,22 +148,33 @@ class _ManilaMapState extends State<ManilaMap> {
         }
         final options = <PointAnnotationOptions>[];
         for (final marker in points) {
-          options.add(PointAnnotationOptions(
-            geometry: _geo(marker.point),
-            image: await incidentMarkerImage(incidentMarkerColor(marker.severity)),
-            iconAnchor: IconAnchor.BOTTOM,
-            iconSize: 1.2,
-          ));
+          options.add(
+            PointAnnotationOptions(
+              geometry: _geo(marker.point),
+              image: marker.responder
+                  ? await responderMarkerImage()
+                  : await incidentMarkerImage(
+                      incidentMarkerColor(marker.severity),
+                    ),
+              iconAnchor: IconAnchor.BOTTOM,
+              iconSize: 1.2,
+            ),
+          );
         }
         if (!mounted || revision != _revision) return;
         final annotations = await manager.createMulti(options);
-        if (mounted && revision == _revision && active.isNotEmpty && !_reduceMotion) {
+        if (mounted &&
+            revision == _revision &&
+            active.isNotEmpty &&
+            !_reduceMotion) {
           _startPulse();
         }
         if (!mounted || revision != _revision) return;
         for (var i = 0; i < annotations.length && i < points.length; i++) {
           final annotation = annotations[i];
-          if (annotation != null) _pointByAnnotation[annotation.id] = points[i].point;
+          if (annotation != null) {
+            _pointByAnnotation[annotation.id] = points[i].point;
+          }
         }
       } on Exception {
         // Native map may be tearing down when leaving the screen.
@@ -165,7 +186,9 @@ class _ManilaMapState extends State<ManilaMap> {
 
   void _startPulse() {
     _pulseTimer?.cancel();
-    _pulseTimer = Timer.periodic(const Duration(milliseconds: 100), (timer) async {
+    _pulseTimer = Timer.periodic(const Duration(milliseconds: 100), (
+      timer,
+    ) async {
       final rings = _rings;
       if (!mounted || rings == null || _syncing || _paintingPulse) return;
       final phase = (timer.tick % 18) / 18;
@@ -244,20 +267,25 @@ class _ManilaMapState extends State<ManilaMap> {
     } else {
       final focus = widget.focus;
       const defaultPoint = (longitude: 120.9865, latitude: 14.59);
-      content = MapAvailability(builder: (loaded, failed) => IgnorePointer(ignoring: !widget.interactive, child: MapWidget(
-        onMapLoadedListener: (_) => loaded(),
-        onMapLoadErrorListener: (event) {
-          if (event.type == MapLoadErrorType.STYLE) failed();
-        },
-        onMapCreated: _onMapCreated,
-        viewport: CameraViewportState(
-          center: _geo(focus ?? defaultPoint),
-          zoom: focus == null ? 11.8 : 14,
-          bearing: 0,
-          pitch: 0,
+      content = MapAvailability(
+        builder: (loaded, failed) => IgnorePointer(
+          ignoring: !widget.interactive,
+          child: MapWidget(
+            onMapLoadedListener: (_) => loaded(),
+            onMapLoadErrorListener: (event) {
+              if (event.type == MapLoadErrorType.STYLE) failed();
+            },
+            onMapCreated: _onMapCreated,
+            viewport: CameraViewportState(
+              center: _geo(focus ?? defaultPoint),
+              zoom: focus == null ? 11.8 : 14,
+              bearing: 0,
+              pitch: 0,
+            ),
+            styleUri: MapboxStyles.MAPBOX_STREETS,
+          ),
         ),
-        styleUri: MapboxStyles.MAPBOX_STREETS,
-      )));
+      );
     }
 
     final map = content;

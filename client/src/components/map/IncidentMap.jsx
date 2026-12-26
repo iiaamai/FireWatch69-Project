@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { MANILA_INITIAL_BOUNDS, toHeatCollection } from '../../utils/incidentMapData.js';
 import { severityMeta } from '../../utils/status.js';
-import { mountCenterMarker, mountIncidentMarker } from './IncidentMarker.jsx';
+import { mountCenterMarker, mountIncidentMarker, mountResponderMarker } from './IncidentMarker.jsx';
 import { parseMapBounds } from '../../utils/mapBounds.js';
 
 const accessToken = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN?.trim();
@@ -15,6 +15,7 @@ export function IncidentMap({
   ariaLabel = 'Map of the City of Manila, Philippines',
   mode = 'base',
   points = EMPTY,
+  responders = EMPTY,
   focus,
   onSelectIncident,
   onSelectPoint,
@@ -118,7 +119,8 @@ export function IncidentMap({
     }
 
     const pinPoints = mode === 'pins' ? points : EMPTY;
-    const pinIds = new Set(pinPoints.map(({ id }) => id));
+    const responderPoints = responders;
+    const pinIds = new Set([...pinPoints.map(({ id }) => `pin:${id}`), ...responderPoints.map(({ id }) => `responder:${id}`)]);
     for (const [id, entry] of store) {
       if (!pinIds.has(id)) {
         entry.marker.remove();
@@ -129,12 +131,13 @@ export function IncidentMap({
     for (const point of pinPoints) {
       const color = severityMeta[point.severity]?.hex ?? '#dc2626';
       const select = onSelectPoint ?? onSelectIncident;
-      let entry = store.get(point.id);
+      const markerId = `pin:${point.id}`;
+      let entry = store.get(markerId);
       if (!entry) {
         const { element, unmount } = point.kind === 'center' ? mountCenterMarker() : mountIncidentMarker();
         entry = { marker: new sdk.current.Marker({ element, anchor: 'bottom' }), unmount };
         entry.marker.setLngLat(point.coordinates).addTo(instance);
-        store.set(point.id, entry);
+        store.set(markerId, entry);
       }
       entry.marker.setLngLat(point.coordinates);
       const element = entry.marker.getElement();
@@ -154,7 +157,19 @@ export function IncidentMap({
         }
       } : null;
     }
-  }, [state, mode, points, onSelectIncident, onSelectPoint]);
+    for (const responder of responderPoints) {
+      const markerId = `responder:${responder.id}`;
+      let entry = store.get(markerId);
+      if (!entry) {
+        const { element, unmount } = mountResponderMarker();
+        entry = { marker: new sdk.current.Marker({ element, anchor: 'center' }), unmount };
+        store.set(markerId, entry);
+      }
+      entry.marker.setLngLat(responder.coordinates);
+      entry.marker.getElement().title = `${responder.responderName} · ${responder.teamName}`;
+      entry.marker.getElement().setAttribute('aria-label', `${responder.responderName}, ${responder.teamName}, last updated ${responder.receivedAt}`);
+    }
+  }, [state, mode, points, responders, onSelectIncident, onSelectPoint]);
 
   useEffect(() => {
     if (state === 'ready' && Number.isFinite(focusLng) && Number.isFinite(focusLat)) {

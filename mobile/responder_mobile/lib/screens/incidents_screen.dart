@@ -163,7 +163,7 @@ class _IncidentsScreenState extends State<IncidentsScreen> {
                           ManilaMap(
                             height: 220,
                             incidentMarkers: state.signedIn
-                                ? [for (final incident in list) if (incident.currentMapPoint case final point?) (point: point, severity: incident.severity.name, active: true)]
+                                ? [for (final incident in list) if (incident.currentMapPoint case final point?) (point: point, severity: incident.severity.name, active: true, responder: false)]
                                 : const [],
                           ),
                           SizedBox(height: 10.h),

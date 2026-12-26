@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../models/incident_point.dart';
 
-typedef IncidentMarkerData = ({IncidentPoint point, String severity, bool active});
+typedef IncidentMarkerData = ({IncidentPoint point, String severity, bool active, bool responder});
 
 int incidentMarkerColor(String severity) => switch (severity) {
   'critical' => 0xFF991B1B,
@@ -16,6 +16,20 @@ int incidentMarkerColor(String severity) => switch (severity) {
 };
 
 final _markerImages = <int, Future<Uint8List>>{};
+
+Future<Uint8List> responderMarkerImage() => _markerImages.putIfAbsent(0xFF0369A1, () async {
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder)..scale(2);
+  canvas.drawCircle(const Offset(19, 19), 17, Paint()..color = const Color(0xFF0369A1));
+  final painter = TextPainter(text: const TextSpan(text: 'R', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)), textDirection: TextDirection.ltr)..layout();
+  painter.paint(canvas, const Offset(12.5, 7));
+  painter.dispose();
+  final picture = recorder.endRecording();
+  final image = await picture.toImage(76, 76);
+  picture.dispose();
+  try { final data = await image.toByteData(format: ui.ImageByteFormat.png); return data!.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes); }
+  finally { image.dispose(); }
+});
 
 Future<Uint8List> incidentMarkerImage(int argb) =>
     _markerImages.putIfAbsent(argb, () async {

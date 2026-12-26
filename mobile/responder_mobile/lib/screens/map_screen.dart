@@ -6,6 +6,7 @@ import '../fw_screen.dart';
 import '../app.dart';
 import '../constants.dart';
 import '../models/models.dart';
+import '../models/incident_point.dart';
 import '../widgets/fw_widgets.dart';
 import '../widgets/manila_map.dart';
 
@@ -17,6 +18,7 @@ class MapScreen extends StatefulWidget {
 }
 
 class _MapScreenState extends State<MapScreen> {
+  final GlobalKey<ManilaMapState> _mapKey = GlobalKey<ManilaMapState>();
   bool _fires = true;
   bool _teams = true;
   bool _evac = true;
@@ -37,9 +39,21 @@ class _MapScreenState extends State<MapScreen> {
     card ??= state.incidents.isEmpty ? null : state.incidents.first;
     final pinned = card;
     final List<IncidentMarkerData> points = state.signedIn && _fires
-        ? [for (final incident in state.incidents) if (incident.currentMapPoint case final point?) (point: point, severity: incident.severity.name, active: true)]
+        ? [for (final incident in state.incidents) if (incident.currentMapPoint case final point?) (point: point, severity: incident.severity.name, active: true, responder: false)]
         : const [];
     final focus = state.signedIn && _fires ? pinned?.currentMapPoint : null;
+    final livePoints = <IncidentMarkerData>[];
+    IncidentPoint? myLocation;
+    DateTime? myLocationUpdatedAt;
+    for (final row in state.trackingLocations) {
+      final point = incidentPointFromLocation({'type': 'Point', 'coordinates': row['coordinates']});
+      if (point == null) continue;
+      if (row['responderId'] == state.currentUserId) {
+        myLocation = point;
+        myLocationUpdatedAt = DateTime.tryParse(row['receivedAt'] as String? ?? '');
+      }
+      if (_teams) livePoints.add((point: point, severity: 'responder', active: false, responder: true));
+    }
     final fireCount = state.incidents.where((i) => _resolved || !i.status.isComplete).length;
 
     return Scaffold(
@@ -48,8 +62,9 @@ class _MapScreenState extends State<MapScreen> {
         children: [
           Positioned.fill(
             child: ManilaMap(
+              key: _mapKey,
               interactive: true,
-              incidentMarkers: points,
+              incidentMarkers: [...points, ...livePoints],
               focus: focus,
             ),
           ),
@@ -131,6 +146,38 @@ class _MapScreenState extends State<MapScreen> {
                     ],
                   ),
                 ),
+                if (state.signedIn && _teams)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(color: Fw69Colors.neutralSurface, borderRadius: BorderRadius.circular(10), boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4)]),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                myLocationUpdatedAt == null
+                                    ? 'My location unavailable · team markers show shared fixes'
+                                    : DateTime.now().difference(myLocationUpdatedAt) > const Duration(seconds: 30)
+                                        ? 'My location stale · updated ${DateTime.now().difference(myLocationUpdatedAt).inSeconds}s ago'
+                                        : 'My location live · updated ${DateTime.now().difference(myLocationUpdatedAt).inSeconds}s ago',
+                                style: TextStyle(fontSize: 11.sp, color: Fw69Colors.neutralTextMuted),
+                              ),
+                              SizedBox(height: 3.h),
+                              Text(
+                                'For active assignments, your position is shared with command and that incident’s report owner. Sharing stops when the assignment ends or you sign out.',
+                                style: TextStyle(fontSize: 10.sp, color: Fw69Colors.neutralTextMuted),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 const Spacer(),
                 Align(
                   alignment: Alignment.centerRight,
@@ -155,7 +202,7 @@ class _MapScreenState extends State<MapScreen> {
                           color: Fw69Colors.neutralSurface,
                           elevation: 2,
                           borderRadius: BorderRadius.circular(12.r),
-                          child: _MapIconButton(icon: Icons.my_location, onPressed: () {}, label: 'My location'),
+                          child: _MapIconButton(icon: Icons.my_location, onPressed: myLocation == null ? null : () => _mapKey.currentState?.focusPoint(myLocation!), label: 'My location'),
                         ),
                       ],
                     ),
@@ -231,7 +278,7 @@ class _MapIconButton extends StatelessWidget {
   const _MapIconButton({required this.icon, required this.onPressed, required this.label});
 
   final IconData icon;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   final String label;
 
   @override

@@ -45,10 +45,10 @@ class ManilaMap extends StatefulWidget {
   final IncidentPoint? focus;
 
   @override
-  State<ManilaMap> createState() => _ManilaMapState();
+  ManilaMapState createState() => ManilaMapState();
 }
 
-class _ManilaMapState extends State<ManilaMap> {
+class ManilaMapState extends State<ManilaMap> {
   PointAnnotationManager? _manager;
   CircleAnnotationManager? _rings;
   Timer? _pulseTimer;
@@ -61,6 +61,16 @@ class _ManilaMapState extends State<ManilaMap> {
 
   Point _geo(IncidentPoint point) =>
       Point(coordinates: Position(point.longitude, point.latitude));
+
+  Future<void> focusPoint(IncidentPoint point) async {
+    final map = _map;
+    if (map == null) return;
+    try {
+      await map.setCamera(CameraOptions(center: _geo(point), zoom: 15));
+    } on Exception {
+      // The native map can be disposing while the user leaves the screen.
+    }
+  }
 
   Future<void> _onMapCreated(MapboxMap map) async {
     _map = map;
@@ -117,7 +127,7 @@ class _ManilaMapState extends State<ManilaMap> {
         for (final marker in points) {
           options.add(PointAnnotationOptions(
             geometry: _geo(marker.point),
-            image: await incidentMarkerImage(incidentMarkerColor(marker.severity)),
+            image: marker.responder ? await responderMarkerImage() : await incidentMarkerImage(incidentMarkerColor(marker.severity)),
             iconAnchor: IconAnchor.BOTTOM,
             iconSize: 1.2,
           ));

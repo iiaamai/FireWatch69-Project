@@ -13,7 +13,7 @@ class ResponderApp extends StatefulWidget {
   State<ResponderApp> createState() => _ResponderAppState();
 }
 
-class _ResponderAppState extends State<ResponderApp> {
+class _ResponderAppState extends State<ResponderApp> with WidgetsBindingObserver {
   final ResponderAppState _state = ResponderAppState();
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   bool _sessionDialogOpen = false;
@@ -21,9 +21,15 @@ class _ResponderAppState extends State<ResponderApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _state.onSessionExpired = _showSessionExpired;
     SessionGuard.shared.onSessionExpired = _showSessionExpired;
     _state.bootstrapSession();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _state.setTrackingForeground(state == AppLifecycleState.resumed);
   }
 
   Future<void> _showSessionExpired() async {
@@ -57,6 +63,7 @@ class _ResponderAppState extends State<ResponderApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _state.dispose();
     super.dispose();
   }

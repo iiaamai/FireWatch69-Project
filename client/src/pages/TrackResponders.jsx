@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useScreenInit } from '../useScreenInit.js';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ExternalLinkIcon, RouteIcon, InfoIcon, ClockIcon, SatelliteIcon, MapPinIcon, CameraIcon, XIcon } from 'lucide-react';
+import { ExternalLinkIcon, InfoIcon, SatelliteIcon, CameraIcon, XIcon } from 'lucide-react';
 import { IncidentMap } from '../components/map/IncidentMap.jsx';
 import { StatusPill } from '../components/StatusPill.jsx';
 import { Button } from '../components/Button.jsx';
@@ -9,13 +9,14 @@ import { NotificationItem } from '../components/NotificationItem.jsx';
 import { TeamDetailsDrawer } from '../components/responders/TeamDetailsDrawer.jsx';
 import { useAppData } from '../contexts/AppDataContext.jsx';
 import { isActiveIncident, severityMeta, teamStatusMeta } from '../utils/status.js';
-import { nearestStreet, formatMeters, routeLength } from '../utils/geo.js';
+import { nearestStreet } from '../utils/geo.js';
 import { formatTime, timeAgo } from '../utils/time.js';
 import { TABLE_PAGE_SIZE } from '../constants/pagination.js';
 import { slicePage } from '../utils/clientPagination.js';
 import { TablePagination } from '../components/TablePagination.jsx';
 import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.js';
 import { ResetFiltersButton, listFilterResetPatch } from '../components/ResetFiltersButton.jsx';
+import { fetchActiveResponderLocations } from '../services/trackingService.js';
 
 const feedTypes = ['dispatched', 'accepted', 'arrived', 'route_changed', 'gps_update', 'status_changed', 'contained', 'resolved'];
 
@@ -29,9 +30,11 @@ export function TrackResponders() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [listParams, setListParams] = useListQueryParams(RESPONDER_LIST_QUERY);
   const { page: listPage, filter } = listParams;
-  const { teams, incidents, centers, notifications, markRead } = useAppData();
-  const [routeFocus, setRouteFocus] = useState(null);
+  const { teams, incidents, notifications, markRead, useMockData } = useAppData();
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [liveLocations, setLiveLocations] = useState([]);
+  const [trackingError, setTrackingError] = useState('');
+  const [trackingClock, setTrackingClock] = useState(0);
   const screenInit = useScreenInit();
 
   useEffect(() => {
@@ -49,9 +52,32 @@ export function TrackResponders() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    if (useMockData) return undefined;
+    let disposed = false;
+    let busy = false;
+    const refresh = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const rows = await fetchActiveResponderLocations();
+        if (!disposed) { setLiveLocations(rows); setTrackingError(''); setTrackingClock(Date.now()); }
+      } catch {
+        if (!disposed) setTrackingError('Live responder locations are temporarily unavailable.');
+      } finally {
+        busy = false;
+      }
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 10_000);
+    return () => { disposed = true; window.clearInterval(timer); };
+  }, [useMockData]);
+
   const selectedTeamId = searchParams.get('team');
   const incidentParam = searchParams.get('incident');
   const selected = teams.find((t) => t.id === selectedTeamId) ?? null;
+  const selectedLocations = liveLocations.filter((location) => !selectedTeamId || location.teamId === selectedTeamId);
+  const selectedResponderLocations = liveLocations.filter((location) => location.teamId === selectedTeamId);
   const assigned = incidents.find((i) => i.id === selected?.assignedIncidentId);
   const incidentFocus = incidents.find((i) => i.id === incidentParam);
   const active = incidents.filter((i) => isActiveIncident(i.status));
@@ -65,30 +91,15 @@ export function TrackResponders() {
     [teams],
   );
 
-  const focus = routeFocus
-    ?? (selected ? { point: selected.position, key: selectedTeamId, zoom: 2 } : null)
-    ?? (incidentFocus ? { point: incidentFocus.position, key: incidentParam, zoom: 2.4 } : null);
+  const focusIncident = incidentFocus ?? assigned;
+  const focus = focusIncident?.coordinates ? { coordinates: focusIncident.coordinates, key: incidentParam ?? focusIncident.id } : null;
 
   const selectTeam = (id) => {
-    setRouteFocus(null);
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       if (id) next.set('team', id);
       else next.delete('team');
       return next;
-    });
-  };
-
-  const viewRoute = () => {
-    if (!selected) return;
-    const pts = [selected.position, ...selected.route];
-    const xs = pts.map((p) => p.x);
-    const ys = pts.map((p) => p.y);
-    const span = Math.max(Math.max(...xs) - Math.min(...xs), (Math.max(...ys) - Math.min(...ys)) * 1.5, 120);
-    setRouteFocus({
-      point: { x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2 },
-      key: `${selected.id}-route-${selected.route.length}`,
-      zoom: Math.min(3, 800 / span),
     });
   };
 
@@ -103,7 +114,7 @@ export function TrackResponders() {
       <section className="panel flex min-h-0 flex-col" aria-labelledby="teams-title">
         <div className="border-b border-neutral-border p-4">
           <h1 id="teams-title" className="text-base font-bold text-neutral-text">Response Teams</h1>
-          <p className="text-xs text-neutral-text-muted">Select a team to track its live location and route.</p>
+          <p className="text-xs text-neutral-text-muted">Select a team to view assigned incident and live responder positions.</p>
           <div className="mt-3 flex flex-wrap items-center gap-1" role="group" aria-label="Filter teams by status">
             {statuses.map((s) => (
               <button key={s} type="button" aria-pressed={filter === s} onClick={() => setListParams({ filter: s, page: 1 })} className={`chip py-1 ${filter === s ? 'border-neutral-active bg-neutral-active text-neutral-on-dark' : 'border-neutral-border bg-neutral-surface text-neutral-text-muted hover:bg-neutral-bg'}`}>
@@ -117,18 +128,25 @@ export function TrackResponders() {
         <ul className="min-h-0 flex-1 divide-y divide-neutral-border overflow-y-auto">
           {pagedListed.map((t) => (
             <li key={t.id}>
+              {(() => {
+                const teamLocations = liveLocations.filter((location) => location.teamId === t.id);
+                const latestLocation = teamLocations[0];
+                return (
               <button type="button" onClick={() => selectTeam(t.id)} aria-pressed={t.id === selectedTeamId} className={`w-full px-4 py-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-neutral-border ${t.id === selectedTeamId ? 'bg-neutral-bg' : 'hover:bg-neutral-bg'}`}>
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-sm font-semibold text-neutral-text">{t.name}</p>
                   <StatusPill meta={teamStatusMeta[t.status]} />
                 </div>
-                <p className="mt-0.5 font-mono text-[11px] text-neutral-text-muted">{t.callsign} · {nearestStreet(t.position)}</p>
+                <p className="mt-0.5 font-mono text-[11px] text-neutral-text-muted">{t.callsign} · {useMockData ? nearestStreet(t.position) : latestLocation ? `${latestLocation.coordinates[1].toFixed(5)}, ${latestLocation.coordinates[0].toFixed(5)}` : 'Live location unavailable'}</p>
+                {!useMockData && <p className="mt-1 text-xs text-neutral-text-muted">{teamLocations.length} responder locations{latestLocation ? ` · updated ${timeAgo(latestLocation.receivedAt)}` : ''}</p>}
                 {t.assignedIncidentId && (
                   <p className="mt-1 text-xs text-neutral-text-muted">
-                    → {t.assignedIncidentId} {t.status === 'en_route' || t.status === 'dispatched' ? <span className="font-semibold">· ETA {t.etaMin} min</span> : null}
+                    → {incidents.find((incident) => incident.id === t.assignedIncidentId)?.incidentCode ?? t.assignedIncidentId} {useMockData && (t.status === 'en_route' || t.status === 'dispatched') ? <span className="font-semibold">· ETA {t.etaMin} min</span> : null}
                   </p>
                 )}
               </button>
+                );
+              })()}
             </li>
           ))}
         </ul>
@@ -146,15 +164,15 @@ export function TrackResponders() {
       <section className="relative min-h-[520px]" aria-label="Live responder map">
         <IncidentMap
           className="h-full min-h-[520px]"
-          incidents={active}
-          teams={teams}
-          centers={centers}
+          mode="pins"
+          points={active.filter((incident) => Array.isArray(incident.coordinates)).map((incident) => ({ id: incident.id, label: incident.incidentCode, coordinates: incident.coordinates, severity: incident.severity, active: true }))}
           selectedTeamId={selectedTeamId}
           selectedIncidentId={assigned?.id ?? incidentParam}
           onSelectTeam={selectTeam}
           onSelectIncident={(id) => navigate(`/incidents?id=${id}`)}
           focus={focus}
           cluster={false}
+          responders={selectedLocations}
         />
         {selected && (
           <div className="absolute inset-x-3 bottom-14 z-10 mx-auto max-w-xl rounded-lg border border-neutral-border bg-neutral-surface p-4 shadow-lg sm:bottom-12">
@@ -171,10 +189,10 @@ export function TrackResponders() {
               </button>
             </div>
             <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-              <div><dt className="eyebrow">Location</dt><dd className="flex items-center gap-1 text-neutral-text"><MapPinIcon className="h-3.5 w-3.5 text-neutral-text-muted" aria-hidden="true" />{nearestStreet(selected.position)}</dd></div>
+              <div><dt className="eyebrow">Live responders</dt><dd className="text-neutral-text">{selectedResponderLocations.length || 'No live locations'}</dd></div>
               <div><dt className="eyebrow">Assigned</dt><dd className="font-mono text-xs text-neutral-text">{assigned ? assigned.id : '—'}</dd>{assigned && <dd><StatusPill meta={severityMeta[assigned.severity]} className="mt-0.5" /></dd>}</div>
-              <div><dt className="eyebrow">ETA</dt><dd className="text-lg font-bold text-neutral-text">{selected.status === 'on_scene' ? 'Arrived' : selected.etaMin ? `${selected.etaMin} min` : '—'}</dd>{selected.route.length > 0 && <dd className="font-mono text-[11px] text-neutral-text-muted">{formatMeters(routeLength(selected.route, selected.position))} left</dd>}</div>
-              <div><dt className="eyebrow">Last GPS</dt><dd className="flex items-center gap-1 text-neutral-text"><ClockIcon className="h-3.5 w-3.5 text-neutral-text-muted" aria-hidden="true" />{timeAgo(selected.lastGps)}</dd></div>
+              <div><dt className="eyebrow">Tracking</dt><dd className="text-neutral-text">{selectedResponderLocations.length ? (trackingClock - new Date(selectedResponderLocations[0].receivedAt).getTime() < 30_000 ? 'Live' : 'Stale') : 'Location unavailable'}</dd></div>
+              <div><dt className="eyebrow">Last updated</dt><dd className="text-neutral-text">{selectedResponderLocations.length ? timeAgo(selectedResponderLocations[0].receivedAt) : '—'}</dd></div>
             </dl>
             {selected.status === 'on_scene' && (
               <div className="mt-3 flex items-center gap-3 rounded-md border border-dashed border-primary-tint-1 bg-primary-tint-2 p-3 text-sm text-primary-shade-2">
@@ -184,7 +202,6 @@ export function TrackResponders() {
             )}
             <div className="mt-3 flex flex-wrap gap-2">
               <Button size="small" leftIcon={<ExternalLinkIcon className="h-3.5 w-3.5" />} disabled={!assigned} onClick={() => assigned && navigate(`/incidents?id=${assigned.id}`)}>Open related incident</Button>
-              <Button size="small" variant="secondary" leftIcon={<RouteIcon className="h-3.5 w-3.5" />} disabled={!selected.route.length} onClick={viewRoute}>View route</Button>
               <Button size="small" variant="secondary" leftIcon={<InfoIcon className="h-3.5 w-3.5" />} onClick={() => setDetailsOpen(true)}>View team details</Button>
             </div>
           </div>
@@ -194,19 +211,18 @@ export function TrackResponders() {
       <section className="panel flex min-h-0 flex-col" aria-labelledby="feed-title">
         <div className="flex items-center justify-between border-b border-neutral-border p-4">
           <h2 id="feed-title" className="text-base font-bold text-neutral-text">Live Feed</h2>
-          <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-neutral-text-muted"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-neutral-active" aria-hidden="true" />Streaming</span>
+          <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-neutral-text-muted"><span className={`h-1.5 w-1.5 rounded-full ${trackingError ? 'bg-alert-critical-text' : 'bg-neutral-active'}`} aria-hidden="true" />{trackingError ? 'Unavailable' : 'Polling live locations'}</span>
         </div>
         <div className="border-b border-neutral-border px-4 py-3">
           <p className="eyebrow mb-2">GPS updates</p>
           <ul className="space-y-1.5" aria-live="polite">
-            {gpsFeed.map((t) => (
-              <li key={t.id} className="flex items-center gap-2 font-mono text-[11px] text-neutral-text-muted">
-                <SatelliteIcon className="h-3 w-3 text-neutral-text-muted" aria-hidden="true" />
-                <span className="w-12 text-neutral-text-muted">{formatTime(t.lastGps)}</span>
-                <span className="font-semibold">{t.callsign}</span>
-                <span className="truncate text-neutral-text-muted">{nearestStreet(t.position)}</span>
-              </li>
+            {useMockData ? gpsFeed.map((t) => (
+              <li key={t.id} className="flex items-center gap-2 font-mono text-[11px] text-neutral-text-muted"><SatelliteIcon className="h-3 w-3 text-neutral-text-muted" aria-hidden="true" /><span className="w-12 text-neutral-text-muted">{formatTime(t.lastGps)}</span><span className="font-semibold">{t.callsign}</span><span className="truncate text-neutral-text-muted">Mock location</span></li>
+            )) : selectedLocations.slice(0, 8).map((location) => (
+              <li key={location.assignmentId + location.responderId} className="flex items-center gap-2 text-xs text-neutral-text-muted"><SatelliteIcon className="h-3 w-3 shrink-0" aria-hidden="true" /><span className="font-semibold">{location.responderName}</span><span className="truncate">{location.teamName} · {timeAgo(location.receivedAt)}</span></li>
             ))}
+            {!useMockData && trackingError && <li role="status" className="text-xs text-alert-critical-text">{trackingError}</li>}
+            {!useMockData && !trackingError && selectedLocations.length === 0 && <li className="text-xs text-neutral-text-muted">No active responder has shared a recent GPS location.</li>}
           </ul>
         </div>
         <ul className="min-h-0 flex-1 divide-y divide-neutral-border overflow-y-auto" aria-live="polite">

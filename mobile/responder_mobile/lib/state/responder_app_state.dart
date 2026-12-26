@@ -29,7 +29,8 @@ class ResponderAppState extends ChangeNotifier {
         _assignmentApi = assignmentApi ?? AssignmentApiService(),
         _incidentApi = incidentApi ?? ResponderIncidentApiService(),
         _notificationApi = notificationApi ?? NotificationApiService(),
-        _teamApi = teamApi ?? TeamApiService() {
+        _teamApi = teamApi ?? TeamApiService(),
+        _trackingApi = ResponderTrackingApiService() {
     _authApi.bindSessionGuard(SessionGuard.shared);
     if (useMock) {
       _loadMockCatalog();
@@ -44,6 +45,7 @@ class ResponderAppState extends ChangeNotifier {
   final ResponderIncidentApiService _incidentApi;
   final NotificationApiService _notificationApi;
   final TeamApiService _teamApi;
+  final ResponderTrackingApiService _trackingApi;
 
   bool get useMock => AppConfig.useMock;
   bool restoringSession = !AppConfig.useMock;
@@ -66,8 +68,14 @@ class ResponderAppState extends ChangeNotifier {
   Timer? _navigationMockTimer;
   final Map<String, Reinforcement> reinforcements = {};
   final Map<String, String> _assignmentIdByIncident = {};
+  final Map<String, String> _assignmentIdByIncidentTracked = {};
+  List<Map<String, dynamic>> trackingLocations = [];
+  Timer? _trackingTimer;
+  bool _trackingForeground = true;
+  bool _trackingBusy = false;
 
   String? _userId;
+  String? get currentUserId => _userId;
   String? liveError;
   bool liveLoading = false;
 
@@ -234,6 +242,9 @@ class ResponderAppState extends ChangeNotifier {
     _assignmentIdByIncident.clear();
     reinforcements.clear();
     _liveTeamMembers = [];
+    _trackingTimer?.cancel();
+    _trackingTimer = null;
+    trackingLocations = [];
     _stopNavigationMock();
     navigationOpen = false;
     _resetProfilePermissions();
@@ -299,6 +310,7 @@ class ResponderAppState extends ChangeNotifier {
         }
       }
       incidents = loaded;
+      _syncTracking();
 
       if (loadFailed) {
         liveError = 'Something went wrong. Please try again.';
@@ -337,6 +349,77 @@ class ResponderAppState extends ChangeNotifier {
         liveLoading = false;
         notifyListeners();
       }
+    }
+  }
+
+  void setTrackingForeground(bool foreground) {
+    _trackingForeground = foreground;
+    if (!foreground) {
+      _trackingTimer?.cancel();
+      _trackingTimer = null;
+    } else {
+      _syncTracking();
+    }
+  }
+
+  void _syncTracking() {
+    if (useMock || !signedIn || !_trackingForeground || !permissionLiveLocation) {
+      _trackingTimer?.cancel();
+      _trackingTimer = null;
+      if (!permissionLiveLocation) trackingLocations = [];
+      return;
+    }
+    _assignmentIdByIncidentTracked
+      ..clear()
+      ..addEntries(incidents.where((incident) => !incident.status.isComplete)
+          .map((incident) => MapEntry(incident.id, _assignmentIdByIncident[incident.id]))
+          .where((entry) => entry.value != null)
+          .map((entry) => MapEntry(entry.key, entry.value!)));
+    if (_assignmentIdByIncidentTracked.isEmpty) {
+      _trackingTimer?.cancel();
+      _trackingTimer = null;
+      trackingLocations = [];
+      return;
+    }
+    if (_trackingTimer == null) {
+      unawaited(_updateTracking());
+      _trackingTimer = Timer.periodic(const Duration(seconds: 10), (_) => unawaited(_updateTracking()));
+    }
+  }
+
+  Future<void> _updateTracking() async {
+    if (_trackingBusy || !signedIn || !_trackingForeground || !permissionLiveLocation) return;
+    final generation = _sessionGeneration;
+    _trackingBusy = true;
+    try {
+      final fix = await _trackingApi.capture();
+      if (generation == _sessionGeneration && signedIn && _trackingForeground && permissionLiveLocation) {
+        for (final entry in List<MapEntry<String, String>>.of(_assignmentIdByIncidentTracked.entries)) {
+          try {
+            await _trackingApi.send(incidentId: entry.key, assignmentId: entry.value, fix: fix);
+          } on ApiException catch (error) {
+            if (error.statusCode == 403 || error.statusCode == 409) _assignmentIdByIncidentTracked.remove(entry.key);
+          }
+        }
+        if (_assignmentIdByIncidentTracked.isEmpty) {
+          _trackingTimer?.cancel();
+          _trackingTimer = null;
+          trackingLocations = [];
+        }
+      }
+    } on ApiException {
+      // Permission decline and transient network failures keep the app usable.
+    } finally {
+      _trackingBusy = false;
+    }
+    if (generation != _sessionGeneration || !signedIn || !_trackingForeground) return;
+    final locations = <Map<String, dynamic>>[];
+    for (final incidentId in _assignmentIdByIncidentTracked.keys) {
+      try { locations.addAll(await _trackingApi.fetchIncident(incidentId)); } on ApiException { /* keep the last visible map state */ }
+    }
+    if (generation == _sessionGeneration && signedIn) {
+      trackingLocations = locations;
+      notifyListeners();
     }
   }
 
@@ -393,6 +476,7 @@ class ResponderAppState extends ChangeNotifier {
       case 'status_updates':
         permissionStatusUpdates = value;
     }
+    if (id == 'live_location') _syncTracking();
     notifyListeners();
   }
 
@@ -409,6 +493,7 @@ class ResponderAppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    _trackingTimer?.cancel();
     _stopNavigationMock();
     super.dispose();
   }
@@ -559,6 +644,7 @@ class ResponderAppState extends ChangeNotifier {
       assignmentJson: assignment,
     );
     incidents = incidents.map((i) => i.id == id ? mapped : i).toList();
+    _syncTracking();
     notifyListeners();
   }
 

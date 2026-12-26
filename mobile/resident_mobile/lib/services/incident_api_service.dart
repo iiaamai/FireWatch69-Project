@@ -15,7 +15,12 @@ class IncidentApiService {
     );
     final rows = body['data']['incidents'] as List<dynamic>? ?? [];
     return rows
-        .map((row) => mapApiIncidentToUi(row as Map<String, dynamic>, currentUserId: tokenUserId))
+        .map(
+          (row) => mapApiIncidentToUi(
+            row as Map<String, dynamic>,
+            currentUserId: tokenUserId,
+          ),
+        )
         .toList();
   }
 
@@ -25,10 +30,10 @@ class IncidentApiService {
     var page = 1;
     var totalPages = 1;
     do {
-      final body = await _http.getJson('/notifications', query: {
-        'page': '$page',
-        'limit': '100',
-      });
+      final body = await _http.getJson(
+        '/notifications',
+        query: {'page': '$page', 'limit': '100'},
+      );
       final rows = body['data']['notifications'] as List<dynamic>? ?? [];
       for (final row in rows.whereType<Map>()) {
         final id = row['relatedIncident'];
@@ -42,7 +47,10 @@ class IncidentApiService {
     return ids;
   }
 
-  Future<Incident?> fetchNotifiedMapIncident(String id, {required String userId}) async {
+  Future<Incident?> fetchNotifiedMapIncident(
+    String id, {
+    required String userId,
+  }) async {
     try {
       final body = await _http.getJson('/incidents/$id');
       return mapApiIncidentToUi(
@@ -62,7 +70,9 @@ class IncidentApiService {
       auth: false,
     );
     final rows = body['data']['incidents'] as List<dynamic>? ?? [];
-    return rows.map((row) => mapApiIncidentToUi(row as Map<String, dynamic>)).toList();
+    return rows
+        .map((row) => mapApiIncidentToUi(row as Map<String, dynamic>))
+        .toList();
   }
 
   Future<List<Incident>> fetchMyIncidents(String userId) async {
@@ -72,7 +82,12 @@ class IncidentApiService {
     );
     final rows = body['data']['incidents'] as List<dynamic>? ?? [];
     return rows
-        .map((row) => mapApiIncidentToUi(row as Map<String, dynamic>, currentUserId: userId))
+        .map(
+          (row) => mapApiIncidentToUi(
+            row as Map<String, dynamic>,
+            currentUserId: userId,
+          ),
+        )
         .toList();
   }
 
@@ -86,7 +101,9 @@ class IncidentApiService {
         query: {'page': '1', 'limit': '20'},
         auth: userId != null,
       );
-      updates = mapApiEventsToUpdates(eventsBody['data']['events'] as List<dynamic>? ?? []);
+      updates = mapApiEventsToUpdates(
+        eventsBody['data']['events'] as List<dynamic>? ?? [],
+      );
     } catch (_) {
       updates = [];
     }
@@ -94,7 +111,9 @@ class IncidentApiService {
       updates = [
         IncidentUpdate(
           status: statusFromApi(incidentJson['status'] as String?),
-          timeLabel: formatRelativeAgo(DateTime.tryParse(incidentJson['reportedAt'] as String? ?? '')),
+          timeLabel: formatRelativeAgo(
+            DateTime.tryParse(incidentJson['reportedAt'] as String? ?? ''),
+          ),
           message: 'Incident record on file.',
         ),
       ];
@@ -104,6 +123,16 @@ class IncidentApiService {
       currentUserId: userId,
       updates: updates,
     );
+  }
+
+  Future<List<Map<String, dynamic>>> fetchOwnedIncidentResponderLocations(
+    String incidentId,
+  ) async {
+    final body = await _http.getJson(
+      '/tracking/residents/me/incidents/$incidentId/responders',
+    );
+    final rows = body['data']['locations'] as List<dynamic>? ?? [];
+    return rows.map((row) => Map<String, dynamic>.from(row as Map)).toList();
   }
 
   Future<Incident> submitResidentReport({
@@ -149,8 +178,11 @@ class IncidentApiService {
         },
         if (address.isNotEmpty) 'addressText': address,
         'reporterGuest': {
-          'name': draft.reporterName?.trim().isNotEmpty == true ? draft.reporterName!.trim() : 'Guest',
-          if (draft.reporterPhone != null && draft.reporterPhone!.trim().isNotEmpty)
+          'name': draft.reporterName?.trim().isNotEmpty == true
+              ? draft.reporterName!.trim()
+              : 'Guest',
+          if (draft.reporterPhone != null &&
+              draft.reporterPhone!.trim().isNotEmpty)
             'phone': draft.reporterPhone!.trim(),
           'label': 'Guest',
         },
@@ -159,23 +191,36 @@ class IncidentApiService {
     final json = body['data']['incident'] as Map<String, dynamic>;
     return GuestReportResult(
       incident: mapApiIncidentToUi(json),
-      liveCredential: body['data']['guestLiveCredential'] is String ? body['data']['guestLiveCredential'] as String : null,
+      liveCredential: body['data']['guestLiveCredential'] is String
+          ? body['data']['guestLiveCredential'] as String
+          : null,
     );
   }
 
-  Future<LiveAccess> requestLiveToken(String incidentId, {String? guestCredential}) async {
+  Future<LiveAccess> requestLiveToken(
+    String incidentId, {
+    String? guestCredential,
+  }) async {
     final body = await _http.postJson(
       '/incidents/$incidentId/live/token',
       auth: guestCredential == null,
-      body: guestCredential == null ? {} : {'guestLiveCredential': guestCredential},
+      body: guestCredential == null
+          ? {}
+          : {'guestLiveCredential': guestCredential},
     );
     final data = body['data'] as Map<String, dynamic>;
-    return LiveAccess(url: data['url'] as String, token: data['token'] as String);
+    return LiveAccess(
+      url: data['url'] as String,
+      token: data['token'] as String,
+    );
   }
 }
 
 class GuestReportResult {
-  const GuestReportResult({required this.incident, required this.liveCredential});
+  const GuestReportResult({
+    required this.incident,
+    required this.liveCredential,
+  });
 
   final Incident incident;
   final String? liveCredential;

@@ -139,7 +139,7 @@ class _AroundYouCard extends StatelessWidget {
           SizedBox(height: 12.h),
           GestureDetector(
             onTap: () => app.goTab(const AppRoute.map()),
-            child: ManilaMap(height: 160, incidentMarkers: [for (final incident in app.mapIncidents) if (incident.mapPoint case final point?) (point: point, severity: incident.severity.name, active: incident.status.isActive)]),
+            child: ManilaMap(height: 160, incidentMarkers: [for (final incident in app.mapIncidents) if (incident.mapPoint case final point?) (point: point, severity: incident.severity.name, active: incident.status.isActive, responder: false)]),
           ),
         ],
       ),

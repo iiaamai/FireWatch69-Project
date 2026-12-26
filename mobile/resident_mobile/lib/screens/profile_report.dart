@@ -1743,7 +1743,7 @@ class _ReportLocationMapCard extends StatelessWidget {
               focus: focus,
               incidentMarkers: [
                 if (point case final selected?)
-                  (point: selected, severity: 'high', active: false),
+                  (point: selected, severity: 'high', active: false, responder: false),
               ],
             ),
             Positioned(
