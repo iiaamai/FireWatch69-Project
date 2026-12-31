@@ -39,7 +39,7 @@ export async function sendPushForNotification(note) {
   const results = await Promise.allSettled(targets.map((target) => client.send(
     target.platform === 'web'
       ? { token: target.token, data }
-      : { fid: target.token, notification: { title: 'FireWatch 69', body: 'You have a new notification.' }, data },
+      : { fid: target.token, notification: { title: note.title || 'FireWatch 69', body: note.body || 'You have a new notification.' }, data },
   )));
   const invalid = results.flatMap((result, index) =>
     result.status === 'rejected' && ['messaging/registration-token-not-registered', 'messaging/invalid-registration-token', 'messaging/installation-id-not-registered'].includes(result.reason?.code)

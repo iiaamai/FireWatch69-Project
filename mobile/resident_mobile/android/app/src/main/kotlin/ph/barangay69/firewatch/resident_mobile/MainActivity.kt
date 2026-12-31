@@ -1,5 +1,11 @@
 package ph.barangay69.firewatch.resident_mobile
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.os.Build
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -12,15 +18,38 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var notificationChannel: MethodChannel? = null
     private val handler = Handler(Looper.getMainLooper())
     private var cancelFix: (() -> Unit)? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        notificationChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "firewatch/foreground_notifications")
+        notificationChannel?.setMethodCallHandler { call, result ->
+            if (call.method != "show") { result.notImplemented(); return@setMethodCallHandler }
+            showForegroundNotification(call.argument<String>("id") ?: "firewatch", call.argument<String>("title") ?: "FireWatch 69", call.argument<String>("body") ?: "You have a new notification.", call.argument<String>("incidentId"))
+            result.success(null)
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "firewatch/sos_location")
             .setMethodCallHandler { call, result ->
                 if (call.method == "current") locate(result) else result.notImplemented()
             }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra("firewatchIncidentId")?.let { notificationChannel?.invokeMethod("open", it) }
+    }
+
+    private fun showForegroundNotification(id: String, title: String, body: String, incidentId: String?) {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        val channelId = "firewatch_alerts"
+        if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel(channelId, "FireWatch alerts", NotificationManager.IMPORTANCE_HIGH))
+        val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("firewatchIncidentId", incidentId)
+        val tap = PendingIntent.getActivity(this, id.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channelId) else Notification.Builder(this)
+        manager.notify(id, 1, builder.setSmallIcon(applicationInfo.icon).setContentTitle(title).setContentText(body).setAutoCancel(true).setContentIntent(tap).build())
     }
 
     private fun locate(result: MethodChannel.Result) {

@@ -13,7 +13,7 @@ class ResidentApp extends StatefulWidget {
   State<ResidentApp> createState() => _ResidentAppState();
 }
 
-class _ResidentAppState extends State<ResidentApp> {
+class _ResidentAppState extends State<ResidentApp> with WidgetsBindingObserver {
   late final ResidentAppState _state = ResidentAppState();
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   bool _sessionDialogOpen = false;
@@ -21,6 +21,7 @@ class _ResidentAppState extends State<ResidentApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _state.onSessionExpired = _showSessionExpired;
     SessionGuard.shared.onSessionExpired = _showSessionExpired;
     _state.bootstrapSession();
@@ -57,8 +58,15 @@ class _ResidentAppState extends State<ResidentApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _state.setAppForeground(false);
     _state.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _state.setAppForeground(state == AppLifecycleState.resumed);
   }
 
   @override

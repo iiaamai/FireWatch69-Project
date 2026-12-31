@@ -51,6 +51,11 @@ class AppShell extends StatelessWidget {
         if (state.openIncidentId != null && !state.navigationOpen)
           const Positioned.fill(child: IncidentDetailScreen()),
         if (state.navigationOpen) const Positioned.fill(child: NavigationScreen()),
+        if (state.pushPermissionDenied)
+          const SafeArea(child: Align(alignment: Alignment.topCenter, child: Material(
+            color: Colors.amber,
+            child: Padding(padding: EdgeInsets.all(8), child: Text('FireWatch alerts are disabled. Enable notifications for this app in Android Settings.')),
+          ))),
       ],
     );
   }

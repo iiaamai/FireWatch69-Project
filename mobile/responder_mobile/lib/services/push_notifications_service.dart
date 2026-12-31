@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter/services.dart';
 
 import 'http_client.dart';
 
@@ -11,6 +12,7 @@ class PushNotificationsService {
 
   final String platform;
   final HttpClient _http = HttpClient();
+  static const _foreground = MethodChannel('firewatch/foreground_notifications');
   StreamSubscription<String>? _tokenChanges;
   StreamSubscription<String>? _unregistered;
   StreamSubscription<RemoteMessage>? _messages;
@@ -19,9 +21,18 @@ class PushNotificationsService {
   Future<void>? _registering;
   bool _active = false;
 
+  Future<bool?> notificationPermissionGranted() async {
+    if (Firebase.apps.isEmpty) return null;
+    try {
+      final settings = await FirebaseMessaging.instance.getNotificationSettings();
+      return settings.authorizationStatus != AuthorizationStatus.denied;
+    } catch (_) { return null; }
+  }
+
   Future<void> start({
     required void Function(String?) onOpen,
     required void Function() onMessage,
+    required void Function(bool) onPermission,
   }) async {
     if (_active || !dotenv.isInitialized) return;
     final env = dotenv.env;
@@ -47,11 +58,23 @@ class PushNotificationsService {
       final messaging = FirebaseMessaging.instance;
       final permission = await messaging.requestPermission();
       if (!_active) return;
+      onPermission(permission.authorizationStatus != AuthorizationStatus.denied);
       if (permission.authorizationStatus == AuthorizationStatus.denied) {
         _active = false;
         return;
       }
-      _messages = FirebaseMessaging.onMessage.listen((_) => onMessage());
+      _foreground.setMethodCallHandler((call) async {
+        if (call.method == 'open') onOpen(call.arguments as String?);
+      });
+      _messages = FirebaseMessaging.onMessage.listen((message) {
+        onMessage();
+        _foreground.invokeMethod<void>('show', {
+          'id': message.data['notificationId'] ?? message.messageId ?? DateTime.now().millisecondsSinceEpoch.toString(),
+          'incidentId': message.data['incidentId'],
+          'title': message.notification?.title ?? 'FireWatch 69',
+          'body': message.notification?.body ?? 'You have a new notification.',
+        }).catchError((_) {});
+      });
       _opened = FirebaseMessaging.onMessageOpenedApp.listen(
         (message) => onOpen(message.data['incidentId']),
       );
@@ -97,6 +120,7 @@ class PushNotificationsService {
 
   Future<void> stop() async {
     _active = false;
+    _foreground.setMethodCallHandler(null);
     await _tokenChanges?.cancel();
     await _unregistered?.cancel();
     await _messages?.cancel();

@@ -40,6 +40,7 @@ test('SOS and status changes persist role-scoped in-app alerts without Firebase 
   const unrelated = (await createTestUser({ email: 'push.unrelated@example.com', role: ROLES.REGISTERED_RESIDENT })).user;
   const created = await createIncident({ incidentCode: 'FW69-PUSH-1', reportSource: 'resident_app', reportedBy: resident._id, incidentType: 'structure_fire', description: 'Synthetic test', severity: 'high', location: { type: 'Point', coordinates: [120.97, 14.61] } }, resident._id);
   assert.equal(await Notification.countDocuments({ recipient: official._id, type: 'new_incident' }), 1);
+  assert.equal(await Notification.countDocuments({ recipient: resident._id, type: 'new_incident', title: 'Report received' }), 1);
   await updateIncidentStatus(created.id, { status: 'verified' }, official._id, ROLES.BARANGAY_OFFICIAL);
   assert.equal(await Notification.countDocuments({ recipient: resident._id, type: 'verified' }), 1);
   assert.equal(await Notification.countDocuments({ recipient: unrelated._id }), 0);

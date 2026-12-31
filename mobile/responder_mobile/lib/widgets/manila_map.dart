@@ -38,6 +38,7 @@ class ManilaMap extends StatefulWidget {
     this.incidentMarkers = const [],
     this.focus,
     this.routePoints = const [],
+    this.compassBottomInset,
   });
 
   final double? height;
@@ -45,6 +46,7 @@ class ManilaMap extends StatefulWidget {
   final List<IncidentMarkerData> incidentMarkers;
   final IncidentPoint? focus;
   final List<IncidentPoint> routePoints;
+  final double? compassBottomInset;
 
   @override
   ManilaMapState createState() => ManilaMapState();
@@ -77,6 +79,13 @@ class ManilaMapState extends State<ManilaMap> {
 
   Future<void> _onMapCreated(MapboxMap map) async {
     _map = map;
+    await map.compass.updateSettings(CompassSettings(
+      position: OrnamentPosition.BOTTOM_RIGHT,
+      marginRight: 16,
+      marginBottom: widget.compassBottomInset ?? (widget.height == null ? 96 : 16),
+      clickable: true,
+      fadeWhenFacingNorth: false,
+    ));
     try {
       final bounds = configuredMapBounds;
       if (bounds != null) {

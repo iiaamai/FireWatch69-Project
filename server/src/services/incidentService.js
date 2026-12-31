@@ -21,6 +21,7 @@ import { TEAM_AVAILABILITY } from '../constants/teams.js';
 import { PUBLIC_ACTIVE_INCIDENT_STATUSES } from '../constants/mobileAccess.js';
 import { applyMobileIncidentListFilter, assertResponderCanUpdateIncident } from './mobileAccessService.js';
 import { notifyOfficials, notifyReportOwner, notifyResponders } from './notificationEvents.js';
+import { notifyNearbyResidents } from './nearbyAlertService.js';
 import { User } from '../models/User.js';
 
 const ACTIVE_ASSIGNMENT_STATUSES = [
@@ -210,6 +211,8 @@ export async function createIncident(payload, actorId) {
   }
 
   await notifyOfficials({ type: 'new_incident', title: 'New SOS report', message: `Incident ${incident.incidentCode} needs review.`, incidentId: incident._id, severity: incident.severity }).catch(() => {});
+  await notifyReportOwner({ type: 'new_incident', title: 'Report received', message: `Your report ${incident.incidentCode} was received.`, incidentId: incident._id }, incident.reportedBy).catch(() => {});
+  await notifyNearbyResidents(incident).catch(() => {});
   return enrichIncidentPublicJson(incident);
 }
 

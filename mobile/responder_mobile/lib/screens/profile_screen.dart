@@ -339,8 +339,8 @@ class _PermissionsCard extends StatelessWidget {
           for (var i = 0; i < _items.length; i++) ...[
             _PermissionRow(
               item: _items[i],
-              value: state.profilePermission(_items[i].id),
-              onChanged: (v) {
+              value: _items[i].id == 'push' ? !state.pushPermissionDenied : state.profilePermission(_items[i].id),
+              onChanged: _items[i].id == 'push' ? null : (v) {
                 state.setProfilePermission(_items[i].id, v);
                 ProfileScreen._mockSnack(
                   context,
@@ -377,7 +377,7 @@ class _PermissionRow extends StatelessWidget {
 
   final _PermissionItem item;
   final bool value;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) {

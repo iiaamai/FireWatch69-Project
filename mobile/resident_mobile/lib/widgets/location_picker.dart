@@ -107,6 +107,13 @@ class _FireWatchLocationPickerState extends State<FireWatchLocationPicker> {
             ),
             onMapCreated: (map) {
               _map = map;
+              unawaited(map.compass.updateSettings(mp.CompassSettings(
+                position: mp.OrnamentPosition.BOTTOM_RIGHT,
+                marginRight: 16,
+                marginBottom: 16,
+                clickable: true,
+                fadeWhenFacingNorth: false,
+              )));
               if (_autoLocationStarted) return;
               _autoLocationStarted = true;
               WidgetsBinding.instance.addPostFrameCallback((_) {

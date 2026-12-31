@@ -188,9 +188,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
               _ProfilePermissionRow(
                 icon: Icons.notifications_outlined,
                 title: 'Notifications',
-                subtitle: 'Alerts when your report status changes or there are fires nearby.',
-                value: app.notificationsEnabled,
-                onChanged: app.setNotificationsEnabled,
+                subtitle: 'Required for report and response alerts. If Android blocks alerts, enable FireWatch notifications in device settings.',
+                value: !app.pushPermissionDenied,
+                onChanged: null,
+              ),
+              const Divider(height: 1, color: Fw69Colors.neutralBorder),
+              _ProfilePermissionRow(
+                icon: Icons.local_fire_department_outlined,
+                title: 'Nearby fire alerts',
+                subtitle: 'Optional: while FireWatch is open, share a fresh location to hear about active fires within 1 km. Sharing stops when you leave the app.',
+                value: app.nearbyAlertsEnabled,
+                onChanged: app.setNearbyAlertsEnabled,
               ),
               const Divider(height: 1, color: Fw69Colors.neutralBorder),
               _ProfilePermissionRow(
@@ -473,7 +481,7 @@ class _ProfilePermissionRow extends StatelessWidget {
   final String title;
   final String subtitle;
   final bool value;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) {

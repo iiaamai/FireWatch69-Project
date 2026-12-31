@@ -761,8 +761,7 @@ class _AlertsScreenState extends State<AlertsScreen> {
   Severity? _filter;
 
   Future<void> _onRefresh() async {
-    ResidentScope.of(context).refreshAlertsFeed();
-    await Future<void>.delayed(const Duration(milliseconds: 400));
+    await ResidentScope.of(context).refreshAlertsFeed();
   }
 
   @override
@@ -779,6 +778,24 @@ class _AlertsScreenState extends State<AlertsScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, fw69NavClearance),
         children: [
+          if (app.isVerified) ...[
+            Text('Notifications', style: TextStyle(fontSize: 17.sp, fontWeight: FontWeight.w800)),
+            SizedBox(height: 8.h),
+            if (app.inboxNotifications.isEmpty)
+              const Padding(padding: EdgeInsets.only(bottom: 12), child: Text('No notifications yet.'))
+            else
+              ...app.inboxNotifications.map((note) => Card(
+                child: ListTile(
+                  title: Text(note['title'] as String? ?? 'FireWatch update'),
+                  subtitle: Text(note['body'] as String? ?? ''),
+                  trailing: note['readAt'] == null ? const Icon(Icons.circle, size: 8) : null,
+                  onTap: () => app.openNotification(note),
+                ),
+              )),
+            SizedBox(height: 16.h),
+            Text('Active fires', style: TextStyle(fontSize: 17.sp, fontWeight: FontWeight.w800)),
+            SizedBox(height: 8.h),
+          ],
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(

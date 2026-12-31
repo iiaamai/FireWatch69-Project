@@ -170,6 +170,7 @@ class _LiveNavigationScreen extends StatelessWidget {
         children: [
           ManilaMap(
             interactive: true,
+            compassBottomInset: 300,
             focus: destination,
             routePoints: route?.coordinates ?? const [],
             incidentMarkers: [

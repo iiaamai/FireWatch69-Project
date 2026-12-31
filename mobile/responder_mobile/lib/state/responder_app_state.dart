@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/app_config.dart';
 import '../data/seed_data.dart';
@@ -62,37 +61,9 @@ class ResponderAppState extends ChangeNotifier {
     _push.start(
       onOpen: (id) => unawaited(_openPushIncident(id)),
       onMessage: () => unawaited(refreshLiveData()),
+      onPermission: (granted) { pushPermissionDenied = !granted; notifyListeners(); },
     ),
   );
-
-  Future<void> _loadPushPreference() async {
-    try {
-      permissionPush =
-          (await SharedPreferences.getInstance()).getBool(
-            'firewatch_push_notifications_enabled',
-          ) ??
-          true;
-    } catch (_) {
-      permissionPush = true;
-    }
-  }
-
-  Future<void> _applyPushPreference(bool enabled) async {
-    try {
-      await (await SharedPreferences.getInstance()).setBool(
-        'firewatch_push_notifications_enabled',
-        enabled,
-      );
-    } catch (_) {
-      // Notification preference is optional; OS permission remains authoritative.
-    }
-    if (useMock) return;
-    if (enabled && signedIn) {
-      _startPush();
-    } else if (!enabled) {
-      await _push.stop();
-    }
-  }
 
   Future<void> _openPushIncident(String? id) async {
     if (!signedIn || id == null) return;
@@ -146,6 +117,7 @@ class ResponderAppState extends ChangeNotifier {
   bool permissionGps = true;
   bool permissionLiveLocation = true;
   bool permissionPush = true;
+  bool pushPermissionDenied = false;
   bool permissionCamera = false;
   bool permissionStatusUpdates = true;
 
@@ -211,8 +183,7 @@ class ResponderAppState extends ChangeNotifier {
       profile = profileFromApiUser(user);
       signedIn = true;
       notifyListeners();
-      await _loadPushPreference();
-      if (permissionPush) _startPush();
+      _startPush();
       unawaited(refreshLiveData());
     } on ApiException catch (e) {
       if (generation != _sessionGeneration) return;
@@ -264,8 +235,7 @@ class ResponderAppState extends ChangeNotifier {
     profile = profileFromApiUser(user);
     signedIn = true;
     tab = AppTab.incidents;
-    await _loadPushPreference();
-    if (permissionPush) _startPush();
+    _startPush();
     await refreshLiveData();
     notifyListeners();
   }
@@ -441,6 +411,7 @@ class ResponderAppState extends ChangeNotifier {
 
   void setTrackingForeground(bool foreground) {
     _trackingForeground = foreground;
+    if (foreground && signedIn && !useMock) unawaited(_refreshPushPermission());
     if (!foreground) {
       _routeTimer?.cancel();
       _routeTimer = null;
@@ -456,6 +427,13 @@ class ResponderAppState extends ChangeNotifier {
       }
       _syncTracking();
     }
+  }
+
+  Future<void> _refreshPushPermission() async {
+    final granted = await _push.notificationPermissionGranted();
+    if (!signedIn) return;
+    if (granted != null) { pushPermissionDenied = !granted; notifyListeners(); }
+    _startPush();
   }
 
   void _syncTracking() {
@@ -597,8 +575,7 @@ class ResponderAppState extends ChangeNotifier {
       case 'live_location':
         permissionLiveLocation = value;
       case 'push':
-        permissionPush = value;
-        unawaited(_applyPushPreference(value));
+        permissionPush = true;
       case 'camera':
         permissionCamera = value;
       case 'status_updates':
@@ -778,9 +755,9 @@ class ResponderAppState extends ChangeNotifier {
             generation != _sessionGeneration ||
             routeSession != _navigationStartedAt)
           return;
-        navigationRouteError = denied
+        navigationRouteError = _routeLocation.lastFailure ?? (denied
             ? 'Location permission denied. Allow location access in device settings, then retry.'
-            : 'Current location unavailable. Check GPS and retry.';
+            : 'Current location unavailable. Check GPS and retry.');
         notifyListeners();
         return;
       }

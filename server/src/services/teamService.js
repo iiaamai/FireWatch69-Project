@@ -292,7 +292,7 @@ export async function assignTeamToIncident(incidentId, teamIds, actorId) {
   await incident.save();
 
   await Promise.all(createdAssignments.map((assignment) => notifyResponders({
-    type: 'dispatched', title: 'New incident assignment', message: `Your team was assigned to ${incident.incidentCode}.`, incidentId: incident._id,
+    type: 'dispatched', title: 'New incident assignment', message: `Your team was assigned to ${incident.incidentCode}. Respond immediately.`, incidentId: incident._id,
   }, assignment.responders))).catch(() => {});
   if (createdAssignments.length) {
     await notifyReportOwner({ type: 'dispatched', title: 'Response dispatched', message: `A response team was dispatched to ${incident.incidentCode}.`, incidentId: incident._id }, incident.reportedBy).catch(() => {});

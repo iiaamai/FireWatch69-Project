@@ -69,6 +69,13 @@ class _ManilaMapState extends State<ManilaMap> {
 
   Future<void> _onMapCreated(MapboxMap map) async {
     _map = map;
+    await map.compass.updateSettings(CompassSettings(
+      position: OrnamentPosition.BOTTOM_RIGHT,
+      marginRight: 16,
+      marginBottom: widget.height == null ? 96 : 16,
+      clickable: true,
+      fadeWhenFacingNorth: false,
+    ));
     if (widget.onLocationPick != null) {
       map.addInteraction(
         TapInteraction.onMap((event) {

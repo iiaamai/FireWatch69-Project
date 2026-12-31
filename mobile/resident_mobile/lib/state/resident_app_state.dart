@@ -15,6 +15,7 @@ import '../services/incident_api_service.dart';
 import '../services/mock_auth_service.dart';
 import '../services/session_guard.dart';
 import '../services/push_notifications_service.dart';
+import '../services/sos_location.dart';
 import '../utils/incident_api_map.dart';
 import '../utils/user_facing_error.dart';
 
@@ -49,43 +50,80 @@ class ResidentAppState extends ChangeNotifier {
   final PushNotificationsService _push = PushNotificationsService(
     platform: 'resident_android',
   );
-  bool notificationsEnabled = true;
+  bool pushPermissionDenied = false;
+  bool nearbyAlertsEnabled = false;
+  bool _foreground = true;
+  bool _nearbyBusy = false;
+  Timer? _nearbyTimer;
+  final HttpClient _nearbyHttp = HttpClient();
 
-  Future<void> _loadNotificationPreference() async {
+  Future<void> _loadNearbyPreference() async {
     try {
-      notificationsEnabled =
-          (await SharedPreferences.getInstance()).getBool(
-            'firewatch_push_notifications_enabled',
-          ) ??
-          true;
-    } catch (_) {
-      notificationsEnabled = true;
-    }
+      nearbyAlertsEnabled = (await SharedPreferences.getInstance()).getBool('firewatch_nearby_alerts_enabled') ?? false;
+    } catch (_) { nearbyAlertsEnabled = false; }
+    _syncNearbyAlerts();
   }
 
-  Future<void> setNotificationsEnabled(bool enabled) async {
-    notificationsEnabled = enabled;
+  Future<void> setNearbyAlertsEnabled(bool enabled) async {
+    nearbyAlertsEnabled = enabled;
     notifyListeners();
+    try { await (await SharedPreferences.getInstance()).setBool('firewatch_nearby_alerts_enabled', enabled); } catch (_) {}
+    _syncNearbyAlerts();
+  }
+
+  void setAppForeground(bool foreground) {
+    _foreground = foreground;
+    if (foreground && isVerified) unawaited(_refreshPushPermission());
+    _syncNearbyAlerts();
+  }
+
+  Future<void> _refreshPushPermission() async {
+    final granted = await _push.notificationPermissionGranted();
+    if (!isVerified) return;
+    if (granted != null) { pushPermissionDenied = !granted; notifyListeners(); }
+    _startPush();
+  }
+
+  void _syncNearbyAlerts() {
+    _nearbyTimer?.cancel();
+    _nearbyTimer = null;
+    if (useMock || !isVerified || !nearbyAlertsEnabled || !_foreground) {
+      if (!useMock && _userId != null) unawaited(_clearNearbyPresence());
+      return;
+    }
+    unawaited(_publishNearbyPresence());
+    _nearbyTimer = Timer.periodic(const Duration(seconds: 20), (_) => unawaited(_publishNearbyPresence()));
+  }
+
+  Future<void> _clearNearbyPresence() async {
+    try { await _nearbyHttp.postJson('/notifications/nearby-presence', body: {'enabled': false}); } catch (_) {}
+  }
+
+  Future<void> _publishNearbyPresence() async {
+    if (_nearbyBusy || !isVerified || !_foreground || !nearbyAlertsEnabled || screen.name == AppRouteName.report) return;
+    _nearbyBusy = true;
+    final userId = _userId;
     try {
-      await (await SharedPreferences.getInstance()).setBool(
-        'firewatch_push_notifications_enabled',
-        enabled,
-      );
-    } catch (_) {
-      // Notification preference is optional; OS permission remains authoritative.
-    }
-    if (useMock) return;
-    if (enabled && isVerified) {
-      _startPush();
-    } else if (!enabled) {
-      await _push.stop();
-    }
+      final fix = await currentSosLocation();
+      if (userId != _userId || !_foreground || !nearbyAlertsEnabled) return;
+      if (fix == null || fix.accuracyMeters > 100) {
+        await _clearNearbyPresence();
+        return;
+      }
+      await _nearbyHttp.postJson('/notifications/nearby-presence', body: {
+        'enabled': true, 'longitude': fix.point.longitude, 'latitude': fix.point.latitude,
+        'accuracyMeters': fix.accuracyMeters,
+      });
+      if (userId != _userId || !_foreground || !nearbyAlertsEnabled) await _clearNearbyPresence();
+    } catch (_) { await _clearNearbyPresence(); }
+    finally { _nearbyBusy = false; }
   }
 
   void _startPush() => unawaited(
     _push.start(
       onOpen: (id) => unawaited(_openPushIncident(id)),
       onMessage: () => unawaited(refreshLiveData()),
+      onPermission: (granted) { pushPermissionDenied = !granted; notifyListeners(); },
     ),
   );
 
@@ -94,6 +132,8 @@ class ResidentAppState extends ChangeNotifier {
     await refreshLiveData();
     if (isVerified && myReports.any((report) => report.id == id)) {
       navigate(AppRoute.detail(id));
+    } else if (isVerified && _notifiedMapIncidents.any((incident) => incident.id == id)) {
+      goTab(AppRoute.map(focusId: id));
     }
   }
 
@@ -124,6 +164,22 @@ class ResidentAppState extends ChangeNotifier {
 
   List<Incident> _nearbyCatalog = [];
   List<Incident> _notifiedMapIncidents = [];
+  List<Map<String, dynamic>> _inboxNotifications = [];
+  List<Map<String, dynamic>> get inboxNotifications => _inboxNotifications;
+
+  Future<void> openNotification(Map<String, dynamic> notification) async {
+    if (!isVerified) return;
+    final id = notification['id'];
+    if (id is String) {
+      try { await _nearbyHttp.patchJson('/notifications/$id/read', body: {}); } catch (_) {}
+    }
+    final incidentId = notification['relatedIncident'];
+    if (incidentId is String) {
+      await _openPushIncident(incidentId);
+    } else {
+      await refreshLiveData();
+    }
+  }
   String? _mapAlertRecipient;
 
   List<Incident> get mapIncidents {
@@ -222,8 +278,8 @@ class ResidentAppState extends ChangeNotifier {
         ..clear()
         ..add(const AppRoute.home());
       notifyListeners();
-      await _loadNotificationPreference();
-      if (notificationsEnabled) _startPush();
+      _startPush();
+      await _loadNearbyPreference();
       unawaited(refreshLiveData());
     } on ApiException catch (e) {
       if (generation != _sessionGeneration) return;
@@ -254,8 +310,8 @@ class ResidentAppState extends ChangeNotifier {
       _userId = user['id'] as String?;
       profile = profileFromApiUser(user);
       role = AppRole.verified;
-      await _loadNotificationPreference();
-      if (notificationsEnabled) _startPush();
+      _startPush();
+      await _loadNearbyPreference();
       await refreshLiveData();
     }
     _stack
@@ -305,6 +361,8 @@ class ResidentAppState extends ChangeNotifier {
 
   Future<void> signOut() async {
     _sessionGeneration++;
+    _nearbyTimer?.cancel();
+    await _clearNearbyPresence();
     if (!useMock) await _push.stop();
     role = null;
     liveLoading = false;
@@ -324,6 +382,7 @@ class ResidentAppState extends ChangeNotifier {
     _trackingRequestInFlight = false;
     _mapAlertRecipient = null;
     _notifiedMapIncidents = [];
+    _inboxNotifications = [];
     myIncident = null;
     _guestLiveCredential = null;
     _bannerTimer?.cancel();
@@ -351,6 +410,13 @@ class ResidentAppState extends ChangeNotifier {
     notifyListeners();
     try {
       if (isVerified && _userId != null) {
+        try {
+          final response = await _nearbyHttp.getJson('/notifications', query: {'page': '1', 'limit': '50'});
+          if (generation == _sessionGeneration) {
+            _inboxNotifications = (response['data']['notifications'] as List<dynamic>? ?? [])
+                .whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+          }
+        } catch (_) { if (generation == _sessionGeneration) _inboxNotifications = []; }
         await _refreshPublicCatalog(authenticated: true);
         if (generation != _sessionGeneration ||
             !isVerified ||
@@ -621,6 +687,7 @@ class ResidentAppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    _nearbyTimer?.cancel();
     _bannerTimer?.cancel();
     super.dispose();
   }

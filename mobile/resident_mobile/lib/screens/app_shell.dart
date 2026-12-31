@@ -41,6 +41,11 @@ class AppShell extends StatelessWidget {
       child: SafeArea(
         child: Column(
           children: [
+            if (app.isVerified && app.pushPermissionDenied)
+              const Material(color: Colors.amber, child: SafeArea(child: Padding(
+                padding: EdgeInsets.all(8),
+                child: Text('FireWatch alerts are disabled. Enable notifications for this app in Android Settings.'),
+              ))),
             if (app.bannerText != null)
               Material(
                 color: Fw69Colors.neutralActive,
