@@ -34,12 +34,21 @@ test('responder can publish latest assigned location and officials can read it',
   assert.equal(read.status, 200);
   assert.deepEqual(read.body.data.locations[0].coordinates, [120.975, 14.615]);
   assert.equal(read.body.data.locations[0].responderName, 'Tracker');
+  const routeBody = { incidentId: incident._id.toString(), assignmentId: assignment._id.toString(), coordinates: [[120.975, 14.615], [120.97, 14.61]], distanceMeters: 900, durationSeconds: 180 };
+  const routeWrite = await request(app).post('/api/tracking/responders/me/route').set('Authorization', `Bearer ${responderLogin.body.data.accessToken}`).send(routeBody);
+  assert.equal(routeWrite.status, 200);
+  const wrongDestination = await request(app).post('/api/tracking/responders/me/route').set('Authorization', `Bearer ${responderLogin.body.data.accessToken}`).send({ ...routeBody, coordinates: [[120.975, 14.615], [121.02, 14.65]] });
+  assert.equal(wrongDestination.status, 400);
+  const routeRead = await request(app).get('/api/tracking/active/responders').set('Authorization', `Bearer ${officialToken}`);
+  assert.equal(routeRead.body.data.locations[0].route.durationSeconds, 180);
   const stale = await request(app).post('/api/tracking/responders/me/location').set('Authorization', `Bearer ${responderLogin.body.data.accessToken}`).send({ incidentId: incident._id.toString(), assignmentId: assignment._id.toString(), coordinates: [120.976, 14.616], accuracyMeters: 10, capturedAt: new Date(Date.now() - 1000).toISOString() });
   assert.equal(stale.status, 409);
   incident.status = 'closed';
   await incident.save();
   const afterClose = await request(app).post('/api/tracking/responders/me/location').set('Authorization', `Bearer ${responderLogin.body.data.accessToken}`).send({ incidentId: incident._id.toString(), assignmentId: assignment._id.toString(), coordinates: [120.976, 14.616], accuracyMeters: 10, capturedAt: new Date().toISOString() });
   assert.equal(afterClose.status, 409);
+  const afterCloseRoute = await request(app).post('/api/tracking/responders/me/route').set('Authorization', `Bearer ${responderLogin.body.data.accessToken}`).send(routeBody);
+  assert.equal(afterCloseRoute.status, 409);
 });
 
 test('location writes reject invalid coordinates', async () => {
@@ -56,6 +65,8 @@ test('responder cannot publish a location for another responder assignment', asy
   const assignment = await Assignment.create({ incident: incident._id, team: team._id, responders: [assigned.user._id], status: 'en_route' });
   const response = await request(app).post('/api/tracking/responders/me/location').set('Authorization', `Bearer ${outsiderToken}`).send({ incidentId: incident._id.toString(), assignmentId: assignment._id.toString(), coordinates: [120.975, 14.615], accuracyMeters: 10, capturedAt: new Date().toISOString() });
   assert.equal(response.status, 403);
+  const route = await request(app).post('/api/tracking/responders/me/route').set('Authorization', `Bearer ${outsiderToken}`).send({ incidentId: incident._id.toString(), assignmentId: assignment._id.toString(), coordinates: [[120.975, 14.615], [120.97, 14.61]], distanceMeters: 900, durationSeconds: 180 });
+  assert.equal(route.status, 403);
 });
 
 test('resident cannot read responder locations', async () => {
@@ -94,6 +105,7 @@ test('resident reads only active responder positions for their own incident, inc
   assert.deepEqual(new Set(response.body.data.locations.map((row) => row.teamName)), new Set(['Alpha', 'Bravo']));
   assert.equal(response.body.data.locations.some((row) => row.stale), true);
   assert.equal(Object.hasOwn(response.body.data.locations[0], 'responderId'), false);
+  assert.equal(Object.hasOwn(response.body.data.locations[0], 'route'), false);
   assert.equal((await request(app).get(`/api/tracking/residents/me/incidents/${otherIncident._id}/responders`).set('Authorization', `Bearer ${ownerToken}`)).status, 404);
   assert.equal((await request(app).get(path).set('Authorization', `Bearer ${otherToken}`)).status, 404);
   assert.equal((await request(app).get(path).set('Authorization', `Bearer ${officialToken}`)).status, 403);

@@ -26,7 +26,8 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "firewatch/responder_location")
             .setMethodCallHandler { call, result ->
-                if (call.method != "current") result.notImplemented()
+                if (call.method == "permissionStatus") result.success(if (hasLocationPermission()) "granted" else "denied")
+                else if (call.method != "current") result.notImplemented()
                 else if (hasLocationPermission()) { permissionWasDeclined = false; locate(result) }
                 else if (permissionWasDeclined) result.success(null)
                 else {

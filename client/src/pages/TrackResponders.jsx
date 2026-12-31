@@ -78,6 +78,9 @@ export function TrackResponders() {
   const selected = teams.find((t) => t.id === selectedTeamId) ?? null;
   const selectedLocations = liveLocations.filter((location) => !selectedTeamId || location.teamId === selectedTeamId);
   const selectedResponderLocations = liveLocations.filter((location) => location.teamId === selectedTeamId);
+  const selectedRoute = !trackingError && selectedResponderLocations.find((location) =>
+    location.route?.updatedAt && trackingClock - Date.parse(location.route.updatedAt) < 120_000
+  )?.route;
   const assigned = incidents.find((i) => i.id === selected?.assignedIncidentId);
   const incidentFocus = incidents.find((i) => i.id === incidentParam);
   const active = incidents.filter((i) => isActiveIncident(i.status));
@@ -163,6 +166,7 @@ export function TrackResponders() {
 
       <section className="relative min-h-[520px]" aria-label="Live responder map">
         <IncidentMap
+          routeCoordinates={selectedRoute?.coordinates ?? []}
           className="h-full min-h-[520px]"
           mode="pins"
           points={active.filter((incident) => Array.isArray(incident.coordinates)).map((incident) => ({ id: incident.id, label: incident.incidentCode, coordinates: incident.coordinates, severity: incident.severity, active: true }))}
@@ -194,6 +198,11 @@ export function TrackResponders() {
               <div><dt className="eyebrow">Tracking</dt><dd className="text-neutral-text">{selectedResponderLocations.length ? (trackingClock - new Date(selectedResponderLocations[0].receivedAt).getTime() < 30_000 ? 'Live' : 'Stale') : 'Location unavailable'}</dd></div>
               <div><dt className="eyebrow">Last updated</dt><dd className="text-neutral-text">{selectedResponderLocations.length ? timeAgo(selectedResponderLocations[0].receivedAt) : '—'}</dd></div>
             </dl>
+            <p className="mt-3 text-sm text-neutral-text" role="status">
+              {selectedRoute
+                ? `Estimated route: ${Math.ceil(selectedRoute.durationSeconds / 60)} min · ${(selectedRoute.distanceMeters / 1000).toFixed(1)} km · updated ${timeAgo(selectedRoute.updatedAt)}`
+                : trackingError || 'Route and ETA unavailable until an assigned responder opens navigation.'}
+            </p>
             {selected.status === 'on_scene' && (
               <div className="mt-3 flex items-center gap-3 rounded-md border border-dashed border-primary-tint-1 bg-primary-tint-2 p-3 text-sm text-primary-shade-2">
                 <CameraIcon className="h-4 w-4 shrink-0" aria-hidden="true" />

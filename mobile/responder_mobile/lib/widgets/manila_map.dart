@@ -37,12 +37,14 @@ class ManilaMap extends StatefulWidget {
     this.interactive = false,
     this.incidentMarkers = const [],
     this.focus,
+    this.routePoints = const [],
   });
 
   final double? height;
   final bool interactive;
   final List<IncidentMarkerData> incidentMarkers;
   final IncidentPoint? focus;
+  final List<IncidentPoint> routePoints;
 
   @override
   ManilaMapState createState() => ManilaMapState();
@@ -50,6 +52,7 @@ class ManilaMap extends StatefulWidget {
 
 class ManilaMapState extends State<ManilaMap> {
   PointAnnotationManager? _manager;
+  PolylineAnnotationManager? _routeManager;
   CircleAnnotationManager? _rings;
   Timer? _pulseTimer;
   bool _reduceMotion = false;
@@ -85,12 +88,15 @@ class ManilaMapState extends State<ManilaMap> {
       }
       final rings = await map.annotations.createCircleAnnotationManager();
       final manager = await map.annotations.createPointAnnotationManager();
+      final routeManager = await map.annotations.createPolylineAnnotationManager();
       await manager.setIconAllowOverlap(true);
       await manager.setIconIgnorePlacement(true);
       if (!mounted || _map != map) return;
       _manager = manager;
+      _routeManager = routeManager;
       _rings = rings;
       _syncPoints();
+      _syncRoute();
     } on Exception {
       // The platform view can close while its controller is initializing.
     }
@@ -145,6 +151,36 @@ class ManilaMapState extends State<ManilaMap> {
     });
   }
 
+  void _syncRoute() {
+    final manager = _routeManager;
+    if (manager == null) return;
+    final points = List<IncidentPoint>.of(widget.routePoints);
+    unawaited(() async {
+      try {
+        await manager.deleteAll();
+        if (!mounted || points.length < 2) return;
+        await manager.create(PolylineAnnotationOptions(
+          geometry: LineString(coordinates: points.map((point) => Position(point.longitude, point.latitude)).toList()),
+          lineColor: 0xFF0369A1,
+          lineWidth: 6,
+          lineOpacity: 0.9,
+        ));
+        final map = _map;
+        if (map != null && widget.interactive) {
+          final camera = await map.cameraForCoordinates(
+            [_geo(points.first), _geo(points.last)],
+            MbxEdgeInsets(top: 110, left: 28, bottom: 280, right: 28),
+            0,
+            0,
+          );
+          if (mounted) await map.setCamera(camera);
+        }
+      } on Exception {
+        // The map may have closed while route annotations were updating.
+      }
+    }());
+  }
+
   void _startPulse() {
     _pulseTimer?.cancel();
     _pulseTimer = Timer.periodic(const Duration(milliseconds: 100), (timer) async {
@@ -188,6 +224,7 @@ class ManilaMapState extends State<ManilaMap> {
     if (!listEquals(oldWidget.incidentMarkers, widget.incidentMarkers)) {
       _syncPoints();
     }
+    if (!listEquals(oldWidget.routePoints, widget.routePoints)) _syncRoute();
     final focus = widget.focus;
     final map = _map;
     if (focus != null && focus != oldWidget.focus && map != null) {

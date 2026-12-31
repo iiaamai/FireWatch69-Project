@@ -5,6 +5,14 @@ import '../models/incident_point.dart';
 class ResponderLocationService {
   static const _channel = MethodChannel('firewatch/responder_location');
 
+  Future<bool> permissionDenied() async {
+    try {
+      return await _channel.invokeMethod<String>('permissionStatus') == 'denied';
+    } on Exception {
+      return false;
+    }
+  }
+
   Future<({IncidentPoint point, double accuracyMeters})?> current() async {
     try {
       final result = await _channel.invokeMapMethod<String, Object?>('current').timeout(const Duration(seconds: 15));

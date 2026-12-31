@@ -9,6 +9,12 @@ const responderLocationSchema = new mongoose.Schema({
   accuracyMeters: { type: Number, min: 0, required: true },
   capturedAt: { type: Date, required: true },
   receivedAt: { type: Date, required: true, default: Date.now },
+  route: {
+    coordinates: { type: [[Number]], default: undefined },
+    distanceMeters: { type: Number, default: null },
+    durationSeconds: { type: Number, default: null },
+    updatedAt: { type: Date, default: null },
+  },
 }, { timestamps: true });
 
 responderLocationSchema.index({ assignment: 1, responder: 1 }, { unique: true });
@@ -24,6 +30,12 @@ responderLocationSchema.methods.toAuthorizedJSON = function toAuthorizedJSON() {
     accuracyMeters: this.accuracyMeters,
     capturedAt: this.capturedAt.toISOString(),
     receivedAt: this.receivedAt.toISOString(),
+    route: this.route?.updatedAt ? {
+      coordinates: this.route.coordinates,
+      distanceMeters: this.route.distanceMeters,
+      durationSeconds: this.route.durationSeconds,
+      updatedAt: this.route.updatedAt.toISOString(),
+    } : null,
   };
 };
 

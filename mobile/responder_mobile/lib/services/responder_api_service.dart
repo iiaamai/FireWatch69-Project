@@ -51,6 +51,16 @@ class ResponderTrackingApiService {
     final rows = body['data']['locations'] as List<dynamic>? ?? [];
     return rows.map((row) => Map<String, dynamic>.from(row as Map)).toList();
   }
+
+  Future<void> publishRoute({required String incidentId, required String assignmentId, required List<List<double>> coordinates, required double distanceMeters, required double durationSeconds}) async {
+    await _http.postJson('/tracking/responders/me/route', body: {
+      'incidentId': incidentId,
+      'assignmentId': assignmentId,
+      'coordinates': coordinates,
+      'distanceMeters': distanceMeters,
+      'durationSeconds': durationSeconds,
+    });
+  }
 }
 
 class ResponderIncidentApiService {

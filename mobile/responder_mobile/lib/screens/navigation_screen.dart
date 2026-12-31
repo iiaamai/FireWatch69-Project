@@ -17,6 +17,7 @@ class NavigationScreen extends StatelessWidget {
     final state = ResponderScope.of(context);
     final incident = state.detailIncident;
     if (incident == null) return const SizedBox.shrink();
+    if (!state.useMock) return _LiveNavigationScreen(state: state, incident: incident);
 
     final phase = state.navigationPhase;
     final showArrival = state.showNavigationArrival;
@@ -147,6 +148,80 @@ class NavigationScreen extends StatelessWidget {
     if (ok == true && context.mounted) {
       await state.confirmNavigationOnScene(incidentId);
     }
+  }
+}
+
+class _LiveNavigationScreen extends StatelessWidget {
+  const _LiveNavigationScreen({required this.state, required this.incident});
+
+  final ResponderAppState state;
+  final AssignedIncident incident;
+
+  @override
+  Widget build(BuildContext context) {
+    final route = state.navigationRoute;
+    final destination = state.navigationDestination ?? incident.currentMapPoint;
+    final eta = route == null ? null : (route.durationSeconds / 60).ceil();
+    final distance = route == null ? null : (route.distanceMeters / 1000).toStringAsFixed(1);
+    return Material(
+      color: Fw69Colors.neutralBg,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ManilaMap(
+            interactive: true,
+            focus: destination,
+            routePoints: route?.coordinates ?? const [],
+            incidentMarkers: [
+              if (destination case final point?) (point: point, severity: incident.severity.name, active: true, responder: false),
+              if (state.navigationOrigin case final point?) (point: point, severity: 'low', active: false, responder: true),
+            ],
+          ),
+          SafeArea(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: Padding(
+                padding: EdgeInsets.all(12.w),
+                child: Material(
+                  color: Fw69Colors.neutralSurface,
+                  borderRadius: BorderRadius.circular(12.r),
+                  child: Padding(
+                    padding: EdgeInsets.all(12.w),
+                    child: Row(children: [
+                      IconButton(onPressed: state.endNavigation, icon: const Icon(Icons.arrow_back), tooltip: 'End navigation'),
+                      Expanded(child: Text('Route to ${incident.incidentCode}', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16.sp))),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: SafeArea(
+              top: false,
+              child: Material(
+                color: Fw69Colors.neutralSurface,
+                elevation: 10,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+                child: Padding(
+                  padding: EdgeInsets.all(18.w),
+                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Text(eta == null ? 'Route unavailable' : '$eta min · $distance km', style: TextStyle(fontSize: 22.sp, fontWeight: FontWeight.w800)),
+                    SizedBox(height: 6.h),
+                    Text(state.navigationRouteError ?? (state.navigationRouteLoading ? 'Calculating route…' : 'Estimated travel time; check conditions on the road.'), style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted)),
+                    SizedBox(height: 10.h),
+                    OutlinedButton(onPressed: state.navigationRouteLoading ? null : () => state.refreshNavigationRoute(force: true), child: const Text('Recalculate route')),
+                    SizedBox(height: 8.h),
+                    FilledButton(onPressed: () => NavigationScreen._confirmOnScene(context, state, incident.id), child: const Text('Mark On Scene')),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

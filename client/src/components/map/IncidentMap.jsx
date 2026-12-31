@@ -8,6 +8,7 @@ import { parseMapBounds } from '../../utils/mapBounds.js';
 const accessToken = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN?.trim();
 const EMPTY = [];
 const HEAT_ID = 'firewatch-active-incident-density';
+const ROUTE_ID = 'firewatch-assigned-response-route';
 const cameraBounds = parseMapBounds(import.meta.env.VITE_MAP_BOUNDS_ENABLED, import.meta.env.VITE_MAP_BOUNDS_GEOJSON)?.cameraBounds;
 
 export function IncidentMap({
@@ -16,6 +17,7 @@ export function IncidentMap({
   mode = 'base',
   points = EMPTY,
   responders = EMPTY,
+  routeCoordinates = EMPTY,
   focus,
   onSelectIncident,
   onSelectPoint,
@@ -170,6 +172,21 @@ export function IncidentMap({
       entry.marker.getElement().setAttribute('aria-label', `${responder.responderName}, ${responder.teamName}, last updated ${responder.receivedAt}`);
     }
   }, [state, mode, points, responders, onSelectIncident, onSelectPoint]);
+
+  useEffect(() => {
+    if (state !== 'ready' || !map.current) return;
+    const instance = map.current;
+    const valid = Array.isArray(routeCoordinates) && routeCoordinates.length >= 2 && routeCoordinates.every((point) =>
+      Array.isArray(point) && point.length === 2 && Number.isFinite(point[0]) && Number.isFinite(point[1])
+    );
+    const data = { type: 'FeatureCollection', features: valid ? [{ type: 'Feature', geometry: { type: 'LineString', coordinates: routeCoordinates }, properties: {} }] : [] };
+    const source = instance.getSource(ROUTE_ID);
+    if (source) source.setData(data);
+    else {
+      instance.addSource(ROUTE_ID, { type: 'geojson', data });
+      instance.addLayer({ id: ROUTE_ID, type: 'line', source: ROUTE_ID, paint: { 'line-color': '#0369a1', 'line-width': 5, 'line-opacity': 0.9 } });
+    }
+  }, [state, routeCoordinates]);
 
   useEffect(() => {
     if (state === 'ready' && Number.isFinite(focusLng) && Number.isFinite(focusLat)) {

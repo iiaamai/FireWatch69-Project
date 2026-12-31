@@ -11,7 +11,7 @@ const ACTIVE_ASSIGNMENTS = [ASSIGNMENT_STATUS.ASSIGNED, ASSIGNMENT_STATUS.ACCEPT
 const CLOSED_INCIDENTS = [INCIDENT_STATUS.RESOLVED, INCIDENT_STATUS.CLOSED, INCIDENT_STATUS.REJECTED];
 
 async function assertTrackableIncident(incidentId) {
-  const incident = await Incident.findById(incidentId).select('status recordStatus');
+  const incident = await Incident.findById(incidentId).select('status recordStatus location');
   if (!incident || incident.recordStatus === RECORD_STATUS.ARCHIVED) throw new AppError('Incident not found', 404);
   if (CLOSED_INCIDENTS.includes(incident.status)) throw new AppError('Tracking is unavailable for this incident', 409);
   return incident;
@@ -51,6 +51,28 @@ export async function saveResponderLocation(user, { incidentId, assignmentId, co
     },
     { upsert: true, new: true, runValidators: true },
   );
+  return location.toAuthorizedJSON();
+}
+
+export async function saveResponderRoute(user, { incidentId, assignmentId, coordinates, distanceMeters, durationSeconds }) {
+  if (!isResponder(user.role)) throw new AppError('Insufficient permissions', 403);
+  const incident = await assertTrackableIncident(incidentId);
+  const assignment = await Assignment.findOne({
+    _id: assignmentId, incident: incidentId, responders: user._id,
+    status: { $in: ACTIVE_ASSIGNMENTS }, recordStatus: { $ne: RECORD_STATUS.ARCHIVED },
+  }).select('_id');
+  if (!assignment) throw new AppError('Responder is not assigned to this active incident', 403);
+  const location = await ResponderLocation.findOne({ assignment: assignment._id, responder: user._id });
+  if (!location || Date.now() - location.receivedAt.getTime() > 120000) throw new AppError('A fresh responder location is required', 409);
+  const near = (a, b) => {
+    const latitude = ((a[1] + b[1]) / 2) * Math.PI / 180;
+    return Math.hypot((a[0] - b[0]) * 111320 * Math.cos(latitude), (a[1] - b[1]) * 111320) <= 500;
+  };
+  if (!incident.location?.coordinates || !near(coordinates[0], location.location.coordinates) || !near(coordinates.at(-1), incident.location.coordinates)) {
+    throw new AppError('Route endpoints do not match the active response', 400);
+  }
+  location.route = { coordinates, distanceMeters, durationSeconds, updatedAt: new Date() };
+  await location.save();
   return location.toAuthorizedJSON();
 }
 
