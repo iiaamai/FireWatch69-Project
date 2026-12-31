@@ -34,5 +34,8 @@ export function getEnv() {
     livekitUrl: process.env.LIVEKIT_URL,
     livekitApiKey: process.env.LIVEKIT_API_KEY,
     livekitApiSecret: process.env.LIVEKIT_API_SECRET,
+    firebaseProjectId: process.env.FIREBASE_PROJECT_ID,
+    firebaseClientEmail: process.env.FIREBASE_CLIENT_EMAIL,
+    firebasePrivateKey: process.env.FIREBASE_PRIVATE_KEY,
   };
 }

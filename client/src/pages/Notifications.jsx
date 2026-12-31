@@ -12,10 +12,11 @@ import { fetchNotificationsPage } from '../services/notificationService.js';
 import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.js';
 import { toUserFacingMessage } from '../utils/userFacingError.js';
 import { ResetFiltersButton, listFilterResetPatch } from '../components/ResetFiltersButton.jsx';
+import { enableWebPush, disableWebPush } from '../services/webPush.js';
 
 const groups = {
   incidents: ['new_incident', 'verified', 'status_changed', 'contained', 'resolved'],
-  responders: ['dispatched', 'accepted', 'arrived', 'route_changed', 'gps_update'],
+  responders: ['dispatched', 'accepted', 'arrived', 'route_changed', 'gps_update', 'reinforcement_requested', 'reinforcement_assigned', 'reinforcement_reviewed', 'reinforcement_declined'],
   evacuation: ['center_status'],
 };
 
@@ -34,6 +35,15 @@ export function Notifications() {
   const [liveMeta, setLiveMeta] = useState(paginationMetaFromTotal(0, 1, TABLE_PAGE_SIZE));
   const [liveLoading, setLiveLoading] = useState(false);
   const [liveError, setLiveError] = useState(null);
+  const [pushMessage, setPushMessage] = useState('');
+  const [pushEnabled, setPushEnabled] = useState(() => Boolean(window.localStorage.getItem('firewatch_push_token')));
+  const [pushRefresh, setPushRefresh] = useState(0);
+
+  useEffect(() => {
+    const refresh = () => setPushRefresh((value) => value + 1);
+    window.addEventListener('firewatch:push', refresh);
+    return () => window.removeEventListener('firewatch:push', refresh);
+  }, []);
 
   const match = (type, read, f) =>
     f === 'all' ? true : f === 'unread' ? !read : groups[f].includes(type);
@@ -62,7 +72,7 @@ export function Notifications() {
     return () => {
       cancelled = true;
     };
-  }, [useMockData, params.page, params.filter]);
+  }, [useMockData, params.page, params.filter, pushRefresh]);
 
   const mockFiltered = useMemo(
     () => contextNotifications.filter((n) => match(n.type, n.read, params.filter)),
@@ -81,6 +91,23 @@ export function Notifications() {
         description="Real-time alerts for fire incidents, responder movement, and evacuation centers."
         actions={<Button variant="secondary" leftIcon={<CheckCheckIcon className="h-4 w-4" />} disabled={!unreadCount} onClick={markAllRead}>Mark all as read</Button>}
       />
+      {!useMockData && <div className="mb-3 flex items-center gap-3">
+        <Button variant="secondary" onClick={async () => {
+          try {
+            if (pushEnabled) {
+              await disableWebPush();
+              setPushEnabled(false);
+              setPushMessage('Browser notifications disabled.');
+            } else {
+              await enableWebPush();
+              setPushEnabled(true);
+              setPushMessage('Browser notifications enabled.');
+            }
+          }
+          catch (error) { setPushMessage(error.message || 'Browser notifications unavailable.'); }
+        }}>{pushEnabled ? 'Disable browser notifications' : 'Enable browser notifications'}</Button>
+        {pushMessage && <p role="status" className="text-sm text-neutral-text-muted">{pushMessage}</p>}
+      </div>}
       {liveError && <p className="mb-3 text-sm text-alert-critical-text">{liveError}</p>}
       <div className="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter notifications">
         {Object.keys(labels).map((f) => (

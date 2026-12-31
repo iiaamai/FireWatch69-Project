@@ -4,6 +4,7 @@ import { getClientEnv } from '../config/env.js';
 import { AuthContext } from './authContext.js';
 import { toUserFacingMessage } from '../utils/userFacingError.js';
 import { emitSessionExpired, onSessionExpired } from '../services/sessionEvents.js';
+import { disableWebPush, restoreWebPush } from '../services/webPush.js';
 
 const SESSION_CHECK_TIMEOUT_MS = 12_000;
 
@@ -15,6 +16,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     return onSessionExpired(() => {
+      void disableWebPush().catch(() => {});
       authService.logout();
       setUser(null);
       setError('Your session expired. Sign in again.');
@@ -72,6 +74,11 @@ export function AuthProvider({ children }) {
     });
   }, [user, useMock]);
 
+  const userId = user?.id;
+  useEffect(() => {
+    if (userId && !useMock) void restoreWebPush().catch(() => {});
+  }, [userId, useMock]);
+
   const login = useCallback(async (email, password) => {
     setLoading(true);
     setError(null);
@@ -90,8 +97,9 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
-  const logout = useCallback(() => {
-    authService.logout();
+  const logout = useCallback(async () => {
+    await disableWebPush().catch(() => {});
+    await authService.logout();
     setUser(null);
     setError(null);
   }, []);

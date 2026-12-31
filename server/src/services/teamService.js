@@ -20,6 +20,8 @@ import {
 } from '../utils/recordArchive.js';
 import { RECORD_STATUS } from '../constants/archive.js';
 import { ROLES, ACCOUNT_STATUS } from '../constants/roles.js';
+import { notifyOfficials, notifyResponders, notifyReportOwner } from './notificationEvents.js';
+import { createInAppNotification } from './notificationService.js';
 
 const ACTIVE_ASSIGNMENT_STATUSES = [
   ASSIGNMENT_STATUS.ASSIGNED,
@@ -289,6 +291,16 @@ export async function assignTeamToIncident(incidentId, teamIds, actorId) {
   }
   await incident.save();
 
+  await Promise.all(createdAssignments.map((assignment) => notifyResponders({
+    type: 'dispatched', title: 'New incident assignment', message: `Your team was assigned to ${incident.incidentCode}.`, incidentId: incident._id,
+  }, assignment.responders))).catch(() => {});
+  if (createdAssignments.length) {
+    await notifyReportOwner({ type: 'dispatched', title: 'Response dispatched', message: `A response team was dispatched to ${incident.incidentCode}.`, incidentId: incident._id }, incident.reportedBy).catch(() => {});
+    await Promise.all(requestedReinforcementAssignments.map((assignment) => notifyResponders({
+      type: 'reinforcement_assigned', title: 'Reinforcement assigned', message: `Additional response team assigned to ${incident.incidentCode}.`, incidentId: incident._id,
+    }, assignment.responders))).catch(() => {});
+  }
+
   const activeAssignments = await Assignment.find({ incident: incidentId, status: { $in: ACTIVE_ASSIGNMENT_STATUSES } });
   return {
     assignment: createdAssignments[0]?.toPublicJSON() ?? null,
@@ -332,5 +344,30 @@ export async function requestAssignmentReinforcement(assignmentId, payload, user
   assignment.reinforcementNotes =
     typeof payload.notes === 'string' && payload.notes.trim() ? payload.notes.trim() : null;
   await assignment.save();
+  const incident = await Incident.findById(assignment.incident).select('incidentCode');
+  await notifyOfficials({ type: 'reinforcement_requested', title: 'Reinforcement requested', message: `A responder requested another team for ${incident?.incidentCode ?? 'an incident'}.`, incidentId: assignment.incident }, user._id).catch(() => {});
+  return assignment.toPublicJSON();
+}
+
+export async function decideAssignmentReinforcement(assignmentId, approve, user) {
+  if (!TEAM_OFFICIAL_ROLES.includes(user.role)) throw new AppError('Insufficient permissions', 403);
+  if (typeof approve !== 'boolean') throw new AppError('An approval decision is required', 400);
+  const assignment = await Assignment.findById(assignmentId);
+  if (!assignment) throw new AppError('Assignment not found', 404);
+  assertNotArchivedRecord(assignment, 'Assignment');
+  if (!assignment.reinforcementRequested) throw new AppError('No reinforcement request is pending', 409);
+  assignment.reinforcementRequested = false;
+  if (!approve) assignment.reinforcementNotes = null;
+  await assignment.save();
+  const responders = await User.find({ _id: { $in: assignment.responders }, role: ROLES.RESPONDER, accountStatus: ACCOUNT_STATUS.ACTIVE }).select('_id');
+  const incident = await Incident.findById(assignment.incident).select('incidentCode');
+  await Promise.all(responders.map((responder) => createInAppNotification({
+    type: approve ? 'reinforcement_reviewed' : 'reinforcement_declined',
+    title: approve ? 'Reinforcement request reviewed' : 'Reinforcement request declined',
+    message: approve
+      ? `Your reinforcement request for ${incident?.incidentCode ?? 'the incident'} was approved and is being assigned.`
+      : `Your reinforcement request for ${incident?.incidentCode ?? 'the incident'} was declined.`,
+    incidentId: assignment.incident,
+  }, responder._id)));
   return assignment.toPublicJSON();
 }

@@ -29,7 +29,6 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   bool _location = true;
-  bool _notifications = true;
 
   Future<void> _editProfile(
     BuildContext context,
@@ -190,8 +189,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 icon: Icons.notifications_outlined,
                 title: 'Notifications',
                 subtitle: 'Alerts when your report status changes or there are fires nearby.',
-                value: _notifications,
-                onChanged: (v) => setState(() => _notifications = v),
+                value: app.notificationsEnabled,
+                onChanged: app.setNotificationsEnabled,
               ),
               const Divider(height: 1, color: Fw69Colors.neutralBorder),
               _ProfilePermissionRow(
@@ -571,16 +570,19 @@ class _ReportFireScreenState extends State<ReportFireScreen> {
   Future<void> _locate() async {
     final fix = await currentSosLocation();
     if (!mounted || _step != 'locating') return;
-    final usable = fix != null && fix.accuracyMeters <= 50 &&
+    final usable =
+        fix != null &&
+        fix.accuracyMeters <= 50 &&
         pointWithinMapBounds(fix.point, configuredMapBounds);
-    final canFrame = fix != null && pointWithinMapBounds(fix.point, configuredMapBounds);
+    final canFrame =
+        fix != null && pointWithinMapBounds(fix.point, configuredMapBounds);
     setState(() {
       _initialFocus = canFrame ? fix.point : null;
       _mapPoint = canFrame ? fix.point : null;
       _approximateLocation = canFrame && !usable;
       _locationHint = fix == null
           ? (hasMapboxPublicToken
-          ? 'Current location unavailable. Search or adjust the location manually.'
+                ? 'Current location unavailable. Search or adjust the location manually.'
                 : 'Current location and manual pin placement are unavailable. If you are in immediate danger, contact local emergency services.')
           : !canFrame
           ? 'Current location is outside the service area. Search or adjust the location.'
@@ -634,10 +636,7 @@ class _ReportFireScreenState extends State<ReportFireScreen> {
             });
           },
           onClose: _sending ? null : app.back,
-          onConfirm:
-              _sending ||
-                  _deliveryProblem != null ||
-                  point == null
+          onConfirm: _sending || _deliveryProblem != null || point == null
               ? null
               : () async {
                   final point = _mapPoint;
@@ -838,10 +837,7 @@ class _ReportConfirmStep extends StatelessWidget {
                   ),
                 ),
                 SizedBox(height: 16.h),
-                _ReportLocationMapCard(
-                  point: mapPoint,
-                  focus: mapFocus,
-                ),
+                _ReportLocationMapCard(point: mapPoint, focus: mapFocus),
                 TextButton.icon(
                   onPressed: onEditLocation,
                   icon: const Icon(Icons.edit_location_alt_outlined),
@@ -1721,10 +1717,7 @@ class _ReportCloseButton extends StatelessWidget {
 }
 
 class _ReportLocationMapCard extends StatelessWidget {
-  const _ReportLocationMapCard({
-    required this.point,
-    required this.focus,
-  });
+  const _ReportLocationMapCard({required this.point, required this.focus});
 
   final IncidentPoint? point;
   final IncidentPoint? focus;
@@ -1743,7 +1736,12 @@ class _ReportLocationMapCard extends StatelessWidget {
               focus: focus,
               incidentMarkers: [
                 if (point case final selected?)
-                  (point: selected, severity: 'high', active: false, responder: false),
+                  (
+                    point: selected,
+                    severity: 'high',
+                    active: false,
+                    responder: false,
+                  ),
               ],
             ),
             Positioned(

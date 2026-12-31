@@ -6,30 +6,31 @@ Scope: unimplemented core features only, within FireWatch's project context.
 Use E-ResQ as a reference for compatible reusable components and workflows.
 Implement mobile clients first, then Web, with the required API support.
 
-Prerequisite: finish the existing Flutter and end-to-end reinforcement QA.
 QA is tracked separately, not as new feature implementation:
 https://chatgpt.com/space/page_c0b6608094548191abf0e291cbfb2f2e
 
-1. MAPBOX - LIVE RESPONDER AND TEAM TRACKING [PLANNED / NEXT]
+1. MAPBOX - LIVE RESPONDER AND TEAM TRACKING [COMPLETE / QA PASSED]
 -----------------------------------------------------------
-- Capture and update the authorized responder's GPS location while an active
-  incident assignment is in progress. Agree foreground/background permission,
-  update frequency, accuracy, battery and offline policies before coding.
-- Store an authoritative timestamp, location accuracy and assignment scope
-  through the API. Stop collection/sharing when the assignment ends or is
-  removed; show last updated or unavailable instead of guessing a location.
-- Account for multiple teams on one incident and a maximum of one active
-  incident per team. Keep individual responder positions distinct from any
-  agreed team representative position.
-- Responder mobile: live own/team location and active incident map.
-- Web: authorized officials/admins see active response locations, assignment
-  and progress on Track Responders and relevant incident maps.
-- Resident/Guest: expose only permitted response progress for their own
-  incident; precise responder GPS is not public by default.
-- Acceptance: assigned locations update reliably, stale positions are
-  distinguishable, and unrelated accounts cannot read tracking data.
+- Implemented and manually tested across the responder mobile app, Web
+  official/admin views and the registered Resident's own active incident view.
+- The API scopes writes and reads to active assignments. Resident visibility
+  is limited to the authenticated owner of the active incident. Stale and
+  unavailable positions are surfaced; sharing is foreground-only and stops
+  when the assignment ends or the responder signs out.
+- Responder mobile sends foreground GPS fixes for active assignments and
+  displays distinct responder/team markers with live, stale or unavailable
+  state. Sharing stops when an assignment ends or the responder signs out.
+- Web officials/admins view active assigned responder positions on Track
+  Responders. Registered residents see responder positions only for their own
+  active incident; guests and unrelated accounts do not receive precise
+  responder locations.
+- The API validates coordinates and timestamps and scopes reads/writes to
+  currently active assignments. Multi-team incident assignment is supported.
+- Manual QA passed across the Web portal and both mobile apps per the user's
+  confirmation. The separate QA checklist remains the record for individual
+  test cases.
 
-2. MAPBOX - ROUTING, NAVIGATION AND ETA [PLANNED / AFTER TRACKING]
+2. MAPBOX - ROUTING, NAVIGATION AND ETA [PLANNED / NEXT]
 ----------------------------------------------------------------
 - Replace the Responder navigation preview with a real route from a usable
   current location to the incident's confirmed coordinates.

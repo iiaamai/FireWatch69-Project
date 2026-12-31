@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "110609749136",
+    "project_id": "firewatch-69",
+    "storage_bucket": "firewatch-69.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:110609749136:android:6a278928d015eba6a1b415",
+        "android_client_info": {
+          "package_name": "ph.barangay69.firewatch.resident_mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA4uaYZ78XUh1YvO0ZHNFMOTAhE2e20SFk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:110609749136:android:35858c3f5dc6d3b3a1b415",
+        "android_client_info": {
+          "package_name": "ph.barangay69.firewatch.responder_mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA4uaYZ78XUh1YvO0ZHNFMOTAhE2e20SFk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

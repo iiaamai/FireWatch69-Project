@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/app_config.dart';
 import '../data/seed_data.dart';
@@ -13,6 +14,7 @@ import '../services/http_client.dart';
 import '../services/incident_api_service.dart';
 import '../services/mock_auth_service.dart';
 import '../services/session_guard.dart';
+import '../services/push_notifications_service.dart';
 import '../utils/incident_api_map.dart';
 import '../utils/user_facing_error.dart';
 
@@ -44,6 +46,56 @@ class ResidentAppState extends ChangeNotifier {
   final AuthApiService _authApi;
   final IncidentApiService _incidentApi;
   final EvacuationApiService _evacuationApi;
+  final PushNotificationsService _push = PushNotificationsService(
+    platform: 'resident_android',
+  );
+  bool notificationsEnabled = true;
+
+  Future<void> _loadNotificationPreference() async {
+    try {
+      notificationsEnabled =
+          (await SharedPreferences.getInstance()).getBool(
+            'firewatch_push_notifications_enabled',
+          ) ??
+          true;
+    } catch (_) {
+      notificationsEnabled = true;
+    }
+  }
+
+  Future<void> setNotificationsEnabled(bool enabled) async {
+    notificationsEnabled = enabled;
+    notifyListeners();
+    try {
+      await (await SharedPreferences.getInstance()).setBool(
+        'firewatch_push_notifications_enabled',
+        enabled,
+      );
+    } catch (_) {
+      // Notification preference is optional; OS permission remains authoritative.
+    }
+    if (useMock) return;
+    if (enabled && isVerified) {
+      _startPush();
+    } else if (!enabled) {
+      await _push.stop();
+    }
+  }
+
+  void _startPush() => unawaited(
+    _push.start(
+      onOpen: (id) => unawaited(_openPushIncident(id)),
+      onMessage: () => unawaited(refreshLiveData()),
+    ),
+  );
+
+  Future<void> _openPushIncident(String? id) async {
+    if (!isVerified || id == null) return;
+    await refreshLiveData();
+    if (isVerified && myReports.any((report) => report.id == id)) {
+      navigate(AppRoute.detail(id));
+    }
+  }
 
   bool get useMock => AppConfig.useMock;
   bool restoringSession = !AppConfig.useMock;
@@ -170,6 +222,8 @@ class ResidentAppState extends ChangeNotifier {
         ..clear()
         ..add(const AppRoute.home());
       notifyListeners();
+      await _loadNotificationPreference();
+      if (notificationsEnabled) _startPush();
       unawaited(refreshLiveData());
     } on ApiException catch (e) {
       if (generation != _sessionGeneration) return;
@@ -200,6 +254,8 @@ class ResidentAppState extends ChangeNotifier {
       _userId = user['id'] as String?;
       profile = profileFromApiUser(user);
       role = AppRole.verified;
+      await _loadNotificationPreference();
+      if (notificationsEnabled) _startPush();
       await refreshLiveData();
     }
     _stack
@@ -232,6 +288,7 @@ class ResidentAppState extends ChangeNotifier {
 
   Future<void> signInGuest() async {
     liveError = null;
+    if (!useMock) await _push.stop();
     if (useMock) {
       await auth.continueAsGuest();
     } else {
@@ -248,6 +305,7 @@ class ResidentAppState extends ChangeNotifier {
 
   Future<void> signOut() async {
     _sessionGeneration++;
+    if (!useMock) await _push.stop();
     role = null;
     liveLoading = false;
     restoringSession = false;
@@ -294,7 +352,9 @@ class ResidentAppState extends ChangeNotifier {
     try {
       if (isVerified && _userId != null) {
         await _refreshPublicCatalog(authenticated: true);
-        if (generation != _sessionGeneration || !isVerified || _userId == null) {
+        if (generation != _sessionGeneration ||
+            !isVerified ||
+            _userId == null) {
           return;
         }
         final reports = await _incidentApi.fetchMyIncidents(_userId!);
@@ -650,7 +710,11 @@ class ResidentAppState extends ChangeNotifier {
   }
 
   Future<void> refreshOwnedIncidentTracking(String incidentId) async {
-    if (useMock || !isVerified || trackingIncidentId != incidentId || _trackingRequestInFlight) return;
+    if (useMock ||
+        !isVerified ||
+        trackingIncidentId != incidentId ||
+        _trackingRequestInFlight)
+      return;
     final incident = getIncident(incidentId);
     if (incident == null ||
         !incident.isMine ||

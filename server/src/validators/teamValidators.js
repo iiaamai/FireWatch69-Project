@@ -52,4 +52,5 @@ export const assignmentIdParamSchema = z.object({
 
 export const reinforcementRequestSchema = z.object({
   notes: z.string().trim().optional(),
-});
+  approve: z.boolean().optional(),
+}).refine((value) => value.approve !== undefined || value.notes !== undefined, 'Provide notes or an approval decision');

@@ -20,6 +20,8 @@ import { getActiveAssignmentForTeam } from './teamService.js';
 import { TEAM_AVAILABILITY } from '../constants/teams.js';
 import { PUBLIC_ACTIVE_INCIDENT_STATUSES } from '../constants/mobileAccess.js';
 import { applyMobileIncidentListFilter, assertResponderCanUpdateIncident } from './mobileAccessService.js';
+import { notifyOfficials, notifyReportOwner, notifyResponders } from './notificationEvents.js';
+import { User } from '../models/User.js';
 
 const ACTIVE_ASSIGNMENT_STATUSES = [
   ASSIGNMENT_STATUS.ASSIGNED,
@@ -207,6 +209,7 @@ export async function createIncident(payload, actorId) {
     await incident.save();
   }
 
+  await notifyOfficials({ type: 'new_incident', title: 'New SOS report', message: `Incident ${incident.incidentCode} needs review.`, incidentId: incident._id, severity: incident.severity }).catch(() => {});
   return enrichIncidentPublicJson(incident);
 }
 
@@ -249,6 +252,29 @@ export async function updateIncidentStatus(incidentId, { status, note, rejection
     newValue: { status },
     note: note ?? null,
   });
+
+  const statusLabels = {
+    [INCIDENT_STATUS.UNDER_REVIEW]: 'under review',
+    [INCIDENT_STATUS.VERIFIED]: 'verified',
+    [INCIDENT_STATUS.DISPATCHED]: 'response dispatched',
+    [INCIDENT_STATUS.RESPONDING]: 'responders are en route',
+    [INCIDENT_STATUS.ON_SCENE]: 'responders are on scene',
+    [INCIDENT_STATUS.CONTAINED]: 'fire contained',
+    [INCIDENT_STATUS.RESOLVED]: 'resolved',
+    [INCIDENT_STATUS.CLOSED]: 'closed',
+    [INCIDENT_STATUS.REJECTED]: 'rejected',
+  };
+  if (statusLabels[status]) {
+    const payload = { type: status, title: 'Incident update', message: `Incident ${incident.incidentCode}: ${statusLabels[status]}.`, incidentId: incident._id };
+    await notifyReportOwner(payload, incident.reportedBy).catch(() => {});
+    if ([INCIDENT_STATUS.DISPATCHED, INCIDENT_STATUS.RESPONDING, INCIDENT_STATUS.ON_SCENE, INCIDENT_STATUS.CONTAINED, INCIDENT_STATUS.RESOLVED, INCIDENT_STATUS.CLOSED, INCIDENT_STATUS.REJECTED].includes(status)) {
+      await notifyOfficials(payload, actorId).catch(() => {});
+    }
+    if ([INCIDENT_STATUS.RESPONDING, INCIDENT_STATUS.ON_SCENE, INCIDENT_STATUS.CONTAINED, INCIDENT_STATUS.RESOLVED].includes(status)) {
+      const active = await Assignment.find({ incident: incident._id, status: { $in: ACTIVE_ASSIGNMENT_STATUSES } }).select('responders');
+      await notifyResponders(payload, active.flatMap((assignment) => assignment.responders)).catch(() => {});
+    }
+  }
 
   return enrichIncidentPublicJson(incident);
 }

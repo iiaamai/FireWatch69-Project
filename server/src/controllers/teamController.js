@@ -11,6 +11,7 @@ import {
   restoreTeamById,
   updateTeam,
   requestAssignmentReinforcement,
+  decideAssignmentReinforcement,
 } from '../services/teamService.js';
 import { assertCanReadTeam } from '../services/mobileAccessService.js';
 
@@ -66,6 +67,8 @@ export const getAssignments = asyncHandler(async (req, res) => {
 });
 
 export const patchAssignmentReinforcement = asyncHandler(async (req, res) => {
-  const assignment = await requestAssignmentReinforcement(req.params.assignmentId, req.body, req.user);
+  const assignment = req.user.role === 'responder'
+    ? await requestAssignmentReinforcement(req.params.assignmentId, req.body, req.user)
+    : await decideAssignmentReinforcement(req.params.assignmentId, req.body.approve, req.user);
   res.status(200).json({ success: true, data: { assignment } });
 });

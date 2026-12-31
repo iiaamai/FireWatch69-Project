@@ -50,6 +50,6 @@ Service bounds are deferred to the final Mapbox phase, after the other integrati
 
 - [ ] Keep production bounds off until the measured area is approved, staging QA passes, and rollout is explicitly approved.
 
-Baseline `b732668` introduced fire markers and optional bounds. The latest changes remove server-side SOS polygon validation and the Resident general-map clamp. Restore and verify both before enabling bounds. No approved production polygon is recorded here. Routing and live tracking remain deferred.
+Baseline `b732668` introduced fire markers and optional bounds. The latest changes remove server-side SOS polygon validation and the Resident general-map clamp. Restore and verify both before enabling bounds. No approved production polygon is recorded here. Live tracking and routing/ETA now exist in development; see the [consolidated QA checklist](qa_pending_checklist.md) for their current verification status.
 
 Repository references: [Mapbox plan](mapbox_integration_plan.md), [location picker](mapbox_location_picker.md), and [backlog](backlog/backlogs.txt).

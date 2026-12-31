@@ -315,6 +315,13 @@ export function AppDataProvider({ children }) {
     return () => window.clearInterval(poll);
   }, [useMockData, authUser, realtimeConnected, refreshIncidents]);
 
+  useEffect(() => {
+    if (useMockData || !authUser) return undefined;
+    const onPush = () => { void refreshNotifications().catch(() => {}); };
+    window.addEventListener('firewatch:push', onPush);
+    return () => window.removeEventListener('firewatch:push', onPush);
+  }, [useMockData, authUser, refreshNotifications]);
+
   const teamsForUi = useMemo(
     () => (useMockData ? teams : enrichTeamsWithIncidentPositions(teams, incidents)),
     [teams, incidents, useMockData],

@@ -24,6 +24,7 @@ Mapbox and Flutter follow-up:
 - mapbox_integration_plan.md (Web and Flutter integration)
 - mapbox_location_picker.md (E-ResQ reference and picker behavior)
 - mapbox_qa_and_boundary_checklist.md (device, Preview, and final bounds QA)
+- qa_pending_checklist.md (consolidated remaining QA across Web, Flutter, API, LiveKit, routing/ETA and Firebase)
 - backlog/backlogs.txt (session restore and Mapbox implementation status)
 
 Important:

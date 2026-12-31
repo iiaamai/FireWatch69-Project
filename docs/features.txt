@@ -50,9 +50,88 @@ E. Shared services
 - Map/geolocation service
 - Responder location service
 - Event/history service
-- Notification service
+- Notification service: in-app notifications and FCM push delivery
 - Analytics service
 
-Scope advice:
-- Implement a minimum viable end-to-end reporting and dispatch workflow first.
-- Confirm live video, guest verification, public responder tracking, and advanced risk analytics before committing to them as mandatory features.
+FIRST MVP SCOPE AND ACCEPTANCE
+==============================
+
+1. Account access and roles
+- Residents, responders, Barangay officials and admins sign in to their
+  intended client and can access only role-authorized features and data.
+- Expired sessions and sign-out remove access to protected information.
+- Acceptance: each role completes its intended workflow; unauthorized access
+  is denied.
+
+2. Resident and guest SOS reporting
+- Residents and guests submit an SOS with incident details and a selected
+  location. The client distinguishes a confirmed location from an unavailable
+  or approximate fix.
+- A confirmation receipt identifies the submitted report; duplicate taps do
+  not create duplicate incidents.
+- Acceptance: one explicit submission creates one incident with the submitted
+  coordinates and a server-confirmed receipt.
+
+3. Official incident management
+- Officials and admins review reports, update incident status and assign one
+  or more response teams. An active team is assigned to at most one active
+  incident; an incident may have multiple teams.
+- Status changes and response progress remain in incident history.
+- Acceptance: an official can move a report through dispatch and response
+  updates without losing its history.
+
+4. Responder mobile workflow
+- Responders view incidents assigned to their team, update response status and
+  request reinforcement. Officials or admins review requests and assign
+  available teams.
+- Acceptance: responders see their assignments and cannot access unrelated
+  assignments.
+
+5. Live incident video
+- A confirmed SOS can start a LiveKit stream. Authorized officials and
+  responders assigned to that incident can view it. Ending the stream or
+  losing authorization stops access.
+- Acceptance: reporter and authorized viewers use the incident's room;
+  unauthorized viewers cannot join.
+
+6. Responder location sharing
+- Responders share foreground location while FireWatch is open and an active
+  assignment exists. Officials and admins see active assigned positions; a
+  registered resident sees positions only for their own active incident.
+- Stale, unavailable and denied-location states are explicit. Sharing stops
+  when the assignment ends or the responder signs out.
+- Acceptance: incident ownership and assignment status determine access; stale
+  positions are never presented as current.
+
+7. Maps and location selection
+- Web and mobile show saved incident locations according to role permissions.
+  Location pickers save real coordinates; map or GPS failure does not create a
+  guessed point or prevent the rest of the incident workflow from working.
+- Acceptance: saved coordinates survive reload and role visibility is
+  respected.
+
+8. Push notifications
+- Residents receive notifications for meaningful updates to their own
+  incidents, including verification, dispatch, responder arrival and
+  resolution.
+- Responders receive new assignment and reinforcement-decision notifications.
+- Officials and admins receive new SOS and reinforcement-request
+  notifications.
+- A notification opens the relevant incident only when its recipient is
+  authorized. If push delivery fails or is unavailable, the incident and its
+  status remain available in-app and on the server.
+- Acceptance: test each role's notification triggers, recipient access, link to
+  the incident and behavior when push delivery fails.
+
+9. Minimum operational readiness
+- Focused automated and manual checks cover role access, SOS submission,
+  assignment, video access and responder tracking in Web and both mobile apps.
+- Production credentials and deployment-only settings stay out of client code.
+- Acceptance: the report-to-dispatch-to-responder-update workflow passes in
+  the intended test environment for each supported role.
+
+Deferred or separately gated work
+- Routing and ETA, hydrant workflows, client-approved service-area boundaries,
+  and LiveKit recording are outside this first MVP scope. Hydrants remain on
+  hold; service-area enforcement and recording require their existing client,
+  privacy, cost and QA approvals before implementation.
