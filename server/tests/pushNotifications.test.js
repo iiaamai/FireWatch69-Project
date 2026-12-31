@@ -5,6 +5,7 @@ import app from '../src/app.js';
 import { connectTestDb, clearTestDb, closeTestDb } from './helpers/db.js';
 import { createTestUser } from './helpers/factories.js';
 import { PushSubscription } from '../src/models/PushSubscription.js';
+import { registerPushTarget, sendPushForNotification } from '../src/services/pushService.js';
 import { Notification } from '../src/models/Notification.js';
 import { ROLES } from '../src/constants/roles.js';
 import { createIncident, updateIncidentStatus } from '../src/services/incidentService.js';
@@ -55,4 +56,58 @@ test('assignment and reinforcement produce responder and official alerts', async
   assert.equal(await Notification.countDocuments({ recipient: responder._id, type: 'dispatched' }), 1);
   await requestAssignmentReinforcement(result.assignment.id, { notes: 'Synthetic request' }, responder);
   assert.equal(await Notification.countDocuments({ recipient: official._id, type: 'reinforcement_requested' }), 1);
+});
+
+// Exercise the exact Admin payload without contacting FCM.
+test('FCM sends one tagged notification per Android target and data-only Web, scoped to recipient', async () => {
+  const owner = (await createTestUser({ email: 'push.payload@example.com', role: ROLES.REGISTERED_RESIDENT })).user;
+  const outsider = (await createTestUser({ email: 'push.payload.other@example.com', role: ROLES.REGISTERED_RESIDENT })).user;
+  const resident = 'synthetic-resident-fid-001';
+  const responder = 'synthetic-responder-fid-001';
+  const web = 'synthetic-web-target-001';
+  const other = 'synthetic-other-fid-001';
+  await registerPushTarget(owner._id, resident, 'resident_android');
+  await registerPushTarget(owner._id, resident, 'resident_android');
+  await registerPushTarget(owner._id, responder, 'responder_android');
+  await registerPushTarget(owner._id, web, 'web');
+  await registerPushTarget(outsider._id, other, 'resident_android');
+  const notification = await Notification.create({
+    recipient: owner._id, type: 'verified', title: 'Report update', body: 'Synthetic notification',
+  });
+  const messages = [];
+  await sendPushForNotification(notification, { send: async (message) => messages.push(message) });
+  assert.equal(messages.length, 3);
+  assert.deepEqual(new Set(messages.filter((m) => m.fid).map((m) => m.fid)), new Set([resident, responder]));
+  for (const payload of messages.filter((m) => m.fid)) {
+    assert.equal(payload.token, undefined);
+    assert.equal(payload.notification.title, 'Report update');
+    assert.equal(payload.android.priority, 'high');
+    assert.equal(payload.android.notification.channelId, 'firewatch_alerts');
+    assert.equal(payload.android.notification.tag, notification._id.toString());
+    assert.equal(payload.data.notificationId, notification._id.toString());
+  }
+  const webPayload = messages.find((m) => m.token === web);
+  assert.ok(webPayload);
+  assert.equal(webPayload.notification, undefined);
+  assert.ok(!messages.some((m) => m.fid === other));
+});
+
+test('invalid installation is pruned but transient FCM failures and other accounts are preserved', async () => {
+  const owner = (await createTestUser({ email: 'push.invalid@example.com', role: ROLES.RESPONDER })).user;
+  const outsider = (await createTestUser({ email: 'push.invalid.other@example.com', role: ROLES.RESPONDER })).user;
+  const bad = 'synthetic-invalid-installation';
+  const retry = 'synthetic-retry-installation';
+  const other = 'synthetic-outside-installation';
+  await registerPushTarget(owner._id, bad, 'responder_android');
+  await registerPushTarget(owner._id, retry, 'responder_android');
+  await registerPushTarget(outsider._id, other, 'responder_android');
+  const note = await Notification.create({ recipient: owner._id, type: 'dispatched', title: 'Assignment', body: 'Synthetic' });
+  await sendPushForNotification(note, {
+    send: async ({ fid }) => { throw Object.assign(new Error('synthetic'), {
+      code: fid === bad ? 'messaging/installation-id-not-registered' : 'messaging/server-unavailable',
+    }); },
+  });
+  assert.equal(await PushSubscription.countDocuments({ token: bad }), 0);
+  assert.equal(await PushSubscription.countDocuments({ token: retry }), 1);
+  assert.equal(await PushSubscription.countDocuments({ token: other }), 1);
 });

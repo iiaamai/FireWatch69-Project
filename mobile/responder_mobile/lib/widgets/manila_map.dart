@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -39,6 +40,8 @@ class ManilaMap extends StatefulWidget {
     this.focus,
     this.routePoints = const [],
     this.compassBottomInset,
+    this.driving = false,
+    this.drivingLocationAvailable = false,
   });
 
   final double? height;
@@ -47,6 +50,8 @@ class ManilaMap extends StatefulWidget {
   final IncidentPoint? focus;
   final List<IncidentPoint> routePoints;
   final double? compassBottomInset;
+  final bool driving;
+  final bool drivingLocationAvailable;
 
   @override
   ManilaMapState createState() => ManilaMapState();
@@ -63,6 +68,65 @@ class ManilaMapState extends State<ManilaMap> {
   MapboxMap? _map;
   Future<void> _updates = Future.value();
   int _revision = 0;
+  final _drivingViewport = ViewportController();
+  final _bearing = ValueNotifier<double>(0);
+  final _gestureSubscriptions = <StreamSubscription<MapContentGestureContext>>[];
+  bool _following = true;
+  int _drivingRevision = 0;
+
+  void _pauseFollowing() {
+    if (!mounted || !_following) return;
+    setState(() => _following = false);
+    _drivingViewport.moveTo(const IdleViewportState(), transition: null);
+  }
+
+  void _resumeFollowing() {
+    if (!widget.drivingLocationAvailable) return;
+    setState(() => _following = true);
+    _applyDrivingViewport();
+  }
+
+  void _applyDrivingViewport() {
+    _drivingViewport.moveTo(
+      FollowPuckViewportState(
+        zoom: 17,
+        pitch: 50,
+        bearing: const FollowPuckViewportStateBearingHeading(),
+        padding: MbxEdgeInsets(top: 125, left: 20, right: 20, bottom: 225),
+      ),
+    );
+  }
+
+  Future<void> _syncDrivingLocation() async {
+    final map = _map;
+    if (map == null || !widget.driving) return;
+    final revision = ++_drivingRevision;
+    final enabled = widget.drivingLocationAvailable;
+    try {
+      if (!enabled) {
+        _drivingViewport.moveTo(const IdleViewportState(), transition: null);
+      }
+      await map.location.updateSettings(LocationComponentSettings(
+        enabled: enabled,
+        puckBearingEnabled: true,
+        puckBearing: PuckBearing.HEADING,
+        showAccuracyRing: true,
+      ));
+      if (!mounted || map != _map || revision != _drivingRevision) return;
+      if (enabled && _following) _applyDrivingViewport();
+    } on Exception {
+      // The map may be closing or OS location permission may have changed.
+    }
+  }
+
+  Future<void> _resetNorth() async {
+    _pauseFollowing();
+    try {
+      await _map?.setCamera(CameraOptions(bearing: 0));
+    } on Exception {
+      // A disappearing map no longer needs to rotate.
+    }
+  }
 
   Point _geo(IncidentPoint point) =>
       Point(coordinates: Position(point.longitude, point.latitude));
@@ -80,6 +144,9 @@ class ManilaMapState extends State<ManilaMap> {
   Future<void> _onMapCreated(MapboxMap map) async {
     _map = map;
     await map.compass.updateSettings(CompassSettings(
+      // The driving compass explicitly exits heading follow before resetting
+      // north. Other maps retain their existing native compass.
+      enabled: !widget.driving,
       position: OrnamentPosition.BOTTOM_RIGHT,
       marginRight: 16,
       marginBottom: widget.compassBottomInset ?? (widget.height == null ? 96 : 16),
@@ -106,6 +173,23 @@ class ManilaMapState extends State<ManilaMap> {
       _rings = rings;
       _syncPoints();
       _syncRoute();
+      if (widget.driving) {
+        for (final subscription in _gestureSubscriptions) {
+          unawaited(subscription.cancel());
+        }
+        _gestureSubscriptions.clear();
+        for (final stream in [
+          map.gestures.pan.gestureEvents,
+          map.gestures.zoom.gestureEvents,
+          map.gestures.rotate.gestureEvents,
+          map.gestures.pitch.gestureEvents,
+        ]) {
+          _gestureSubscriptions.add(stream.listen((event) {
+            if (event.gestureState == GestureState.started) _pauseFollowing();
+          }));
+        }
+        unawaited(_syncDrivingLocation());
+      }
     } on Exception {
       // The platform view can close while its controller is initializing.
     }
@@ -175,7 +259,7 @@ class ManilaMapState extends State<ManilaMap> {
           lineOpacity: 0.9,
         ));
         final map = _map;
-        if (map != null && widget.interactive) {
+        if (map != null && widget.interactive && !widget.driving) {
           final camera = await map.cameraForCoordinates(
             [_geo(points.first), _geo(points.last)],
             MbxEdgeInsets(top: 110, left: 28, bottom: 280, right: 28),
@@ -224,6 +308,12 @@ class ManilaMapState extends State<ManilaMap> {
   @override
   void dispose() {
     _pulseTimer?.cancel();
+    for (final subscription in _gestureSubscriptions) {
+      unawaited(subscription.cancel());
+    }
+    _drivingViewport.dispose();
+    _bearing.dispose();
+    _drivingRevision++;
     super.dispose();
   }
 
@@ -236,7 +326,11 @@ class ManilaMapState extends State<ManilaMap> {
     if (!listEquals(oldWidget.routePoints, widget.routePoints)) _syncRoute();
     final focus = widget.focus;
     final map = _map;
-    if (focus != null && focus != oldWidget.focus && map != null) {
+    if (widget.driving &&
+        widget.drivingLocationAvailable != oldWidget.drivingLocationAvailable) {
+      unawaited(_syncDrivingLocation());
+    }
+    if (!widget.driving && focus != null && focus != oldWidget.focus && map != null) {
       unawaited(_focusMap(map, focus));
     }
   }
@@ -275,12 +369,16 @@ class ManilaMapState extends State<ManilaMap> {
           ? (longitude: 120.9865, latitude: 14.59)
           : (longitude: (bounds.southwest.longitude + bounds.northeast.longitude) / 2,
              latitude: (bounds.southwest.latitude + bounds.northeast.latitude) / 2);
-      content = MapAvailability(builder: (loaded, failed) => IgnorePointer(ignoring: !widget.interactive, child: MapWidget(
+      final platformMap = MapAvailability(builder: (loaded, failed) => IgnorePointer(ignoring: !widget.interactive, child: MapWidget(
         onMapLoadedListener: (_) => loaded(),
         onMapLoadErrorListener: (event) {
           if (event.type == MapLoadErrorType.STYLE) failed();
         },
         onMapCreated: _onMapCreated,
+        viewportController: widget.driving ? _drivingViewport : null,
+        onCameraChangeListener: widget.driving ? (event) {
+          if (mounted) _bearing.value = event.cameraState.bearing;
+        } : null,
         viewport: CameraViewportState(
           center: _geo(focus ?? defaultPoint),
           zoom: focus == null ? 11.8 : 14,
@@ -289,6 +387,50 @@ class ManilaMapState extends State<ManilaMap> {
         ),
         styleUri: MapboxStyles.MAPBOX_STREETS,
       )));
+      content = widget.driving ? Stack(
+        fit: StackFit.expand,
+        children: [
+          platformMap,
+          Positioned(
+            right: 16,
+            bottom: widget.compassBottomInset ?? 96,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!_following && widget.drivingLocationAvailable) ...[
+                  Material(
+                    shape: const CircleBorder(),
+                    color: Fw69Colors.neutralSurface,
+                    elevation: 2,
+                    child: IconButton(
+                      tooltip: 'Resume following my location',
+                      onPressed: _resumeFollowing,
+                      icon: const Icon(Icons.my_location),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                Material(
+                  shape: const CircleBorder(),
+                  color: Fw69Colors.neutralSurface,
+                  elevation: 2,
+                  child: IconButton(
+                    tooltip: 'Reset north',
+                    onPressed: _resetNorth,
+                    icon: ValueListenableBuilder<double>(
+                      valueListenable: _bearing,
+                      builder: (_, bearing, _) => Transform.rotate(
+                        angle: -bearing * math.pi / 180,
+                        child: const Icon(Icons.navigation, color: Fw69Colors.primary),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ) : platformMap;
     }
 
     final map = content;

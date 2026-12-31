@@ -29,6 +29,9 @@ class _ResponderAppState extends State<ResponderApp> with WidgetsBindingObserver
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Android's GPS permission dialog makes the app inactive without moving
+    // it to the background. Keep that one acquisition alive until answered.
+    if (state == AppLifecycleState.inactive) return;
     _state.setTrackingForeground(state == AppLifecycleState.resumed);
   }
 

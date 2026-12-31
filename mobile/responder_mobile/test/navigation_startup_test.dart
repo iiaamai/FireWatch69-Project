@@ -1,0 +1,147 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:responder_mobile/services/mapbox_directions_service.dart';
+import 'package:responder_mobile/services/responder_api_service.dart';
+import 'package:responder_mobile/state/responder_app_state.dart';
+
+const _channel = MethodChannel('firewatch/responder_location');
+const _incident = 'synthetic-incident';
+const _assignment = 'synthetic-assignment';
+
+class _Assignments extends AssignmentApiService {
+  @override
+  Future<List<Map<String, dynamic>>> fetchAssignments({int page = 1, int limit = 50}) async => [
+    {'id': _assignment, 'incidentId': _incident, 'status': 'assigned'},
+  ];
+}
+
+class _Incident extends ResponderIncidentApiService {
+  @override
+  Future<Map<String, dynamic>> fetchIncident(String id) async => {
+    'id': _incident,
+    'incidentCode': 'TEST-FIRE',
+    'status': 'dispatched',
+    'location': {'type': 'Point', 'coordinates': [120.97, 14.61]},
+  };
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchEvents(String id, {int limit = 30}) async => [];
+}
+
+class _Inbox extends NotificationApiService {
+  @override
+  Future<List<Map<String, dynamic>>> fetchNotifications({int page = 1, int limit = 50}) async => [];
+}
+
+class _Tracking extends ResponderTrackingApiService {
+  @override
+  Future<void> send({required String incidentId, required String assignmentId, required Map<String, dynamic> fix}) async {}
+
+  @override
+  Future<void> publishRoute({required String incidentId, required String assignmentId, required List<List<double>> coordinates, required double distanceMeters, required double durationSeconds}) async {}
+}
+
+Future<ResponderAppState> _state(http.Client client) async {
+  dotenv.testLoad(fileInput: 'USE_MOCK=false');
+  final state = ResponderAppState(
+    assignmentApi: _Assignments(),
+    incidentApi: _Incident(),
+    notificationApi: _Inbox(),
+    trackingApi: _Tracking(),
+    directions: MapboxDirectionsService(client: client, accessToken: 'pk.synthetic'),
+  );
+  state.signedIn = true;
+  state.permissionLiveLocation = false; // No shared-location requests in this fixture.
+  await state.refreshLiveData();
+  return state;
+}
+
+http.Response _route() => http.Response(jsonEncode({
+  'code': 'Ok',
+  'routes': [{
+    'distance': 900,
+    'duration': 180,
+    'geometry': {'coordinates': [[120.98, 14.6], [120.97, 14.61]]},
+  }],
+}), 200);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  tearDown(() => messenger.setMockMethodCallHandler(_channel, null));
+
+  test('opening navigation shows locating and requests Directions after delayed fix', () async {
+    var fixes = 0;
+    final secondFix = Completer<Map<String, Object?>>();
+    final firstRequested = Completer<void>();
+    messenger.setMockMethodCallHandler(_channel, (call) async {
+      if (call.method == 'cancel') return null;
+      fixes++;
+      if (fixes == 1) {
+        firstRequested.complete();
+        return {'error': 'timeout'};
+      }
+      return secondFix.future;
+    });
+    final routeRequested = Completer<void>();
+    final state = await _state(MockClient((request) async {
+      expect(request.url.path, contains('120.98,14.6;120.97,14.61'));
+      routeRequested.complete();
+      return _route();
+    }));
+    addTearDown(state.dispose);
+    await state.startNavigation(_incident);
+    await firstRequested.future;
+    expect(state.navigationFindingLocation, isTrue);
+    expect(state.navigationRoute, isNull);
+    secondFix.complete({'latitude': 14.6, 'longitude': 120.98, 'accuracy': 20.0});
+    await routeRequested.future.timeout(const Duration(seconds: 5));
+    final routeReady = Completer<void>();
+    void checkRoute() {
+      if (state.navigationRoute != null && !routeReady.isCompleted) routeReady.complete();
+    }
+    state.addListener(checkRoute);
+    checkRoute();
+    await routeReady.future.timeout(const Duration(seconds: 5));
+    state.removeListener(checkRoute);
+    expect(fixes, 2);
+    expect(state.navigationDrivingReady, isTrue);
+    expect(state.navigationRoute?.distanceMeters, 900);
+  });
+
+  test('leaving navigation cancels acquisition and ignores a late usable fix', () async {
+    final started = Completer<void>();
+    final fix = Completer<Map<String, Object?>>();
+    var cancelled = 0;
+    var directions = 0;
+    messenger.setMockMethodCallHandler(_channel, (call) async {
+      if (call.method == 'cancel') {
+        cancelled++;
+        return null;
+      }
+      started.complete();
+      return fix.future;
+    });
+    final state = await _state(MockClient((request) async {
+      directions++;
+      return _route();
+    }));
+    addTearDown(state.dispose);
+    await state.startNavigation(_incident);
+    await started.future;
+    state.endNavigation();
+    fix.complete({'latitude': 14.6, 'longitude': 120.98, 'accuracy': 20.0});
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(cancelled, 1);
+    expect(directions, 0);
+    expect(state.navigationRoute, isNull);
+    expect(state.navigationFindingLocation, isFalse);
+    expect(state.navigationOpen, isFalse);
+  });
+}

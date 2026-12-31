@@ -45,6 +45,11 @@ kotlin {
     }
 }
 
+dependencies {
+    // Version already resolved by FlutterFire 5.3.0 / Firebase BoM 35.3.0.
+    implementation("com.google.firebase:firebase-installations:20.0.1")
+}
+
 flutter {
     source = "../.."
 }

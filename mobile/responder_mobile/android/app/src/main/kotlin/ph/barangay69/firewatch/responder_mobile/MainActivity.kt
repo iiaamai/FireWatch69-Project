@@ -3,6 +3,7 @@ package ph.barangay69.firewatch.responder_mobile
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import com.google.firebase.installations.FirebaseInstallations
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
@@ -24,46 +25,97 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var notificationChannel: MethodChannel? = null
     private val handler = Handler(Looper.getMainLooper())
-    private val permissionResults = mutableListOf<MethodChannel.Result>()
-    private val locationResults = mutableListOf<MethodChannel.Result>()
-    private var locationListener: LocationListener? = null
+    private val permissionResults = mutableMapOf<String, MethodChannel.Result>()
+    private val locationResults = mutableMapOf<String, MethodChannel.Result>()
+    private var cancelLocation: (() -> Unit)? = null
     private var permissionWasDeclined = false
+    private var permissionRequested = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         notificationChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "firewatch/foreground_notifications")
+        ensureNotificationChannel()
         notificationChannel?.setMethodCallHandler { call, result ->
-            if (call.method != "show") { result.notImplemented(); return@setMethodCallHandler }
-            showForegroundNotification(call.argument<String>("id") ?: "firewatch", call.argument<String>("title") ?: "FireWatch 69", call.argument<String>("body") ?: "You have a new notification.", call.argument<String>("incidentId"))
-            result.success(null)
+            when (call.method) {
+                "prepare" -> {
+                    ensureNotificationChannel()
+                    result.success(null)
+                }
+                "installationId" -> {
+                    try {
+                        FirebaseInstallations.getInstance().id.addOnCompleteListener { task ->
+                            if (task.isSuccessful) result.success(task.result)
+                            else result.error("installation_id", "Unable to read installation", null)
+                        }
+                    } catch (_: Exception) {
+                        result.error("installation_id", "Unable to read installation", null)
+                    }
+                }
+                "takeInitialTap" -> {
+                    if (intent?.getBooleanExtra("firewatchNotificationTap", false) == true) {
+                        val incidentId = intent.getStringExtra("firewatchIncidentId")
+                        intent.removeExtra("firewatchNotificationTap")
+                        intent.removeExtra("firewatchIncidentId")
+                        result.success(mapOf("incidentId" to incidentId))
+                    } else result.success(null)
+                }
+                "show" -> {
+                    showForegroundNotification(call.argument<String>("id") ?: "firewatch", call.argument<String>("title") ?: "FireWatch 69", call.argument<String>("body") ?: "You have a new notification.", call.argument<String>("incidentId"))
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
         }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "firewatch/responder_location")
             .setMethodCallHandler { call, result ->
+                val requestId = call.argument<String>("requestId")
                 if (call.method == "permissionStatus") result.success(if (hasLocationPermission()) "granted" else "denied")
-                else if (call.method != "current") result.notImplemented()
-                else if (hasLocationPermission()) { permissionWasDeclined = false; locate(result) }
+                else if (call.method == "cancel" && requestId != null) {
+                    val cancelled = mapOf("error" to "cancelled")
+                    permissionResults.remove(requestId)?.success(cancelled)
+                    locationResults.remove(requestId)?.success(cancelled)
+                    if (locationResults.isEmpty()) cancelLocation?.invoke()
+                    result.success(null)
+                }
+                else if (call.method != "current" || requestId == null) result.notImplemented()
+                else if (hasLocationPermission()) { permissionWasDeclined = false; locate(requestId, result) }
                 else if (permissionWasDeclined) result.success(mapOf("error" to "denied"))
                 else {
-                    permissionResults.add(result)
-                    if (permissionResults.size == 1) ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 7619)
+                    permissionResults[requestId] = result
+                    if (!permissionRequested) {
+                        permissionRequested = true
+                        ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 7619)
+                    }
                 }
             }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.getStringExtra("firewatchIncidentId")?.let { notificationChannel?.invokeMethod("open", it) }
+        setIntent(intent)
+        if (intent.getBooleanExtra("firewatchNotificationTap", false)) {
+            notificationChannel?.invokeMethod("open", null)
+        }
+    }
+
+    private fun ensureNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val manager = getSystemService(NotificationManager::class.java) ?: return
+            manager.createNotificationChannel(NotificationChannel(
+                "firewatch_alerts", "FireWatch alerts", NotificationManager.IMPORTANCE_HIGH
+            ))
+        }
     }
 
     private fun showForegroundNotification(id: String, title: String, body: String, incidentId: String?) {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val manager = getSystemService(NotificationManager::class.java) ?: return
         val channelId = "firewatch_alerts"
-        if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel(channelId, "FireWatch alerts", NotificationManager.IMPORTANCE_HIGH))
-        val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("firewatchIncidentId", incidentId)
+        ensureNotificationChannel()
+        val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("firewatchNotificationTap", true).putExtra("firewatchIncidentId", incidentId)
         val tap = PendingIntent.getActivity(this, id.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channelId) else Notification.Builder(this)
-        manager.notify(id, 1, builder.setSmallIcon(applicationInfo.icon).setContentTitle(title).setContentText(body).setAutoCancel(true).setContentIntent(tap).build())
+        manager.notify(id, 0, builder.setSmallIcon(applicationInfo.icon).setContentTitle(title).setContentText(body).setOnlyAlertOnce(true).setAutoCancel(true).setContentIntent(tap).build())
     }
 
     private fun hasLocationPermission() =
@@ -73,15 +125,16 @@ class MainActivity : FlutterActivity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != 7619) return
-        val results = permissionResults.toList()
+        permissionRequested = false
+        val results = permissionResults.toMap()
         permissionResults.clear()
-        if (hasLocationPermission()) { permissionWasDeclined = false; results.forEach { locate(it) } }
-        else { permissionWasDeclined = true; results.forEach { it.success(mapOf("error" to "denied")) } }
+        if (hasLocationPermission()) { permissionWasDeclined = false; results.forEach { (id, callback) -> locate(id, callback) } }
+        else { permissionWasDeclined = true; results.values.forEach { it.success(mapOf("error" to "denied")) } }
     }
 
-    private fun locate(result: MethodChannel.Result) {
+    private fun locate(requestId: String, result: MethodChannel.Result) {
         val manager = getSystemService(LocationManager::class.java) ?: run { result.success(mapOf("error" to "unavailable")); return }
-        locationResults.add(result)
+        locationResults[requestId] = result
         if (locationResults.size > 1) return
         var best: Location? = null
         var staleSeen = false
@@ -94,9 +147,9 @@ class MainActivity : FlutterActivity() {
             finished = true
             handler.removeCallbacks(deadline)
             try { manager.removeUpdates(listener) } catch (_: SecurityException) {}
-            locationListener = null
+            cancelLocation = null
             val response: Map<String, Any> = location?.let { mapOf("latitude" to it.latitude, "longitude" to it.longitude, "accuracy" to it.accuracy.toDouble()) } ?: mapOf("error" to error)
-            val waiting = locationResults.toList()
+            val waiting = locationResults.values.toList()
             locationResults.clear()
             waiting.forEach { it.success(response) }
         }
@@ -112,7 +165,7 @@ class MainActivity : FlutterActivity() {
             @Deprecated("Deprecated by Android LocationListener") override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
         }
         deadline = Runnable { finish(best, if (staleSeen) "stale" else "timeout") }
-        locationListener = listener
+        cancelLocation = { finish(null, "cancelled") }
         var providers = 0
         for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
             try {
@@ -123,10 +176,7 @@ class MainActivity : FlutterActivity() {
             } catch (_: SecurityException) {} catch (_: IllegalArgumentException) {}
         }
         if (providers == 0) {
-            finished = true
-            val waiting = locationResults.toList()
-            locationResults.clear()
-            waiting.forEach { it.success(mapOf("error" to "services_off")) }
+            finish(null, "services_off")
         } else handler.postDelayed(deadline, 9000)
     }
 }

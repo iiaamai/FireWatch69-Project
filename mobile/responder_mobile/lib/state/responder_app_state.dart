@@ -29,13 +29,16 @@ class ResponderAppState extends ChangeNotifier {
     ResponderIncidentApiService? incidentApi,
     NotificationApiService? notificationApi,
     TeamApiService? teamApi,
+    MapboxDirectionsService? directions,
+    ResponderTrackingApiService? trackingApi,
   }) : auth = auth ?? MockAuthService(),
        _authApi = authApi ?? AuthApiService(),
        _assignmentApi = assignmentApi ?? AssignmentApiService(),
        _incidentApi = incidentApi ?? ResponderIncidentApiService(),
        _notificationApi = notificationApi ?? NotificationApiService(),
        _teamApi = teamApi ?? TeamApiService(),
-       _trackingApi = ResponderTrackingApiService() {
+       _trackingApi = trackingApi ?? ResponderTrackingApiService(),
+       _directions = directions ?? MapboxDirectionsService() {
     _authApi.bindSessionGuard(SessionGuard.shared);
     if (useMock) {
       _loadMockCatalog();
@@ -51,7 +54,7 @@ class ResponderAppState extends ChangeNotifier {
   final NotificationApiService _notificationApi;
   final TeamApiService _teamApi;
   final ResponderTrackingApiService _trackingApi;
-  final MapboxDirectionsService _directions = MapboxDirectionsService();
+  final MapboxDirectionsService _directions;
   final ResponderLocationService _routeLocation = ResponderLocationService();
   final PushNotificationsService _push = PushNotificationsService(
     platform: 'responder_android',
@@ -66,9 +69,11 @@ class ResponderAppState extends ChangeNotifier {
   );
 
   Future<void> _openPushIncident(String? id) async {
-    if (!signedIn || id == null) return;
+    if (!signedIn) return;
+    final generation = _sessionGeneration;
     await refreshLiveData();
-    if (signedIn && incidents.any((incident) => incident.id == id)) {
+    if (!signedIn || generation != _sessionGeneration || id == null) return;
+    if (incidents.any((incident) => incident.id == id)) {
       openIncident(id);
     }
   }
@@ -91,10 +96,17 @@ class ResponderAppState extends ChangeNotifier {
   DirectionsRoute? navigationRoute;
   IncidentPoint? navigationOrigin;
   IncidentPoint? navigationDestination;
+  IncidentPoint? navigationPosition;
   String? navigationRouteError;
   bool navigationRouteLoading = false;
+  bool navigationFindingLocation = false;
+  bool get navigationDrivingReady =>
+      navigationOpen && signedIn && _trackingForeground && navigationPosition != null;
   Timer? _routeTimer;
   bool _routeBusy = false;
+  int _routeEpoch = 0;
+  bool _initialFixExhausted = false;
+  Completer<void>? _routeAbort;
   DateTime? _lastRouteRequest;
   NavigationMockPhase navigationPhase = NavigationMockPhase.following;
   bool navigationArrivalDismissed = false;
@@ -267,11 +279,13 @@ class ResponderAppState extends ChangeNotifier {
 
   Future<void> signOut() async {
     _sessionGeneration++;
-    if (!useMock) await _push.stop();
-    _routeTimer?.cancel();
-    _routeTimer = null;
+    _cancelRouteWork();
     navigationRoute = null;
+    navigationOrigin = null;
+    navigationDestination = null;
+    navigationPosition = null;
     navigationOpen = false;
+    if (!useMock) await _push.stop();
     signedIn = false;
     liveLoading = false;
     restoringSession = false;
@@ -378,19 +392,8 @@ class ResponderAppState extends ChangeNotifier {
         _liveTeamMembers = [];
       }
 
-      final notifRows = await _notificationApi.fetchNotifications();
+      await _refreshPushInbox();
       if (generation != _sessionGeneration || !signedIn) return;
-      final codeByIncident = {for (final i in incidents) i.id: i.incidentCode};
-      final addrByIncident = {for (final i in incidents) i.id: i.addressText};
-      notifications = notifRows
-          .map(
-            (n) => mapApiToNotification(
-              n,
-              incidentCodeFallback: codeByIncident[n['relatedIncident']] ?? '',
-              locationFallback: addrByIncident[n['relatedIncident']] ?? '',
-            ),
-          )
-          .toList();
 
       final assignmentFeed = buildFeedFromAssignments(loaded);
       final notificationFeed = notifications.map(feedFromNotification).toList();
@@ -410,22 +413,49 @@ class ResponderAppState extends ChangeNotifier {
   }
 
   void setTrackingForeground(bool foreground) {
+    final foregroundChanged = _trackingForeground != foreground;
     _trackingForeground = foreground;
-    if (foreground && signedIn && !useMock) unawaited(_refreshPushPermission());
+    if (foreground && signedIn && !useMock) {
+      unawaited(_refreshPushPermission());
+      unawaited(_refreshPushInbox());
+    }
     if (!foreground) {
-      _routeTimer?.cancel();
-      _routeTimer = null;
+      _cancelRouteWork();
+      navigationPosition = null;
+      if (navigationOpen) notifyListeners();
       _trackingTimer?.cancel();
       _trackingTimer = null;
     } else {
-      if (navigationOpen && !useMock) {
-        _routeTimer ??= Timer.periodic(
-          const Duration(seconds: 20),
-          (_) => unawaited(refreshNavigationRoute()),
-        );
+      if (navigationOpen && !useMock && foregroundChanged) {
+        _initialFixExhausted = false;
+        _startRouteTimer();
         unawaited(refreshNavigationRoute(force: true));
+        notifyListeners();
       }
       _syncTracking();
+    }
+  }
+
+  Future<void> _refreshPushInbox() async {
+    if (useMock || !signedIn) return;
+    final generation = _sessionGeneration;
+    try {
+      final rows = await _notificationApi.fetchNotifications();
+      if (generation != _sessionGeneration || !signedIn) return;
+      final codeByIncident = {for (final i in incidents) i.id: i.incidentCode};
+      final addrByIncident = {for (final i in incidents) i.id: i.addressText};
+      notifications = rows.map((row) => mapApiToNotification(
+        row,
+        incidentCodeFallback: codeByIncident[row['relatedIncident']] ?? '',
+        locationFallback: addrByIncident[row['relatedIncident']] ?? '',
+      )).toList();
+      feed = mergeFeedEvents(
+        buildFeedFromAssignments(incidents),
+        notifications.map(feedFromNotification).toList(),
+      );
+      notifyListeners();
+    } catch (_) {
+      // Keep the last successful inbox while offline.
     }
   }
 
@@ -598,7 +628,7 @@ class ResponderAppState extends ChangeNotifier {
 
   @override
   void dispose() {
-    _routeTimer?.cancel();
+    _cancelRouteWork();
     _trackingTimer?.cancel();
     _stopNavigationMock();
     super.dispose();
@@ -624,6 +654,7 @@ class ResponderAppState extends ChangeNotifier {
   }
 
   void closeIncident() {
+    if (navigationOpen) endNavigation();
     openIncidentId = null;
     notifyListeners();
   }
@@ -652,29 +683,47 @@ class ResponderAppState extends ChangeNotifier {
     if (useMock) {
       _startNavigationMock();
     } else {
+      _cancelRouteWork();
       navigationRoute = null;
       navigationOrigin = null;
       navigationDestination = null;
+      navigationPosition = null;
       navigationRouteError = null;
       _lastRouteRequest = null;
-      _routeTimer?.cancel();
-      _routeTimer = Timer.periodic(
-        const Duration(seconds: 20),
-        (_) => unawaited(refreshNavigationRoute()),
-      );
+      _initialFixExhausted = false;
+      _startRouteTimer();
       unawaited(refreshNavigationRoute(force: true));
     }
     notifyListeners();
   }
 
-  void endNavigation() {
-    _stopNavigationMock();
+  void _startRouteTimer() {
+    if (!_trackingForeground) return;
+    _routeTimer ??= Timer.periodic(
+      const Duration(seconds: 20),
+      (_) => unawaited(refreshNavigationRoute()),
+    );
+  }
+
+  void _cancelRouteWork() {
+    _routeEpoch++;
     _routeTimer?.cancel();
     _routeTimer = null;
+    _routeAbort?.complete();
+    _routeAbort = null;
+    unawaited(_routeLocation.cancelCurrent());
+    _routeBusy = false;
+    navigationRouteLoading = false;
+    navigationFindingLocation = false;
+  }
+
+  void endNavigation() {
+    _stopNavigationMock();
+    _cancelRouteWork();
     navigationRoute = null;
     navigationOrigin = null;
     navigationDestination = null;
-    navigationRouteLoading = false;
+    navigationPosition = null;
     navigationRouteError = null;
     navigationOpen = false;
     navigationArrivalDismissed = false;
@@ -687,46 +736,69 @@ class ResponderAppState extends ChangeNotifier {
         !navigationOpen ||
         !_trackingForeground ||
         !signedIn ||
-        _routeBusy)
-      return;
-    final incident = detailIncident;
-    final destination = incident?.currentMapPoint;
-    if (incident == null ||
-        incident.status.isComplete ||
-        destination == null ||
-        !_assignmentIdByIncident.containsKey(incident.id)) {
-      navigationRouteError =
-          destination == null && incident != null && !incident.status.isComplete
-          ? 'The incident has no confirmed location. A route cannot be calculated.'
-          : 'This incident is no longer available for navigation.';
-      _routeTimer?.cancel();
-      _routeTimer = null;
-      notifyListeners();
+        _routeBusy ||
+        (_initialFixExhausted && !force)) {
       return;
     }
-    _routeBusy = true;
+    final incident = detailIncident;
+    final assignmentId = incident == null ? null : _assignmentIdByIncident[incident.id];
+    if (incident == null || incident.status.isComplete || assignmentId == null) {
+      endNavigation();
+      return;
+    }
+
+    final epoch = _routeEpoch;
     final generation = _sessionGeneration;
-    final routeSession = _navigationStartedAt;
+    bool isActive() =>
+        epoch == _routeEpoch &&
+        generation == _sessionGeneration &&
+        navigationOpen &&
+        signedIn &&
+        _trackingForeground &&
+        detailIncident?.id == incident.id;
+
+    _routeBusy = true;
+    final firstFix = navigationPosition == null;
+    if (force) _initialFixExhausted = false;
+    navigationFindingLocation = firstFix;
+    if (firstFix || force) {
+      navigationRouteLoading = true;
+      navigationRouteError = null;
+      notifyListeners();
+    }
+
+    // Start GPS immediately, in parallel with verifying the assignment.
+    // Directions are requested only after the confirmed destination is known.
+    DateTime? fixCapturedAt;
+    final pendingFix = (firstFix
+        ? _routeLocation.acquireForNavigation(isActive: isActive)
+        : _routeLocation.acquireForNavigation(isActive: isActive, maxAttempts: 1))
+        .then((fix) {
+      if (fix != null) fixCapturedAt = DateTime.now().toUtc();
+      if (isActive() && firstFix && fix == null) {
+        navigationFindingLocation = false;
+        navigationRouteError = _routeLocation.lastFailure ??
+            'Current location unavailable. Check GPS and retry.';
+        _initialFixExhausted = true;
+        notifyListeners();
+      }
+      return fix;
+    });
+    final abort = Completer<void>();
+    _routeAbort = abort;
     try {
       final assignments = await _assignmentApi.fetchAssignments();
-      if (!navigationOpen ||
-          generation != _sessionGeneration ||
-          routeSession != _navigationStartedAt ||
-          !_trackingForeground)
-        return;
-      final assignmentId = _assignmentIdByIncident[incident.id];
+      if (!isActive()) return;
       if (!assignments.any(
-        (row) => row['id'] == assignmentId && row['incidentId'] == incident.id,
+        (row) => row['id'] == assignmentId &&
+            row['incidentId'] == incident.id &&
+            const {'assigned', 'accepted', 'en_route', 'on_scene'}.contains(row['status']),
       )) {
         endNavigation();
         return;
       }
       final latestIncident = await _incidentApi.fetchIncident(incident.id);
-      if (!navigationOpen ||
-          generation != _sessionGeneration ||
-          routeSession != _navigationStartedAt ||
-          !_trackingForeground)
-        return;
+      if (!isActive()) return;
       if (const [
         'resolved',
         'closed',
@@ -735,37 +807,26 @@ class ResponderAppState extends ChangeNotifier {
         endNavigation();
         return;
       }
-      final confirmedDestination = incidentPointFromLocation(
-        latestIncident['location'],
-      );
+      final confirmedDestination = incidentPointFromLocation(latestIncident['location']);
       if (confirmedDestination == null) {
         navigationRouteError = 'The incident has no confirmed location. A route cannot be calculated.';
-        notifyListeners();
+        _initialFixExhausted = true;
         return;
       }
       navigationDestination = confirmedDestination;
-      final fix = await _routeLocation.current();
-      if (!navigationOpen ||
-          generation != _sessionGeneration ||
-          routeSession != _navigationStartedAt)
-        return;
+
+      final fix = await pendingFix;
+      if (!isActive()) return;
+      navigationFindingLocation = false;
       if (fix == null) {
-        final denied = await _routeLocation.permissionDenied();
-        if (!navigationOpen ||
-            generation != _sessionGeneration ||
-            routeSession != _navigationStartedAt)
-          return;
-        navigationRouteError = _routeLocation.lastFailure ?? (denied
-            ? 'Location permission denied. Allow location access in device settings, then retry.'
-            : 'Current location unavailable. Check GPS and retry.');
-        notifyListeners();
+        navigationRouteError = _routeLocation.lastFailure ??
+            'Current location unavailable. Check GPS and retry.';
+        if (firstFix) _initialFixExhausted = true;
         return;
       }
-      if (fix.accuracyMeters > 100) {
-        navigationRouteError = 'GPS is too approximate for navigation. Move to an open area or retry.';
-        notifyListeners();
-        return;
-      }
+      navigationPosition = fix.point;
+      navigationRouteError = null;
+      notifyListeners();
       final elapsed = DateTime.now().difference(
         _lastRouteRequest ?? DateTime.fromMillisecondsSinceEpoch(0),
       );
@@ -780,71 +841,65 @@ class ResponderAppState extends ChangeNotifier {
       }
       _lastRouteRequest = DateTime.now();
       navigationRouteLoading = true;
-      navigationRouteError = null;
       notifyListeners();
-      if (assignmentId != null) {
-        try {
-          await _trackingApi.send(
-            incidentId: incident.id,
-            assignmentId: assignmentId,
-            fix: {
-              'coordinates': [fix.point.longitude, fix.point.latitude],
-              'accuracyMeters': fix.accuracyMeters,
-              'capturedAt': DateTime.now().toUtc().toIso8601String(),
-            },
-          );
-        } on ApiException {
-          // The route can still be shown locally when sharing is unavailable.
-        }
-      }
       final route = await _directions.route(
         origin: fix.point,
         destination: confirmedDestination,
+        abortTrigger: abort.future,
       );
-      if (!navigationOpen ||
-          generation != _sessionGeneration ||
-          routeSession != _navigationStartedAt ||
-          !_trackingForeground ||
-          detailIncident?.id != incident.id ||
-          !_assignmentIdByIncident.containsKey(incident.id))
-        return;
+      if (!isActive()) return;
       navigationRoute = route;
       navigationOrigin = fix.point;
       navigationRouteError = null;
       notifyListeners();
-      if (assignmentId != null) {
-        try {
-          await _trackingApi.publishRoute(
-            incidentId: incident.id,
-            assignmentId: assignmentId,
-            coordinates: route.coordinates
-                .map((point) => [point.longitude, point.latitude])
-                .toList(),
-            distanceMeters: route.distanceMeters,
-            durationSeconds: route.durationSeconds,
-          );
-        } on ApiException {
-          // The local route remains useful if sharing its estimate fails.
-        }
+
+      try {
+        await _trackingApi.send(
+          incidentId: incident.id,
+          assignmentId: assignmentId,
+          fix: {
+            'coordinates': [fix.point.longitude, fix.point.latitude],
+            'accuracyMeters': fix.accuracyMeters,
+            'capturedAt': fixCapturedAt!.toIso8601String(),
+          },
+        );
+      } on ApiException {
+        // The route can still be shown locally when sharing is unavailable.
+      }
+      if (!isActive()) return;
+      try {
+        await _trackingApi.publishRoute(
+          incidentId: incident.id,
+          assignmentId: assignmentId,
+          coordinates: route.coordinates
+              .map((point) => [point.longitude, point.latitude])
+              .toList(),
+          distanceMeters: route.distanceMeters,
+          durationSeconds: route.durationSeconds,
+        );
+      } on ApiException {
+        // The local route remains useful if sharing its estimate fails.
       }
     } on DirectionsException catch (error) {
-      if (navigationOpen && generation == _sessionGeneration) {
-        navigationRouteError = error.message;
-        notifyListeners();
-      }
+      if (isActive()) navigationRouteError = error.message;
     } catch (_) {
-      if (navigationOpen && generation == _sessionGeneration) {
-        navigationRouteError =
-            'Route unavailable. Check your connection and retry.';
-        notifyListeners();
+      if (isActive()) {
+        navigationRouteError = 'Route unavailable. Check your connection and retry.';
+        if (firstFix) _initialFixExhausted = true;
       }
     } finally {
-      _routeBusy = false;
-      navigationRouteLoading = false;
-      if (navigationOpen &&
-          generation == _sessionGeneration &&
-          routeSession == _navigationStartedAt)
+      // Never allow obsolete work to clear or overwrite a newer session.
+      if (isActive()) {
+        // Stops the GPS acquisition if authorization/incident lookup failed.
+        _routeEpoch++;
+        unawaited(_routeLocation.cancelCurrent());
+        if (!abort.isCompleted) abort.complete();
+        _routeAbort = null;
+        _routeBusy = false;
+        navigationFindingLocation = false;
+        navigationRouteLoading = false;
         notifyListeners();
+      }
     }
   }
 

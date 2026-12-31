@@ -17,7 +17,7 @@ class MapboxDirectionsService {
   final http.Client _client;
   final String? accessToken;
 
-  Future<DirectionsRoute> route({required IncidentPoint origin, required IncidentPoint destination}) async {
+  Future<DirectionsRoute> route({required IncidentPoint origin, required IncidentPoint destination, Future<void>? abortTrigger}) async {
     const buildToken = String.fromEnvironment('MAPBOX_ACCESS_TOKEN');
     final token = accessToken ?? (buildToken.trim().isNotEmpty
         ? buildToken.trim()
@@ -27,7 +27,10 @@ class MapboxDirectionsService {
     final uri = Uri.https('api.mapbox.com', '/directions/v5/mapbox/driving-traffic/$coordinates', {
       'alternatives': 'false', 'overview': 'full', 'geometries': 'geojson', 'steps': 'false', 'access_token': token,
     });
-    final response = await _client.get(uri).timeout(const Duration(seconds: 15));
+    final response = await (abortTrigger == null
+        ? _client.get(uri)
+        : _client.send(http.AbortableRequest('GET', uri, abortTrigger: abortTrigger)).then(http.Response.fromStream))
+        .timeout(const Duration(seconds: 15));
     if (response.statusCode != 200) throw const DirectionsException('Unable to calculate a route right now.');
     final decoded = jsonDecode(response.body);
     if (decoded is! Map<String, dynamic> || decoded['code'] != 'Ok') throw const DirectionsException('The route response was invalid.');

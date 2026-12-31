@@ -73,8 +73,27 @@ class ResidentAppState extends ChangeNotifier {
 
   void setAppForeground(bool foreground) {
     _foreground = foreground;
-    if (foreground && isVerified) unawaited(_refreshPushPermission());
+    if (foreground && isVerified && !useMock) {
+      unawaited(_refreshPushPermission());
+      unawaited(_refreshPushInbox());
+    }
     _syncNearbyAlerts();
+  }
+
+  Future<void> _refreshPushInbox() async {
+    if (useMock || !isVerified) return;
+    final generation = _sessionGeneration;
+    try {
+      final response = await _nearbyHttp.getJson(
+        '/notifications', query: {'page': '1', 'limit': '50'},
+      );
+      if (generation != _sessionGeneration || !isVerified) return;
+      _inboxNotifications = (response['data']['notifications'] as List<dynamic>? ?? [])
+          .whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+      notifyListeners();
+    } catch (_) {
+      // Keep the last successful inbox while offline.
+    }
   }
 
   Future<void> _refreshPushPermission() async {
@@ -128,9 +147,11 @@ class ResidentAppState extends ChangeNotifier {
   );
 
   Future<void> _openPushIncident(String? id) async {
-    if (!isVerified || id == null) return;
+    if (!isVerified) return;
+    final generation = _sessionGeneration;
     await refreshLiveData();
-    if (isVerified && myReports.any((report) => report.id == id)) {
+    if (!isVerified || generation != _sessionGeneration || id == null) return;
+    if (myReports.any((report) => report.id == id)) {
       navigate(AppRoute.detail(id));
     } else if (isVerified && _notifiedMapIncidents.any((incident) => incident.id == id)) {
       goTab(AppRoute.map(focusId: id));
@@ -410,13 +431,7 @@ class ResidentAppState extends ChangeNotifier {
     notifyListeners();
     try {
       if (isVerified && _userId != null) {
-        try {
-          final response = await _nearbyHttp.getJson('/notifications', query: {'page': '1', 'limit': '50'});
-          if (generation == _sessionGeneration) {
-            _inboxNotifications = (response['data']['notifications'] as List<dynamic>? ?? [])
-                .whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
-          }
-        } catch (_) { if (generation == _sessionGeneration) _inboxNotifications = []; }
+        await _refreshPushInbox();
         await _refreshPublicCatalog(authenticated: true);
         if (generation != _sessionGeneration ||
             !isVerified ||

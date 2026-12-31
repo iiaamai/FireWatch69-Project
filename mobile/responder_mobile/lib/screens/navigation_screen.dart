@@ -171,11 +171,13 @@ class _LiveNavigationScreen extends StatelessWidget {
           ManilaMap(
             interactive: true,
             compassBottomInset: 300,
+            driving: true,
+            drivingLocationAvailable: state.navigationDrivingReady,
             focus: destination,
             routePoints: route?.coordinates ?? const [],
             incidentMarkers: [
               if (destination case final point?) (point: point, severity: incident.severity.name, active: true, responder: false),
-              if (state.navigationOrigin case final point?) (point: point, severity: 'low', active: false, responder: true),
+              // The native location puck provides live heading in driving mode.
             ],
           ),
           SafeArea(
@@ -208,9 +210,26 @@ class _LiveNavigationScreen extends StatelessWidget {
                 child: Padding(
                   padding: EdgeInsets.all(18.w),
                   child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Text(eta == null ? 'Route unavailable' : '$eta min · $distance km', style: TextStyle(fontSize: 22.sp, fontWeight: FontWeight.w800)),
+                    Text(
+                      eta != null
+                          ? '$eta min • $distance km'
+                          : state.navigationFindingLocation
+                              ? 'Finding your location…'
+                              : state.navigationRouteLoading && state.navigationRouteError == null
+                                  ? 'Calculating route…'
+                                  : 'Route unavailable',
+                      style: TextStyle(fontSize: 22.sp, fontWeight: FontWeight.w800),
+                    ),
                     SizedBox(height: 6.h),
-                    Text(state.navigationRouteError ?? (state.navigationRouteLoading ? 'Calculating route…' : 'Estimated travel time; check conditions on the road.'), style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted)),
+                    Text(
+                      state.navigationRouteError ??
+                          (state.navigationFindingLocation
+                              ? 'Waiting for a fresh and accurate GPS fix.'
+                              : state.navigationRouteLoading
+                                  ? 'Calculating route.'
+                                  : 'Estimated travel time; check conditions on the road.'),
+                      style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted),
+                    ),
                     SizedBox(height: 10.h),
                     OutlinedButton(onPressed: state.navigationRouteLoading ? null : () => state.refreshNavigationRoute(force: true), child: const Text('Recalculate route')),
                     SizedBox(height: 8.h),
