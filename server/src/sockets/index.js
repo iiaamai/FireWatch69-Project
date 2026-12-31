@@ -1,7 +1,7 @@
 import { verifyAccessToken } from '../utils/token.js';
 import { User } from '../models/User.js';
 import { ACCOUNT_STATUS } from '../constants/roles.js';
-import { isIncidentOfficial } from '../constants/mobileAccess.js';
+import { isIncidentOfficial, isRegisteredResident } from '../constants/mobileAccess.js';
 
 export function initSockets(io) {
   io.use(async (socket, next) => {
@@ -22,5 +22,8 @@ export function initSockets(io) {
 
   io.on('connection', (socket) => {
     if (isIncidentOfficial(socket.data.user.role)) socket.join('officials');
+    if (isRegisteredResident(socket.data.user.role)) {
+      socket.join('resident:' + socket.data.user._id.toString());
+    }
   });
 }

@@ -21,6 +21,7 @@ import {
 import { RECORD_STATUS } from '../constants/archive.js';
 import { ROLES, ACCOUNT_STATUS } from '../constants/roles.js';
 import { notifyOfficials, notifyResponders, notifyReportOwner } from './notificationEvents.js';
+import { emitToIncidentOwner } from '../sockets/realtime.js';
 import { createInAppNotification } from './notificationService.js';
 
 const ACTIVE_ASSIGNMENT_STATUSES = [
@@ -290,6 +291,8 @@ export async function assignTeamToIncident(incidentId, teamIds, actorId) {
     incident.status = INCIDENT_STATUS.DISPATCHED;
   }
   await incident.save();
+
+  if (createdAssignments.length) emitToIncidentOwner(incident);
 
   await Promise.all(createdAssignments.map((assignment) => notifyResponders({
     type: 'dispatched', title: 'New incident assignment', message: `Your team was assigned to ${incident.incidentCode}. Respond immediately.`, incidentId: incident._id,

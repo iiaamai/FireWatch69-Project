@@ -15,6 +15,7 @@ import '../services/incident_api_service.dart';
 import '../services/mock_auth_service.dart';
 import '../services/session_guard.dart';
 import '../services/push_notifications_service.dart';
+import '../services/owned_incident_realtime.dart';
 import '../services/sos_location.dart';
 import '../utils/incident_api_map.dart';
 import '../utils/user_facing_error.dart';
@@ -31,10 +32,16 @@ class ResidentAppState extends ChangeNotifier {
     AuthApiService? authApi,
     IncidentApiService? incidentApi,
     EvacuationApiService? evacuationApi,
+    OwnedIncidentRealtime? ownedRealtime,
+    HttpClient? nearbyHttp,
+    Duration ownedReportPollInterval = const Duration(seconds: 10),
   }) : auth = auth ?? MockAuthService(),
        _authApi = authApi ?? AuthApiService(),
        _incidentApi = incidentApi ?? IncidentApiService(),
-       _evacuationApi = evacuationApi ?? EvacuationApiService() {
+       _evacuationApi = evacuationApi ?? EvacuationApiService(),
+       _ownedRealtime = ownedRealtime ?? OwnedIncidentRealtime(),
+       _nearbyHttp = nearbyHttp ?? HttpClient(),
+       _ownedReportPollInterval = ownedReportPollInterval {
     _authApi.bindSessionGuard(SessionGuard.shared);
     if (useMock) {
       _loadMockCatalog();
@@ -55,7 +62,7 @@ class ResidentAppState extends ChangeNotifier {
   bool _foreground = true;
   bool _nearbyBusy = false;
   Timer? _nearbyTimer;
-  final HttpClient _nearbyHttp = HttpClient();
+  final HttpClient _nearbyHttp;
 
   Future<void> _loadNearbyPreference() async {
     try {
@@ -78,6 +85,13 @@ class ResidentAppState extends ChangeNotifier {
       unawaited(_refreshPushInbox());
     }
     _syncNearbyAlerts();
+    if (foreground) {
+      _startOwnedReportSync();
+    } else {
+      _stopOwnedReportSync();
+      final tracked = trackingIncidentId;
+      if (tracked != null) stopOwnedIncidentTracking(tracked);
+    }
   }
 
   Future<void> _refreshPushInbox() async {
@@ -162,6 +176,91 @@ class ResidentAppState extends ChangeNotifier {
   bool restoringSession = !AppConfig.useMock;
   bool startupUnavailable = false;
   int _sessionGeneration = 0;
+  final OwnedIncidentRealtime _ownedRealtime;
+  final Duration _ownedReportPollInterval;
+  Timer? _ownedReportTimer;
+  Future<void>? _ownedReportRequest;
+  bool _ownedRefreshPending = false;
+  int _ownedWriteRevision = 0;
+  int _ownedSyncTick = 0;
+
+  void _startOwnedReportSync() {
+    if (useMock || !isVerified || !_foreground || _userId == null) return;
+    if (_ownedReportTimer != null) return;
+    final session = _sessionGeneration;
+    bool current() => session == _sessionGeneration && isVerified && _foreground;
+    void connect() {
+      unawaited(_ownedRealtime.ensureConnected(
+        readToken: _authApi.readToken,
+        onChanged: () {
+          if (current()) unawaited(_refreshOwnedReports(queueIfBusy: true));
+        },
+      ));
+    }
+    _ownedSyncTick = 0;
+    connect();
+    unawaited(_refreshOwnedReports());
+    _ownedReportTimer = Timer.periodic(_ownedReportPollInterval, (_) {
+      if (!current()) return;
+      _ownedSyncTick++;
+      if (!_ownedRealtime.connected) {
+        connect();
+        unawaited(_refreshOwnedReports());
+      } else if (_ownedSyncTick % 3 == 0) {
+        unawaited(_refreshOwnedReports());
+      }
+    });
+  }
+
+  void _stopOwnedReportSync() {
+    _ownedReportTimer?.cancel();
+    _ownedReportTimer = null;
+    _ownedRealtime.stop();
+    _ownedRefreshPending = false;
+    _ownedReportRequest = null;
+    _ownedWriteRevision++;
+  }
+
+  Future<void> _refreshOwnedReports({bool queueIfBusy = false}) async {
+    final userId = _userId;
+    if (useMock || !isVerified || userId == null) return;
+    final active = _ownedReportRequest;
+    if (active != null) {
+      if (queueIfBusy) _ownedRefreshPending = true;
+      await active;
+      return;
+    }
+    final session = _sessionGeneration;
+    final revision = _ownedWriteRevision;
+    final work = () async {
+      try {
+        final reports = await _incidentApi.fetchMyIncidents(userId);
+        if (session != _sessionGeneration || _userId != userId || !isVerified || !_foreground) return;
+        if (revision != _ownedWriteRevision) {
+          _ownedRefreshPending = true;
+          return;
+        }
+        _pastReports = reports.where((report) => report.isMine).toList();
+        final activeMine = _pastReports.where((report) => report.status.isActive);
+        myIncident = activeMine.firstOrNull;
+        final tracked = trackingIncidentId;
+        if (tracked != null && !canTrackOwnedIncident(tracked)) {
+          stopOwnedIncidentTracking(tracked);
+        }
+        notifyListeners();
+      } catch (_) {
+        // A transient failure must not replace a confirmed report with stale data.
+      }
+    }();
+    _ownedReportRequest = work;
+    await work;
+    if (!identical(_ownedReportRequest, work)) return;
+    _ownedReportRequest = null;
+    if (_ownedRefreshPending && session == _sessionGeneration && isVerified && _foreground) {
+      _ownedRefreshPending = false;
+      unawaited(_refreshOwnedReports());
+    }
+  }
 
   AppRole? role;
   final List<AppRoute> _stack = [const AppRoute.login()];
@@ -175,6 +274,7 @@ class ResidentAppState extends ChangeNotifier {
   String? trackingIncidentId;
   List<Map<String, dynamic>> trackingResponderLocations = [];
   String? trackingError;
+  String? _trackingDeniedId;
   int _trackingGeneration = 0;
   bool _trackingRequestInFlight = false;
   String? _userId;
@@ -300,6 +400,7 @@ class ResidentAppState extends ChangeNotifier {
         ..add(const AppRoute.home());
       notifyListeners();
       _startPush();
+      _startOwnedReportSync();
       await _loadNearbyPreference();
       unawaited(refreshLiveData());
     } on ApiException catch (e) {
@@ -332,6 +433,7 @@ class ResidentAppState extends ChangeNotifier {
       profile = profileFromApiUser(user);
       role = AppRole.verified;
       _startPush();
+      _startOwnedReportSync();
       await _loadNearbyPreference();
       await refreshLiveData();
     }
@@ -364,6 +466,9 @@ class ResidentAppState extends ChangeNotifier {
   }
 
   Future<void> signInGuest() async {
+    _sessionGeneration++;
+    _stopOwnedReportSync();
+    _ownedReportRequest = null;
     liveError = null;
     if (!useMock) await _push.stop();
     if (useMock) {
@@ -382,6 +487,8 @@ class ResidentAppState extends ChangeNotifier {
 
   Future<void> signOut() async {
     _sessionGeneration++;
+    _stopOwnedReportSync();
+    _ownedReportRequest = null;
     _nearbyTimer?.cancel();
     await _clearNearbyPresence();
     if (!useMock) await _push.stop();
@@ -397,6 +504,7 @@ class ResidentAppState extends ChangeNotifier {
     role = null;
     _userId = null;
     trackingIncidentId = null;
+    _trackingDeniedId = null;
     trackingResponderLocations = [];
     trackingError = null;
     _trackingGeneration++;
@@ -438,13 +546,8 @@ class ResidentAppState extends ChangeNotifier {
             _userId == null) {
           return;
         }
-        final reports = await _incidentApi.fetchMyIncidents(_userId!);
+        await _refreshOwnedReports(queueIfBusy: true);
         if (generation != _sessionGeneration || !isVerified) return;
-        _pastReports = reports;
-        final activeMine = _pastReports
-            .where((i) => i.status.isActive)
-            .toList();
-        myIncident = activeMine.isNotEmpty ? activeMine.first : null;
         await _refreshMapAlerts();
         if (generation != _sessionGeneration) return;
         try {
@@ -575,6 +678,7 @@ class ResidentAppState extends ChangeNotifier {
         _guestLiveCredential = guestCredential;
         myIncident = receipt;
         if (!guest) {
+          _ownedWriteRevision++;
           _pastReports = [
             receipt,
             ..._pastReports.where((i) => i.id != receipt.id),
@@ -702,6 +806,9 @@ class ResidentAppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    _sessionGeneration++;
+    _stopOwnedReportSync();
+    _ownedReportRequest = null;
     _nearbyTimer?.cancel();
     _bannerTimer?.cancel();
     super.dispose();
@@ -760,28 +867,28 @@ class ResidentAppState extends ChangeNotifier {
 
   Incident? getIncident(String id) {
     if (myIncident?.id == id) return myIncident;
+    // Private owned data precedes the public catalog, which can be older.
+    for (final i in _pastReports) {
+      if (i.id == id) return i;
+    }
     for (final i in mapIncidents) {
       if (i.id == id) return i;
     }
     for (final i in _nearbyCatalog) {
       if (i.id == id) return i;
     }
-    for (final i in _pastReports) {
-      if (i.id == id) return i;
-    }
     return null;
   }
 
+  bool canTrackOwnedIncident(String incidentId) {
+    final incident = myReports.where((row) => row.id == incidentId).firstOrNull;
+    return isVerified && incident != null && incident.isMine &&
+        incident.hasActiveResponse && incident.status.isActive;
+  }
+
   Future<void> openOwnedIncidentTracking(String incidentId) async {
-    final incident = getIncident(incidentId);
-    if (!isVerified ||
-        incident == null ||
-        !incident.isMine ||
-        incident.team == null ||
-        incident.status.stageIndex < 2 ||
-        !incident.status.isActive) {
-      return;
-    }
+    if (!_foreground || !canTrackOwnedIncident(incidentId)) return;
+    _trackingDeniedId = null;
     _trackingGeneration++;
     _trackingRequestInFlight = false;
     trackingIncidentId = incidentId;
@@ -794,15 +901,12 @@ class ResidentAppState extends ChangeNotifier {
   Future<void> refreshOwnedIncidentTracking(String incidentId) async {
     if (useMock ||
         !isVerified ||
+        !_foreground ||
         trackingIncidentId != incidentId ||
+        _trackingDeniedId == incidentId ||
         _trackingRequestInFlight)
       return;
-    final incident = getIncident(incidentId);
-    if (incident == null ||
-        !incident.isMine ||
-        incident.team == null ||
-        incident.status.stageIndex < 2 ||
-        !incident.status.isActive) {
+    if (!canTrackOwnedIncident(incidentId)) {
       stopOwnedIncidentTracking(incidentId);
       return;
     }
@@ -816,7 +920,8 @@ class ResidentAppState extends ChangeNotifier {
       if (generation != _sessionGeneration ||
           request != _trackingGeneration ||
           trackingIncidentId != incidentId ||
-          !isVerified) {
+          !_foreground ||
+          !canTrackOwnedIncident(incidentId)) {
         return;
       }
       trackingResponderLocations = rows;
@@ -831,7 +936,11 @@ class ResidentAppState extends ChangeNotifier {
       if (error.statusCode == 404 ||
           error.statusCode == 409 ||
           error.statusCode == 403) {
-        stopOwnedIncidentTracking(incidentId);
+        _trackingDeniedId = incidentId;
+        trackingResponderLocations = [];
+        trackingError = 'Responder tracking is no longer available.';
+        notifyListeners();
+        unawaited(_refreshOwnedReports(queueIfBusy: true));
       } else {
         trackingError = 'Responder locations are temporarily unavailable.';
         notifyListeners();
@@ -848,14 +957,14 @@ class ResidentAppState extends ChangeNotifier {
     }
   }
 
-  void stopOwnedIncidentTracking(String incidentId) {
+  void stopOwnedIncidentTracking(String incidentId, {bool notify = true}) {
     if (trackingIncidentId != incidentId) return;
     _trackingGeneration++;
     _trackingRequestInFlight = false;
     trackingIncidentId = null;
     trackingResponderLocations = [];
     trackingError = null;
-    notifyListeners();
+    if (notify) notifyListeners();
   }
 }
 

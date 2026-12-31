@@ -21,6 +21,7 @@ import { TEAM_AVAILABILITY } from '../constants/teams.js';
 import { PUBLIC_ACTIVE_INCIDENT_STATUSES } from '../constants/mobileAccess.js';
 import { applyMobileIncidentListFilter, assertResponderCanUpdateIncident } from './mobileAccessService.js';
 import { notifyOfficials, notifyReportOwner, notifyResponders } from './notificationEvents.js';
+import { emitToIncidentOwner } from '../sockets/realtime.js';
 import { notifyNearbyResidents } from './nearbyAlertService.js';
 import { User } from '../models/User.js';
 
@@ -256,6 +257,7 @@ export async function updateIncidentStatus(incidentId, { status, note, rejection
     note: note ?? null,
   });
 
+  emitToIncidentOwner(incident);
   const statusLabels = {
     [INCIDENT_STATUS.UNDER_REVIEW]: 'under review',
     [INCIDENT_STATUS.VERIFIED]: 'verified',
@@ -345,6 +347,7 @@ export async function archiveIncidentById(id, actorId) {
   markRecordArchived(incident, actorId);
   await incident.save();
 
+  emitToIncidentOwner(incident);
   return { id: incident._id.toString(), archived: true };
 }
 
@@ -356,5 +359,6 @@ export async function restoreIncidentById(id) {
   }
   markRecordRestored(incident);
   await incident.save();
+  emitToIncidentOwner(incident);
   return enrichIncidentPublicJson(incident);
 }

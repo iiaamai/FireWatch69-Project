@@ -17,6 +17,7 @@ import { TablePagination } from '../components/TablePagination.jsx';
 import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.js';
 import { ResetFiltersButton, listFilterResetPatch } from '../components/ResetFiltersButton.jsx';
 import { fetchActiveResponderLocations } from '../services/trackingService.js';
+import { isResponderLocationStale, responderMarkerKey, selectResponderLocations } from '../components/map/responderMapData.js';
 
 const feedTypes = ['dispatched', 'accepted', 'arrived', 'route_changed', 'gps_update', 'status_changed', 'contained', 'resolved'];
 
@@ -63,7 +64,7 @@ export function TrackResponders() {
         const rows = await fetchActiveResponderLocations();
         if (!disposed) { setLiveLocations(rows); setTrackingError(''); setTrackingClock(Date.now()); }
       } catch {
-        if (!disposed) setTrackingError('Live responder locations are temporarily unavailable.');
+        if (!disposed) { setLiveLocations([]); setTrackingError('Live responder locations are temporarily unavailable.'); }
       } finally {
         busy = false;
       }
@@ -76,8 +77,9 @@ export function TrackResponders() {
   const selectedTeamId = searchParams.get('team');
   const incidentParam = searchParams.get('incident');
   const selected = teams.find((t) => t.id === selectedTeamId) ?? null;
-  const selectedLocations = liveLocations.filter((location) => !selectedTeamId || location.teamId === selectedTeamId);
-  const selectedResponderLocations = liveLocations.filter((location) => location.teamId === selectedTeamId);
+  const authorizedLocations = useMemo(() => selectResponderLocations(liveLocations, incidents), [liveLocations, incidents]);
+  const selectedLocations = selectResponderLocations(authorizedLocations, [], { teamId: selectedTeamId, incidentId: incidentParam });
+  const selectedResponderLocations = selectedTeamId ? selectedLocations : [];
   const selectedRoute = !trackingError && selectedResponderLocations.find((location) =>
     location.route?.updatedAt && trackingClock - Date.parse(location.route.updatedAt) < 120_000
   )?.route;
@@ -95,13 +97,16 @@ export function TrackResponders() {
   );
 
   const focusIncident = incidentFocus ?? assigned;
-  const focus = focusIncident?.coordinates ? { coordinates: focusIncident.coordinates, key: incidentParam ?? focusIncident.id } : null;
+  const focus = focusIncident?.coordinates ? { coordinates: focusIncident.coordinates, key: `${focusIncident.id}:${selectedTeamId ?? ''}` } : null;
 
   const selectTeam = (id) => {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
-      if (id) next.set('team', id);
-      else next.delete('team');
+      if (id) {
+        next.set('team', id);
+        // A direct team selection supersedes any incident deep link.
+        next.delete('incident');
+      } else next.delete('team');
       return next;
     });
   };
@@ -132,7 +137,7 @@ export function TrackResponders() {
           {pagedListed.map((t) => (
             <li key={t.id}>
               {(() => {
-                const teamLocations = liveLocations.filter((location) => location.teamId === t.id);
+                const teamLocations = authorizedLocations.filter((location) => location.teamId === t.id);
                 const latestLocation = teamLocations[0];
                 return (
               <button type="button" onClick={() => selectTeam(t.id)} aria-pressed={t.id === selectedTeamId} className={`w-full px-4 py-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-neutral-border ${t.id === selectedTeamId ? 'bg-neutral-bg' : 'hover:bg-neutral-bg'}`}>
@@ -177,6 +182,8 @@ export function TrackResponders() {
           focus={focus}
           cluster={false}
           responders={selectedLocations}
+          responderClock={trackingClock}
+          fitResponderFocus={Boolean(selectedTeamId || incidentParam)}
         />
         {selected && (
           <div className="absolute inset-x-3 bottom-14 z-10 mx-auto max-w-xl rounded-lg border border-neutral-border bg-neutral-surface p-4 shadow-lg sm:bottom-12">
@@ -195,7 +202,7 @@ export function TrackResponders() {
             <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
               <div><dt className="eyebrow">Live responders</dt><dd className="text-neutral-text">{selectedResponderLocations.length || 'No live locations'}</dd></div>
               <div><dt className="eyebrow">Assigned</dt><dd className="font-mono text-xs text-neutral-text">{assigned ? assigned.id : '—'}</dd>{assigned && <dd><StatusPill meta={severityMeta[assigned.severity]} className="mt-0.5" /></dd>}</div>
-              <div><dt className="eyebrow">Tracking</dt><dd className="text-neutral-text">{selectedResponderLocations.length ? (trackingClock - new Date(selectedResponderLocations[0].receivedAt).getTime() < 30_000 ? 'Live' : 'Stale') : 'Location unavailable'}</dd></div>
+              <div><dt className="eyebrow">Tracking</dt><dd className="text-neutral-text">{selectedResponderLocations.length ? (isResponderLocationStale(selectedResponderLocations[0], trackingClock) ? 'Stale' : 'Live') : 'Location unavailable'}</dd></div>
               <div><dt className="eyebrow">Last updated</dt><dd className="text-neutral-text">{selectedResponderLocations.length ? timeAgo(selectedResponderLocations[0].receivedAt) : '—'}</dd></div>
             </dl>
             <p className="mt-3 text-sm text-neutral-text" role="status">
@@ -228,7 +235,7 @@ export function TrackResponders() {
             {useMockData ? gpsFeed.map((t) => (
               <li key={t.id} className="flex items-center gap-2 font-mono text-[11px] text-neutral-text-muted"><SatelliteIcon className="h-3 w-3 text-neutral-text-muted" aria-hidden="true" /><span className="w-12 text-neutral-text-muted">{formatTime(t.lastGps)}</span><span className="font-semibold">{t.callsign}</span><span className="truncate text-neutral-text-muted">Mock location</span></li>
             )) : selectedLocations.slice(0, 8).map((location) => (
-              <li key={location.assignmentId + location.responderId} className="flex items-center gap-2 text-xs text-neutral-text-muted"><SatelliteIcon className="h-3 w-3 shrink-0" aria-hidden="true" /><span className="font-semibold">{location.responderName}</span><span className="truncate">{location.teamName} · {timeAgo(location.receivedAt)}</span></li>
+              <li key={responderMarkerKey(location)} className="flex items-center gap-2 text-xs text-neutral-text-muted"><SatelliteIcon className="h-3 w-3 shrink-0" aria-hidden="true" /><span className="font-semibold">{location.responderName}</span><span className="truncate">{location.teamName} · {timeAgo(location.receivedAt)}{isResponderLocationStale(location, trackingClock) ? ' (last known)' : ''}</span></li>
             ))}
             {!useMockData && trackingError && <li role="status" className="text-xs text-alert-critical-text">{trackingError}</li>}
             {!useMockData && !trackingError && selectedLocations.length === 0 && <li className="text-xs text-neutral-text-muted">No active responder has shared a recent GPS location.</li>}

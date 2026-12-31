@@ -1399,12 +1399,7 @@ class IncidentDetailScreen extends StatelessWidget {
       );
     }
 
-    final canTrack =
-        incident.isMine &&
-        app.isVerified &&
-        incident.team != null &&
-        incident.status.stageIndex >= 2 &&
-        incident.status.isActive;
+    final canTrack = app.canTrackOwnedIncident(incident.id);
     final guestLocked =
         app.isGuest &&
         !incident.isMine &&
@@ -2613,14 +2608,7 @@ class _TrackingScreenState extends State<TrackingScreen>
 
   void _handleAppChanged() {
     final app = _app;
-    final incident = app?.getIncident(widget.id);
-    if (app == null ||
-        !app.isVerified ||
-        incident == null ||
-        !incident.isMine ||
-        incident.team == null ||
-        incident.status.stageIndex < 2 ||
-        !incident.status.isActive) {
+    if (app == null || !app.canTrackOwnedIncident(widget.id)) {
       _poll?.cancel();
       _poll = null;
       if (app?.trackingIncidentId == widget.id) {
@@ -2632,20 +2620,23 @@ class _TrackingScreenState extends State<TrackingScreen>
   void _startPolling() {
     _poll?.cancel();
     final app = _app;
-    final incident = app?.getIncident(widget.id);
-    if (app == null ||
-        !app.isVerified ||
-        app.useMock ||
-        incident == null ||
-        !incident.isMine ||
-        incident.team == null ||
-        incident.status.stageIndex < 2 ||
-        !incident.status.isActive) {
+    if (app == null || app.useMock || !app.canTrackOwnedIncident(widget.id)) {
       return;
     }
-    unawaited(app.openOwnedIncidentTracking(widget.id));
+    // didChangeDependencies can run during build; do not notify the app's
+    // ancestor state synchronously until the tracking screen is mounted.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && identical(_app, app) && _poll?.isActive == true &&
+          app.canTrackOwnedIncident(widget.id)) {
+        unawaited(app.openOwnedIncidentTracking(widget.id));
+      }
+    });
     _poll = Timer.periodic(const Duration(seconds: 10), (_) {
-      unawaited(app.refreshOwnedIncidentTracking(widget.id));
+      if (app.trackingIncidentId == widget.id) {
+        unawaited(app.refreshOwnedIncidentTracking(widget.id));
+      } else if (app.canTrackOwnedIncident(widget.id)) {
+        unawaited(app.openOwnedIncidentTracking(widget.id));
+      }
     });
   }
 
@@ -2664,7 +2655,7 @@ class _TrackingScreenState extends State<TrackingScreen>
     _poll?.cancel();
     _app?.removeListener(_handleAppChanged);
     WidgetsBinding.instance.removeObserver(this);
-    _app?.stopOwnedIncidentTracking(widget.id);
+    _app?.stopOwnedIncidentTracking(widget.id, notify: false);
     super.dispose();
   }
 
@@ -2672,13 +2663,7 @@ class _TrackingScreenState extends State<TrackingScreen>
   Widget build(BuildContext context) {
     final app = _app ?? ResidentScope.of(context);
     final incident = app.getIncident(widget.id);
-    final allowed =
-        incident != null &&
-        app.isVerified &&
-        incident.isMine &&
-        incident.team != null &&
-        incident.status.stageIndex >= 2 &&
-        incident.status.isActive;
+    final allowed = app.canTrackOwnedIncident(widget.id);
     final team = incident?.team;
     final titleTeam = team?.name;
     final headerTitle = titleTeam != null
@@ -2687,6 +2672,11 @@ class _TrackingScreenState extends State<TrackingScreen>
     final headerSubtitle = incident != null
         ? '#${incident.incidentCode}'
         : null;
+    final responderPoints = <IncidentPoint>[
+      if (allowed)
+        for (final row in app.trackingResponderLocations)
+          if (incidentPointFromLocation({'type': 'Point', 'coordinates': row['coordinates']}) case final point?) point,
+    ];
 
     return Stack(
       fit: StackFit.expand,
@@ -2694,7 +2684,8 @@ class _TrackingScreenState extends State<TrackingScreen>
         if (incident?.mapPoint != null)
           Positioned.fill(
             child: ManilaMap(
-              interactive: false,
+              interactive: true,
+              fitTrackingPoints: true,
               focus: incident!.mapPoint,
               incidentMarkers: [
                 (
@@ -2703,19 +2694,8 @@ class _TrackingScreenState extends State<TrackingScreen>
                   active: incident.status.isActive,
                   responder: false,
                 ),
-                if (allowed)
-                  for (final row in app.trackingResponderLocations)
-                    if (incidentPointFromLocation({
-                          'type': 'Point',
-                          'coordinates': row['coordinates'],
-                        })
-                        case final point?)
-                      (
-                        point: point,
-                        severity: 'responder',
-                        active: false,
-                        responder: true,
-                      ),
+                for (final point in responderPoints)
+                  (point: point, severity: 'responder', active: false, responder: true),
               ],
             ),
           )
@@ -2803,7 +2783,12 @@ class _ResidentResponderStatus extends StatelessWidget {
                     ),
                   ),
                   SizedBox(height: 6.h),
-                  for (final row in locations.take(3))
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: 100.h),
+                    child: SingleChildScrollView(child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                  for (final row in locations)
                     Padding(
                       padding: EdgeInsets.only(top: 3.h),
                       child: Text(
@@ -2814,6 +2799,9 @@ class _ResidentResponderStatus extends StatelessWidget {
                         ),
                       ),
                     ),
+                      ],
+                    )),
+                  ),
                 ],
               ),
       ),

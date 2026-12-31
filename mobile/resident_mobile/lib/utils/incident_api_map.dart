@@ -63,6 +63,23 @@ Incident mapApiIncidentToUi(Map<String, dynamic> json, {String? currentUserId, L
   final reportedAt = reportedRaw != null ? DateTime.tryParse(reportedRaw) : null;
   final reportedBy = json['reportedBy'] as String?;
   final isMine = currentUserId != null && reportedBy != null && reportedBy == currentUserId;
+  final updatedAt = DateTime.tryParse(json['updatedAt'] as String? ?? '') ?? reportedAt;
+  final status = statusFromApi(json['status'] as String?);
+  final assignments = (json['assignments'] as List? ?? const [])
+      .whereType<Map>()
+      .where((row) => const {'assigned', 'accepted', 'en_route', 'on_scene'}.contains(row['status']))
+      .toList();
+  final listedIds = (json['assignedTeamIds'] as List? ?? const []).whereType<String>();
+  final ids = <String>{
+    ...assignments.map((row) => row['teamId']).whereType<String>(),
+    if (json['assignments'] == null) ...listedIds,
+  }.where((id) => id.isNotEmpty).toList();
+  final activeIds = status.isActive ? ids : <String>[];
+  // The API returns assignment names, not a Team document. Do not invent a
+  // station or ETA. Historical teamName alone must never unlock tracking.
+  final primary = assignments.where((row) => row['teamId'] == json['assignedTeamId']).firstOrNull ?? assignments.firstOrNull;
+  final primaryName = primary?['teamName'] as String? ?? json['teamName'] as String?;
+  final team = activeIds.isEmpty ? null : ResponseTeamInfo(name: primaryName ?? 'Response team', station: '');
 
   return Incident(
     id: json['id'] as String,
@@ -72,22 +89,24 @@ Incident mapApiIncidentToUi(Map<String, dynamic> json, {String? currentUserId, L
         : 'Barangay 69, Tondo, Manila',
     area: 'Barangay 69, Tondo, Manila',
     severity: severityFromApi(json['severity'] as String?),
-    status: statusFromApi(json['status'] as String?),
+    status: status,
     reportedAtLabel: reportedAt != null ? _formatClock(reportedAt) : '—',
     reportedDateLabel: reportedAt != null ? _formatCalendar(reportedAt) : '—',
     reportedAgo: formatRelativeAgo(reportedAt),
-    lastUpdateLabel: reportedAt != null ? _formatClock(reportedAt) : '—',
+    lastUpdateLabel: updatedAt != null ? _formatClock(updatedAt.toLocal()) : '—',
     distanceKm: 0.6,
     description: json['description'] as String? ?? '',
     updates: updates ??
         [
           IncidentUpdate(
             status: statusFromApi(json['status'] as String?),
-            timeLabel: formatRelativeAgo(reportedAt),
+            timeLabel: formatRelativeAgo(updatedAt),
             message: 'Incident record on file.',
           ),
         ],
     isMine: isMine,
+    team: team,
+    activeTeamIds: activeIds,
     mapPoint: incidentPointFromLocation(json["location"]),
     hasVideo: (json['media'] as List?)?.isNotEmpty == true,
   );

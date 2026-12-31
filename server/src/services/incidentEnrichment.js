@@ -3,6 +3,7 @@ import { Assignment } from '../models/Assignment.js';
 import { User } from '../models/User.js';
 import { Team } from '../models/Team.js';
 import { ASSIGNMENT_STATUS } from '../constants/teams.js';
+import { RECORD_STATUS } from '../constants/archive.js';
 
 const ACTIVE_ASSIGNMENTS = [ASSIGNMENT_STATUS.ASSIGNED, ASSIGNMENT_STATUS.ACCEPTED, ASSIGNMENT_STATUS.EN_ROUTE, ASSIGNMENT_STATUS.ON_SCENE];
 
@@ -42,7 +43,7 @@ export async function enrichIncidentsPublicJson(incidentDocs) {
   const incidentIds = incidentDocs.map((row) => row._id);
   const assignmentsByIncident = await Assignment.find({ incident: { $in: incidentIds } })
     .sort({ assignedAt: -1 })
-    .select('incident team assignedAt status reinforcementRequested reinforcementNotes');
+    .select('incident team assignedAt status recordStatus reinforcementRequested reinforcementNotes');
 
   const teamIds = [
     ...new Set([
@@ -72,7 +73,7 @@ export async function enrichIncidentsPublicJson(incidentDocs) {
   return incidentDocs.map((row) => {
     const json = row.toPublicJSON();
     const activeAssignments = assignmentsByIncident.filter(
-      (item) => item.incident.toString() === row._id.toString() && ACTIVE_ASSIGNMENTS.includes(item.status),
+      (item) => item.incident.toString() === row._id.toString() && item.recordStatus !== RECORD_STATUS.ARCHIVED && ACTIVE_ASSIGNMENTS.includes(item.status),
     );
     const assignment = row.currentAssignment
       ? assignmentById.get(row.currentAssignment)

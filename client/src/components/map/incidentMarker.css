@@ -13,3 +13,5 @@
 @media (prefers-reduced-motion: reduce) {
   .firewatch-marker[data-active="true"] .firewatch-marker-pulse { animation: none; opacity: 0.45; }
 }
+
+.firewatch-responder-marker[data-stale="true"] { opacity: 0.65; filter: grayscale(0.9); }

@@ -34,6 +34,7 @@ class ManilaMap extends StatefulWidget {
     super.key,
     this.height,
     this.interactive = false,
+    this.fitTrackingPoints = false,
     this.incidentMarkers = const [],
     this.focus,
     this.onIncidentTap,
@@ -42,6 +43,7 @@ class ManilaMap extends StatefulWidget {
 
   final double? height;
   final bool interactive;
+  final bool fitTrackingPoints;
   final List<IncidentMarkerData> incidentMarkers;
   final IncidentPoint? focus;
   final ValueChanged<IncidentPoint>? onIncidentTap;
@@ -63,12 +65,52 @@ class _ManilaMapState extends State<ManilaMap> {
   Cancelable? _tapEvents;
   Future<void> _updates = Future.value();
   int _revision = 0;
+  int _cameraRevision = 0;
+  bool _autoFit = true;
+  final _gestureSubscriptions = <StreamSubscription<MapContentGestureContext>>[];
+
+  void _pauseFit() {
+    if (!mounted || !_autoFit) return;
+    _cameraRevision++;
+    setState(() => _autoFit = false);
+  }
+
+  Future<void> _fitTracking() async {
+    final map = _map;
+    if (!widget.fitTrackingPoints || !_autoFit || map == null) return;
+    final revision = ++_cameraRevision;
+    final points = widget.incidentMarkers.map((marker) => marker.point).toSet().toList();
+    if (points.isEmpty) return;
+    try {
+      final camera = points.length == 1
+          ? CameraOptions(center: _geo(points.first), zoom: 14)
+          : await map.cameraForCoordinates(
+              points.map(_geo).toList(),
+              MbxEdgeInsets(top: 210, left: 40, bottom: 260, right: 40),
+              0, 0,
+            );
+      if (mounted && map == _map && revision == _cameraRevision && _autoFit) {
+        await map.setCamera(camera);
+      }
+    } on Exception {
+      // Platform view may close while calculating bounds.
+    }
+  }
+
 
   Point _geo(IncidentPoint point) =>
       Point(coordinates: Position(point.longitude, point.latitude));
 
   Future<void> _onMapCreated(MapboxMap map) async {
     _map = map;
+    if (widget.fitTrackingPoints) {
+      for (final stream in [map.gestures.pan.gestureEvents, map.gestures.zoom.gestureEvents, map.gestures.rotate.gestureEvents, map.gestures.pitch.gestureEvents]) {
+        _gestureSubscriptions.add(stream.listen((event) {
+          if (event.gestureState == GestureState.started) _pauseFit();
+        }));
+      }
+      unawaited(_fitTracking());
+    }
     await map.compass.updateSettings(CompassSettings(
       position: OrnamentPosition.BOTTOM_RIGHT,
       marginRight: 16,
@@ -228,6 +270,10 @@ class _ManilaMapState extends State<ManilaMap> {
   void dispose() {
     _pulseTimer?.cancel();
     _tapEvents?.cancel();
+    _cameraRevision++;
+    for (final subscription in _gestureSubscriptions) {
+      unawaited(subscription.cancel());
+    }
     super.dispose();
   }
 
@@ -236,10 +282,11 @@ class _ManilaMapState extends State<ManilaMap> {
     super.didUpdateWidget(oldWidget);
     if (!listEquals(oldWidget.incidentMarkers, widget.incidentMarkers)) {
       _syncPoints();
+      if (widget.fitTrackingPoints) unawaited(_fitTracking());
     }
     final focus = widget.focus;
     final map = _map;
-    if (focus != null && focus != oldWidget.focus && map != null) {
+    if (!widget.fitTrackingPoints && focus != null && focus != oldWidget.focus && map != null) {
       unawaited(_focusMap(map, focus));
     }
   }
@@ -278,7 +325,10 @@ class _ManilaMapState extends State<ManilaMap> {
         builder: (loaded, failed) => IgnorePointer(
           ignoring: !widget.interactive,
           child: MapWidget(
-            onMapLoadedListener: (_) => loaded(),
+            onMapLoadedListener: (_) {
+              loaded();
+              if (widget.fitTrackingPoints) unawaited(_fitTracking());
+            },
             onMapLoadErrorListener: (event) {
               if (event.type == MapLoadErrorType.STYLE) failed();
             },
@@ -295,7 +345,23 @@ class _ManilaMapState extends State<ManilaMap> {
       );
     }
 
-    final map = content;
+    final map = widget.fitTrackingPoints && hasMapboxPublicToken && supported
+        ? Stack(fit: StackFit.expand, children: [
+            content,
+            Positioned(
+              top: 224, right: 16,
+              child: FloatingActionButton.small(
+                heroTag: null,
+                tooltip: 'Show incident and responders',
+                onPressed: () {
+                  setState(() => _autoFit = true);
+                  unawaited(_fitTracking());
+                },
+                child: Icon(_autoFit ? Icons.gps_fixed : Icons.gps_not_fixed),
+              ),
+            ),
+          ])
+        : content;
     final height = widget.height;
     return height == null
         ? map

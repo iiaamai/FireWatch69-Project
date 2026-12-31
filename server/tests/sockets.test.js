@@ -10,6 +10,7 @@ import { setIo } from '../src/sockets/realtime.js';
 import { signAccessToken } from '../src/utils/token.js';
 import { createTestUser } from './helpers/factories.js';
 import { connectTestDb, clearTestDb, closeTestDb } from './helpers/db.js';
+import { Team } from '../src/models/Team.js';
 import { ROLES } from '../src/constants/roles.js';
 
 let server;
@@ -70,4 +71,51 @@ test('only officials receive a new guest incident event', async () => {
   assert.equal(residentReceived, false);
   officialSocket.disconnect();
   residentSocket.disconnect();
+});
+
+
+test('manual On Scene update invalidates only the owned resident report, including reassignment and closure', async () => {
+  const { user: owner } = await createTestUser({ email: 'owner.sync@example.com', role: ROLES.REGISTERED_RESIDENT });
+  const { user: other } = await createTestUser({ email: 'other.sync@example.com', role: ROLES.REGISTERED_RESIDENT });
+  const { user: responder } = await createTestUser({ email: 'responder.sync@example.com', role: ROLES.RESPONDER });
+  const { user: official } = await createTestUser({ email: 'official.sync@example.com', role: ROLES.BARANGAY_OFFICIAL });
+  const ownerSocket = connect(signAccessToken(owner));
+  const otherSocket = connect(signAccessToken(other));
+  const officialSocket = connect(signAccessToken(official));
+  const clients = [ownerSocket, otherSocket, officialSocket];
+  try {
+    await Promise.all(clients.map((socket) => new Promise((resolve) => socket.once('connect', resolve))));
+    let leaked = false;
+    otherSocket.on('resident:incident:changed', () => { leaked = true; });
+    officialSocket.on('resident:incident:changed', () => { leaked = true; });
+    const created = await request(server).post('/api/incidents')
+      .set('Authorization', 'Bearer ' + signAccessToken(owner))
+      .send({ reportSource: 'resident_app', incidentType: 'structure_fire', description: 'Synthetic owner report', severity: 'high', location: { type: 'Point', coordinates: [120.97, 14.61] } });
+    assert.equal(created.status, 201);
+    const id = created.body.data.incident.id;
+    const team = await Team.create({ teamName: 'Synthetic Owner Team', teamCode: 'SOT-1', leader: responder._id, members: [responder._id] });
+    const assignedEvent = new Promise((resolve) => ownerSocket.once('resident:incident:changed', resolve));
+    const assigned = await request(server).post('/api/incidents/' + id + '/assign')
+      .set('Authorization', 'Bearer ' + signAccessToken(official)).send({ teamIds: [String(team._id)] });
+    assert.equal(assigned.status, 200);
+    assert.deepEqual(await assignedEvent, {incidentId: id});
+    const ownerEvent = new Promise((resolve) => ownerSocket.once('resident:incident:changed', resolve));
+    const officialEvent = new Promise((resolve) => officialSocket.once('incident:updated', resolve));
+    const patch = await request(server).patch('/api/incidents/' + id + '/status')
+      .set('Authorization', 'Bearer ' + signAccessToken(responder)).send({status:'on_scene', note:'Manual confirmation'});
+    assert.equal(patch.status, 200);
+    assert.deepEqual(await ownerEvent, {incidentId: id});
+    assert.equal((await officialEvent).status, 'on_scene');
+    const mine = await request(server).get('/api/incidents?scope=mine')
+      .set('Authorization', 'Bearer ' + signAccessToken(owner));
+    assert.equal(mine.body.data.incidents[0].status, 'on_scene');
+    assert.equal(mine.body.data.incidents[0].assignments[0].teamName, team.teamName);
+    const closedEvent = new Promise((resolve) => ownerSocket.once('resident:incident:changed', resolve));
+    const closed = await request(server).patch('/api/incidents/' + id + '/status')
+      .set('Authorization', 'Bearer ' + signAccessToken(official)).send({status:'closed'});
+    assert.equal(closed.status, 200);
+    assert.deepEqual(await closedEvent, {incidentId: id});
+    await new Promise((resolve) => setTimeout(resolve, 70));
+    assert.equal(leaked, false);
+  } finally { clients.forEach((socket) => socket.disconnect()); }
 });

@@ -1,5 +1,13 @@
 let ioInstance;
 
+// Private invalidation only; the resident re-fetches its authorized report.
+export function emitToIncidentOwner(incident) {
+  if (!ioInstance || !incident?.reportedBy) return;
+  ioInstance.to('resident:' + String(incident.reportedBy)).emit('resident:incident:changed', {
+    incidentId: String(incident._id ?? incident.id),
+  });
+}
+
 export function setIo(io) {
   ioInstance = io;
 }

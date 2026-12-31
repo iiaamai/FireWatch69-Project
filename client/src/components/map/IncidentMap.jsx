@@ -4,6 +4,7 @@ import { MANILA_INITIAL_BOUNDS, toHeatCollection } from '../../utils/incidentMap
 import { severityMeta } from '../../utils/status.js';
 import { mountCenterMarker, mountIncidentMarker, mountResponderMarker } from './IncidentMarker.jsx';
 import { parseMapBounds } from '../../utils/mapBounds.js';
+import { responderFocusBounds, responderPointsByIdentity, syncResponderMarkers } from './responderMapData.js';
 
 const accessToken = import.meta.env.VITE_MAPBOX_ACCESS_TOKEN?.trim();
 const EMPTY = [];
@@ -17,6 +18,8 @@ export function IncidentMap({
   mode = 'base',
   points = EMPTY,
   responders = EMPTY,
+  responderClock = 0,
+  fitResponderFocus = false,
   routeCoordinates = EMPTY,
   focus,
   onSelectIncident,
@@ -27,6 +30,7 @@ export function IncidentMap({
   const map = useRef(null);
   const sdk = useRef(null);
   const markers = useRef(new Map());
+  const fittedResponderFocus = useRef(null);
   const [state, setState] = useState('loading');
   const [focusLng, focusLat] = focus?.coordinates ?? [];
   const focusKey = focus?.key;
@@ -121,10 +125,9 @@ export function IncidentMap({
     }
 
     const pinPoints = mode === 'pins' ? points : EMPTY;
-    const responderPoints = responders;
-    const pinIds = new Set([...pinPoints.map(({ id }) => `pin:${id}`), ...responderPoints.map(({ id }) => `responder:${id}`)]);
+    const pinIds = new Set(pinPoints.map(({ id }) => `pin:${id}`));
     for (const [id, entry] of store) {
-      if (!pinIds.has(id)) {
+      if (id.startsWith('pin:') && !pinIds.has(id)) {
         entry.marker.remove();
         entry.unmount();
         store.delete(id);
@@ -159,19 +162,8 @@ export function IncidentMap({
         }
       } : null;
     }
-    for (const responder of responderPoints) {
-      const markerId = `responder:${responder.id}`;
-      let entry = store.get(markerId);
-      if (!entry) {
-        const { element, unmount } = mountResponderMarker();
-        entry = { marker: new sdk.current.Marker({ element, anchor: 'center' }), unmount };
-        store.set(markerId, entry);
-      }
-      entry.marker.setLngLat(responder.coordinates);
-      entry.marker.getElement().title = `${responder.responderName} · ${responder.teamName}`;
-      entry.marker.getElement().setAttribute('aria-label', `${responder.responderName}, ${responder.teamName}, last updated ${responder.receivedAt}`);
-    }
-  }, [state, mode, points, responders, onSelectIncident, onSelectPoint]);
+    syncResponderMarkers(store, instance, sdk.current.Marker, mountResponderMarker, responders, responderClock);
+  }, [state, mode, points, responders, responderClock, onSelectIncident, onSelectPoint]);
 
   useEffect(() => {
     if (state !== 'ready' || !map.current) return;
@@ -193,6 +185,22 @@ export function IncidentMap({
       map.current?.jumpTo({ center: [focusLng, focusLat], zoom: 15 });
     }
   }, [state, focusLng, focusLat, focusKey]);
+
+  // Fit the selected incident and its responder pins once per selection, when
+  // the first real fix arrives. Do not reset camera on ordinary GPS polls.
+  useEffect(() => {
+    if (!fitResponderFocus || state !== 'ready' || !Number.isFinite(focusLng) || !Number.isFinite(focusLat)) {
+      fittedResponderFocus.current = null;
+      return;
+    }
+    const key = JSON.stringify([focusKey, focusLng, focusLat]);
+    if (key === fittedResponderFocus.current || !responderPointsByIdentity(responders).size) return;
+    const bounds = responderFocusBounds([focusLng, focusLat], responders);
+    if (bounds[0][0] !== bounds[1][0] || bounds[0][1] !== bounds[1][1]) {
+      map.current?.fitBounds(bounds, { padding: { top: 60, bottom: 180, left: 45, right: 45 }, maxZoom: 15, duration: 0 });
+    }
+    fittedResponderFocus.current = key;
+  }, [state, focusLng, focusLat, focusKey, responders, fitResponderFocus]);
 
   const configured = accessToken?.startsWith('pk.');
   const message = !configured

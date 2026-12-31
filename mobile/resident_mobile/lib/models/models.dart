@@ -122,6 +122,7 @@ class Incident {
     required this.description,
     required this.updates,
     this.team,
+    this.activeTeamIds = const [],
     this.reinforcement,
     this.isMine = false,
     this.hasVideo = false,
@@ -142,6 +143,10 @@ class Incident {
   final String description;
   final List<IncidentUpdate> updates;
   final ResponseTeamInfo? team;
+  final List<String> activeTeamIds;
+  // Mock data still provides a real-looking team, while API mapping only
+  // sets team when the server confirms an active assignment.
+  bool get hasActiveResponse => team != null || activeTeamIds.isNotEmpty;
   final ReinforcementInfo? reinforcement;
   final bool isMine;
   final bool hasVideo;
@@ -170,6 +175,7 @@ class Incident {
       description: description,
       updates: updates ?? this.updates,
       team: team ?? this.team,
+      activeTeamIds: activeTeamIds,
       reinforcement: reinforcement,
       isMine: isMine ?? this.isMine,
       hasVideo: hasVideo ?? this.hasVideo,
