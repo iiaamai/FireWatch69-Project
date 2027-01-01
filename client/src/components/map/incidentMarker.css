@@ -14,4 +14,7 @@
   .firewatch-marker[data-active="true"] .firewatch-marker-pulse { animation: none; opacity: 0.45; }
 }
 
+.firewatch-responder-marker { width: 36px; height: 36px; z-index: 2; color: #0369a1; }
+.firewatch-responder-pin { display: block; width: 36px; height: 36px; fill: currentColor; stroke: white; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.4)); }
+.firewatch-responder-pin > circle { fill: white; stroke: none; }
 .firewatch-responder-marker[data-stale="true"] { opacity: 0.65; filter: grayscale(0.9); }

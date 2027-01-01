@@ -60,7 +60,7 @@ export function syncResponderMarkers(store, map, Marker, mount, locations, now) 
     let entry = store.get(key);
     if (!entry) {
       const { element, unmount } = mount();
-      const marker = new Marker({ element, anchor: 'center' });
+      const marker = new Marker({ element, anchor: 'bottom' });
       marker.setLngLat(location.coordinates).addTo(map);
       entry = { marker, unmount };
       store.set(key, entry);

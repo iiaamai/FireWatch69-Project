@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import { Flame, MapPin, UserRound } from 'lucide-react';
+import { Flame, MapPin } from 'lucide-react';
 import { createRoot } from 'react-dom/client';
 import './incidentMarker.css';
 
@@ -29,10 +29,14 @@ export function mountCenterMarker() {
   return { element, unmount: () => queueMicrotask(() => root.unmount()) };
 }
 
+export function ResponderMarker() {
+  return <MapPin aria-hidden="true" className="firewatch-responder-pin" strokeWidth={1.8} />;
+}
+
 export function mountResponderMarker() {
   const element = document.createElement('div');
   element.className = 'firewatch-responder-marker';
   const root = createRoot(element);
-  root.render(<span className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-sky-700 text-white shadow-md"><UserRound aria-hidden="true" className="h-4 w-4" /></span>);
+  root.render(<ResponderMarker />);
   return { element, unmount: () => queueMicrotask(() => root.unmount()) };
 }

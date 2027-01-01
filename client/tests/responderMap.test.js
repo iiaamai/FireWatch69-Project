@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import react from '@vitejs/plugin-react';
+import { createServer } from 'vite';
 import {
   responderMarkerKey, responderFocusBounds, selectResponderLocations, syncResponderMarkers,
 } from '../src/components/map/responderMapData.js';
@@ -15,7 +19,7 @@ function mapFixture() {
   const calls = { mounted: 0, unmounted: 0, added: 0, removed: 0 };
   const map = { routeLayer: { unchanged: true } };
   class Marker {
-    constructor({ element }) { this.element = element; }
+    constructor({ element, anchor }) { this.element = element; this.anchor = anchor; }
     setLngLat(value) { this.coordinates = value; return this; }
     addTo(value) { assert.equal(value, map); calls.added++; return this; }
     getElement() { return this.element; }
@@ -42,6 +46,7 @@ test('mounts real responder pins, handles multiple assignment identities, and mo
   assert.equal(calls.mounted, 3);
   assert.equal(store.size, 4);
   const initial = store.get(responderMarkerKey(first)).marker;
+  assert.equal(initial.anchor, 'bottom');
   const moved = fix({ coordinates: [120.971, 14.612], receivedAt: new Date(now + 1000).toISOString() });
   sync([moved, reinforcement, otherMember], now + 1000);
   assert.equal(store.get(responderMarkerKey(first)).marker, initial);
@@ -86,4 +91,22 @@ test('camera fits selected incident plus all actual responder fixes', () => {
     fix({ coordinates: [120.95, 14.62] }),
     fix({ assignmentId: 'assignment-b', coordinates: [121.01, 14.60] }),
   ]), [[120.95, 14.60], [121.01, 14.62]]);
+});
+
+test('renders the actual Lucide MapPin SVG for the responder marker', async () => {
+  const server = await createServer({
+    configFile: false,
+    plugins: [react()],
+    server: { middlewareMode: true, hmr: false, ws: false, watch: null },
+    appType: 'custom',
+  });
+  try {
+    const { ResponderMarker } = await server.ssrLoadModule('/src/components/map/IncidentMarker.jsx');
+    const markup = renderToStaticMarkup(createElement(ResponderMarker));
+    assert.match(markup, /<svg[^>]+class="[^"]*lucide-map-pin[^"]*firewatch-responder-pin/);
+    assert.match(markup, /<path/);
+    assert.match(markup, /<circle/);
+  } finally {
+    await server.close();
+  }
 });
