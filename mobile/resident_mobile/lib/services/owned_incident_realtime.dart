@@ -10,6 +10,7 @@ class OwnedIncidentRealtime {
   int _generation = 0;
 
   bool get connected => _socket?.connected == true;
+  void Function(Map<String, dynamic>)? onTracking;
 
   Future<void> ensureConnected({
     required Future<String?> Function() readToken,
@@ -56,6 +57,12 @@ class OwnedIncidentRealtime {
         if (current() && data is Map && data['incidentId'] is String) {
           onChanged();
         }
+      });
+      socket.on('tracking:update', (data) {
+        if (current() && data is Map) onTracking?.call(Map<String, dynamic>.from(data));
+      });
+      socket.on('tracking:invalidate', (data) {
+        if (current() && data is Map) onTracking?.call({'kind': 'invalidate', 'incidentId': data['incidentId']});
       });
       socket.connect();
     } catch (_) {

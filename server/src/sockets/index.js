@@ -1,7 +1,7 @@
 import { verifyAccessToken } from '../utils/token.js';
 import { User } from '../models/User.js';
 import { ACCOUNT_STATUS } from '../constants/roles.js';
-import { isIncidentOfficial, isRegisteredResident } from '../constants/mobileAccess.js';
+import { isIncidentOfficial, isRegisteredResident, isResponder } from '../constants/mobileAccess.js';
 
 export function initSockets(io) {
   io.use(async (socket, next) => {
@@ -14,6 +14,7 @@ export function initSockets(io) {
         throw new Error('Account is not active');
       }
       socket.data.user = user;
+      socket.data.expiresAt = payload.exp * 1000;
       next();
     } catch {
       next(new Error('Invalid or expired session'));
@@ -21,7 +22,11 @@ export function initSockets(io) {
   });
 
   io.on('connection', (socket) => {
+    const expiry = setTimeout(() => socket.disconnect(true), Math.max(0, socket.data.expiresAt - Date.now()));
+    socket.once('disconnect', () => clearTimeout(expiry));
+    socket.join('account:' + socket.data.user._id.toString());
     if (isIncidentOfficial(socket.data.user.role)) socket.join('officials');
+    if (isResponder(socket.data.user.role)) socket.join('responder:' + socket.data.user._id.toString());
     if (isRegisteredResident(socket.data.user.role)) {
       socket.join('resident:' + socket.data.user._id.toString());
     }

@@ -3,13 +3,30 @@ import 'package:flutter/services.dart';
 import '../models/incident_point.dart';
 
 typedef ResponderFix = ({IncidentPoint point, double accuracyMeters});
+typedef CapturedResponderFix = ({ResponderFix fix, DateTime capturedAt});
 
 class ResponderLocationService {
   static const _channel = MethodChannel('firewatch/responder_location');
+  static const _events = EventChannel('firewatch/responder_fixes');
+  DateTime? lastCapturedAt;
   static int _nextRequest = 0;
   String? lastFailure;
   String? _failureCode;
   String? _activeRequest;
+
+  Stream<CapturedResponderFix> fixes() => _events.receiveBroadcastStream().map((event) {
+    if (event is! Map || event['capturedAtMs'] is! int) return null;
+    final point = incidentPointFromLocation({
+      'type': 'Point',
+      'coordinates': [event['longitude'], event['latitude']],
+    });
+    final accuracy = event['accuracy'];
+    if (point == null || accuracy is! num || !accuracy.isFinite || accuracy < 0 || accuracy > 100) return null;
+    return (
+      fix: (point: point, accuracyMeters: accuracy.toDouble()),
+      capturedAt: DateTime.fromMillisecondsSinceEpoch(event['capturedAtMs'] as int, isUtc: true),
+    );
+  }).where((fix) => fix != null).cast<CapturedResponderFix>();
 
   Future<bool> permissionDenied() async {
     try {
@@ -35,6 +52,7 @@ class ResponderLocationService {
     if (_activeRequest != null) return null;
     final id = '${++_nextRequest}';
     _activeRequest = id;
+    lastCapturedAt = null;
     lastFailure = null;
     _failureCode = null;
     try {
@@ -62,6 +80,8 @@ class ResponderLocationService {
         lastFailure = 'The GPS fix was invalid. Retry in an open area.';
         return null;
       }
+      final capturedAt = result?['capturedAtMs'];
+      if (capturedAt is int) lastCapturedAt = DateTime.fromMillisecondsSinceEpoch(capturedAt, isUtc: true);
       return (point: point, accuracyMeters: accuracy.toDouble());
     } on Exception {
       if (_activeRequest == id) {

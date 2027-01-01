@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import react from '@vitejs/plugin-react';
 import { createServer } from 'vite';
 import {
-  responderMarkerKey, responderFocusBounds, selectResponderLocations, syncResponderMarkers,
+  mergeTrackingRow, responderMarkerKey, responderFocusBounds, selectResponderLocations, syncResponderMarkers,
 } from '../src/components/map/responderMapData.js';
 
 const now = Date.parse('2026-12-31T10:45:00Z');
@@ -13,6 +13,16 @@ const fix = (extra = {}) => ({
   responderId: 'member-a', assignmentId: 'assignment-a', teamId: 'team-a',
   incidentId: 'incident-a', responderName: 'Responder A', teamName: 'Team A',
   receivedAt: new Date(now).toISOString(), coordinates: [120.97, 14.61], ...extra,
+});
+
+test('a delayed REST snapshot cannot replace a newer position or route', () => {
+  const first = fix({ capturedAt: new Date(now).toISOString(), route: { updatedAt: new Date(now).toISOString(), durationSeconds: 120 } });
+  const route = { updatedAt: new Date(now + 500).toISOString(), durationSeconds: 200 };
+  const moved = fix({ coordinates: [120.971, 14.61], capturedAt: new Date(now + 1000).toISOString() });
+  const live = mergeTrackingRow(mergeTrackingRow(first, moved), { ...first, route });
+  assert.deepEqual(live.coordinates, moved.coordinates);
+  assert.equal(live.route.durationSeconds, 200);
+  assert.deepEqual(mergeTrackingRow(live, first), live);
 });
 
 function mapFixture() {

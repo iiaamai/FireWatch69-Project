@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../models/models.dart';
 import 'http_client.dart';
 import 'responder_location_service.dart';
@@ -35,15 +37,37 @@ class ResponderTrackingApiService {
   ResponderTrackingApiService({HttpClient? http}) : _http = http ?? HttpClient();
   final HttpClient _http;
   final ResponderLocationService _location = ResponderLocationService();
+  final _pendingWrites = <Completer<void>>{};
+
+  void cancelWrites() {
+    for (final write in _pendingWrites.toList()) {
+      if (!write.isCompleted) write.complete();
+    }
+  }
+
+  Future<void> _write(String path, Map<String, dynamic> body) async {
+    final abort = Completer<void>();
+    _pendingWrites.add(abort);
+    final timer = Timer(const Duration(seconds: 8), () {
+      if (!abort.isCompleted) abort.complete();
+    });
+    try {
+      await _http.postJson(path, body: body, abortTrigger: abort.future);
+    } finally {
+      timer.cancel();
+      _pendingWrites.remove(abort);
+    }
+  }
 
   Future<Map<String, dynamic>> capture() async {
     final fix = await _location.current();
-    if (fix == null) throw ApiException('Location unavailable or permission declined');
-    return {'coordinates': [fix.point.longitude, fix.point.latitude], 'accuracyMeters': fix.accuracyMeters, 'capturedAt': DateTime.now().toUtc().toIso8601String()};
+    final capturedAt = _location.lastCapturedAt;
+    if (fix == null || capturedAt == null) throw ApiException('Location unavailable or permission declined');
+    return {'coordinates': [fix.point.longitude, fix.point.latitude], 'accuracyMeters': fix.accuracyMeters, 'capturedAt': capturedAt.toIso8601String()};
   }
 
   Future<void> send({required String incidentId, required String assignmentId, required Map<String, dynamic> fix}) async {
-    await _http.postJson('/tracking/responders/me/location', body: {'incidentId': incidentId, 'assignmentId': assignmentId, ...fix});
+    await _write('/tracking/responders/me/location', {'incidentId': incidentId, 'assignmentId': assignmentId, ...fix});
   }
 
   Future<List<Map<String, dynamic>>> fetchIncident(String incidentId) async {
@@ -52,13 +76,14 @@ class ResponderTrackingApiService {
     return rows.map((row) => Map<String, dynamic>.from(row as Map)).toList();
   }
 
-  Future<void> publishRoute({required String incidentId, required String assignmentId, required List<List<double>> coordinates, required double distanceMeters, required double durationSeconds}) async {
-    await _http.postJson('/tracking/responders/me/route', body: {
+  Future<void> publishRoute({required String incidentId, required String assignmentId, required List<List<double>> coordinates, required double distanceMeters, required double durationSeconds, DateTime? originCapturedAt}) async {
+    await _write('/tracking/responders/me/route', {
       'incidentId': incidentId,
       'assignmentId': assignmentId,
       'coordinates': coordinates,
       'distanceMeters': distanceMeters,
       'durationSeconds': durationSeconds,
+      if (originCapturedAt != null) 'originCapturedAt': originCapturedAt.toIso8601String(),
     });
   }
 }
@@ -149,3 +174,4 @@ String statusToApi(IncidentStatus status) {
     IncidentStatus.submitted => 'submitted',
   };
 }
+

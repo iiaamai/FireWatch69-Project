@@ -37,6 +37,8 @@ test('responder can publish latest assigned location and officials can read it',
   const routeBody = { incidentId: incident._id.toString(), assignmentId: assignment._id.toString(), coordinates: [[120.975, 14.615], [120.97, 14.61]], distanceMeters: 900, durationSeconds: 180 };
   const routeWrite = await request(app).post('/api/tracking/responders/me/route').set('Authorization', `Bearer ${responderLogin.body.data.accessToken}`).send(routeBody);
   assert.equal(routeWrite.status, 200);
+  const duplicateRoute = await request(app).post('/api/tracking/responders/me/route').set('Authorization', `Bearer ${responderLogin.body.data.accessToken}`).send({ ...routeBody, originCapturedAt: capturedAt });
+  assert.equal(duplicateRoute.status, 409);
   const wrongDestination = await request(app).post('/api/tracking/responders/me/route').set('Authorization', `Bearer ${responderLogin.body.data.accessToken}`).send({ ...routeBody, coordinates: [[120.975, 14.615], [121.02, 14.65]] });
   assert.equal(wrongDestination.status, 400);
   const routeRead = await request(app).get('/api/tracking/active/responders').set('Authorization', `Bearer ${officialToken}`);
@@ -105,7 +107,8 @@ test('resident reads only active responder positions for their own incident, inc
   assert.deepEqual(new Set(response.body.data.locations.map((row) => row.teamName)), new Set(['Alpha', 'Bravo']));
   assert.equal(response.body.data.locations.some((row) => row.stale), true);
   assert.equal(Object.hasOwn(response.body.data.locations[0], 'responderId'), false);
-  assert.equal(Object.hasOwn(response.body.data.locations[0], 'route'), false);
+  assert.equal(response.body.data.locations[0].route, null);
+  assert.equal(new Set(response.body.data.locations.map((row) => row.trackingId)).size, 2);
   assert.equal((await request(app).get(`/api/tracking/residents/me/incidents/${otherIncident._id}/responders`).set('Authorization', `Bearer ${ownerToken}`)).status, 404);
   assert.equal((await request(app).get(path).set('Authorization', `Bearer ${otherToken}`)).status, 404);
   assert.equal((await request(app).get(path).set('Authorization', `Bearer ${officialToken}`)).status, 403);

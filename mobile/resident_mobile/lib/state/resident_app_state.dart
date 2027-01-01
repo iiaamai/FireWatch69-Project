@@ -187,13 +187,17 @@ class ResidentAppState extends ChangeNotifier {
   void _startOwnedReportSync() {
     if (useMock || !isVerified || !_foreground || _userId == null) return;
     if (_ownedReportTimer != null) return;
+    _ownedRealtime.onTracking = _receiveTracking;
     final session = _sessionGeneration;
     bool current() => session == _sessionGeneration && isVerified && _foreground;
     void connect() {
       unawaited(_ownedRealtime.ensureConnected(
         readToken: _authApi.readToken,
         onChanged: () {
-          if (current()) unawaited(_refreshOwnedReports(queueIfBusy: true));
+          if (!current()) return;
+          unawaited(_refreshOwnedReports(queueIfBusy: true));
+          final incident = trackingIncidentId;
+          if (incident != null) unawaited(refreshOwnedIncidentTracking(incident));
         },
       ));
     }
@@ -210,6 +214,62 @@ class ResidentAppState extends ChangeNotifier {
         unawaited(_refreshOwnedReports());
       }
     });
+  }
+
+  bool get trackingConnected => _ownedRealtime.connected;
+  final _trackingSocketChanges = <String>{};
+
+  String? _trackingKey(Map<String, dynamic> row) {
+    final key = row['trackingId'];
+    return key is String ? key : null;
+  }
+
+  void _receiveTracking(Map<String, dynamic> event) {
+    if (event['kind'] == 'invalidate') {
+      final incident = trackingIncidentId;
+      if (incident != null && event['incidentId'] == incident && _foreground) {
+        if (_trackingRequestInFlight) {
+          _trackingRefreshQueued = true;
+        } else {
+          unawaited(refreshOwnedIncidentTracking(incident));
+        }
+      }
+      return;
+    }
+    final raw = event['row'];
+    if (raw is! Map || !_foreground || trackingIncidentId == null ||
+        raw['incidentId'] != trackingIncidentId ||
+        _trackingDeniedId == trackingIncidentId ||
+        !canTrackOwnedIncident(trackingIncidentId!)) return;
+    final row = Map<String, dynamic>.from(raw);
+    final key = _trackingKey(row);
+    if (key == null) return;
+    if (_trackingRequestInFlight) _trackingSocketChanges.add(key);
+    final rows = [...trackingResponderLocations];
+    final index = rows.indexWhere((item) => _trackingKey(item) == key);
+    if (index < 0) {
+      rows.add(row);
+    } else {
+      rows[index] = _mergeTrackingRow(rows[index], row);
+    }
+    trackingResponderLocations = rows;
+    trackingError = null;
+    notifyListeners();
+  }
+
+  Map<String, dynamic> _mergeTrackingRow(Map<String, dynamic> current, Map<String, dynamic> incoming) {
+    int time(Object? value) => DateTime.tryParse(value?.toString() ?? '')?.millisecondsSinceEpoch ?? 0;
+    final merged = time(incoming['capturedAt']) >= time(current['capturedAt'])
+        ? {...current, ...incoming} : {...current};
+    final previousRoute = current['route'];
+    final nextRoute = incoming['route'];
+    if (nextRoute is Map && (previousRoute is! Map ||
+        time(nextRoute['updatedAt']) >= time(previousRoute['updatedAt']))) {
+      merged['route'] = nextRoute;
+    } else if (previousRoute is Map) {
+      merged['route'] = previousRoute;
+    }
+    return merged;
   }
 
   void _stopOwnedReportSync() {
@@ -277,6 +337,7 @@ class ResidentAppState extends ChangeNotifier {
   String? _trackingDeniedId;
   int _trackingGeneration = 0;
   bool _trackingRequestInFlight = false;
+  bool _trackingRefreshQueued = false;
   String? _userId;
   String? liveError;
   bool liveLoading = false;
@@ -913,6 +974,7 @@ class ResidentAppState extends ChangeNotifier {
     final generation = _sessionGeneration;
     final request = ++_trackingGeneration;
     _trackingRequestInFlight = true;
+    _trackingSocketChanges.clear();
     try {
       final rows = await _incidentApi.fetchOwnedIncidentResponderLocations(
         incidentId,
@@ -924,7 +986,21 @@ class ResidentAppState extends ChangeNotifier {
           !canTrackOwnedIncident(incidentId)) {
         return;
       }
-      trackingResponderLocations = rows;
+      final latest = {
+        for (final row in trackingResponderLocations)
+          if (_trackingKey(row) case final key?) key: row,
+      };
+      final snapshotKeys = rows.map(_trackingKey).toSet();
+      trackingResponderLocations = [
+        for (final row in rows)
+          if (latest[_trackingKey(row)] case final current?)
+            _mergeTrackingRow(current, row)
+          else
+            row,
+        for (final key in _trackingSocketChanges)
+          if (!snapshotKeys.contains(key))
+            if (latest[key] case final row?) row,
+      ];
       trackingError = null;
       notifyListeners();
     } on ApiException catch (error) {
@@ -953,7 +1029,13 @@ class ResidentAppState extends ChangeNotifier {
         notifyListeners();
       }
     } finally {
-      if (request == _trackingGeneration) _trackingRequestInFlight = false;
+      if (request == _trackingGeneration) {
+        _trackingRequestInFlight = false;
+        if (_trackingRefreshQueued) {
+          _trackingRefreshQueued = false;
+          unawaited(refreshOwnedIncidentTracking(incidentId));
+        }
+      }
     }
   }
 

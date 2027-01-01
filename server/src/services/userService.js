@@ -4,6 +4,7 @@ import { hashPassword } from '../utils/password.js';
 import { parsePagination, paginationMeta } from '../utils/pagination.js';
 import { ROLES, ACCOUNT_STATUS } from '../constants/roles.js';
 import { applyUserArchiveListFilter } from '../utils/recordArchive.js';
+import { disconnectAccountSockets } from '../sockets/realtime.js';
 
 function buildListFilter(query) {
   const filter = {};
@@ -69,7 +70,9 @@ export async function updateUserById(id, payload) {
     user.passwordHash = await hashPassword(password);
   }
 
+  const accessChanged = user.isModified('role') || user.isModified('accountStatus');
   await user.save();
+  if (accessChanged) disconnectAccountSockets(user._id);
   return user.toSafeJSON();
 }
 
@@ -96,6 +99,7 @@ export async function archiveUserById(id, actorId) {
   user.archivedAt = new Date();
   user.archivedBy = actorId ?? null;
   await user.save();
+  disconnectAccountSockets(user._id);
   return { id: user._id.toString(), archived: true };
 }
 

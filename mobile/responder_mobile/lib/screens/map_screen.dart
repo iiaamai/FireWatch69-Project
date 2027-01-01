@@ -45,16 +45,27 @@ class _MapScreenState extends State<MapScreen> {
     final livePoints = <IncidentMarkerData>[];
     IncidentPoint? myLocation;
     DateTime? myLocationUpdatedAt;
+    num? myLocationAccuracy;
     for (final row in state.trackingLocations) {
       final point = incidentPointFromLocation({'type': 'Point', 'coordinates': row['coordinates']});
       if (point == null) continue;
       if (row['responderId'] == state.currentUserId) {
         myLocation = point;
-        myLocationUpdatedAt = DateTime.tryParse(row['receivedAt'] as String? ?? '');
+        myLocationUpdatedAt = DateTime.tryParse((row['capturedAt'] ?? row['receivedAt'])?.toString() ?? '');
+        final accuracy = row['accuracyMeters'];
+        myLocationAccuracy = accuracy is num && accuracy.isFinite ? accuracy : null;
       }
       if (_teams) livePoints.add((point: point, severity: 'responder', active: false, responder: true));
     }
     final fireCount = state.incidents.where((i) => _resolved || !i.status.isComplete).length;
+    final locationAge = myLocationUpdatedAt == null
+        ? null : DateTime.now().difference(myLocationUpdatedAt).inSeconds.clamp(0, 999999);
+    final liveLocation = state.trackingConnected && locationAge != null && locationAge < 30;
+    final locationSummary = [
+      locationAge == null ? 'My location unavailable' : liveLocation ? 'My location live' : 'My last known location',
+      if (locationAge != null) '${locationAge}s ago',
+      if (myLocationAccuracy != null) '±${myLocationAccuracy.round()} m',
+    ].join(' · ');
 
     return Scaffold(
       backgroundColor: Fw69Colors.neutralBg,
@@ -160,16 +171,18 @@ class _MapScreenState extends State<MapScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                myLocationUpdatedAt == null
-                                    ? 'My location unavailable · team markers show shared fixes'
-                                    : DateTime.now().difference(myLocationUpdatedAt) > const Duration(seconds: 30)
-                                        ? 'My location stale · updated ${DateTime.now().difference(myLocationUpdatedAt).inSeconds}s ago'
-                                        : 'My location live · updated ${DateTime.now().difference(myLocationUpdatedAt).inSeconds}s ago',
+                                locationSummary,
                                 style: TextStyle(fontSize: 11.sp, color: Fw69Colors.neutralTextMuted),
                               ),
                               SizedBox(height: 3.h),
                               Text(
-                                'For active assignments, your position is shared with command and that incident’s report owner. Sharing stops when the assignment ends or you sign out.',
+                                state.trackingConnected
+                                    ? 'Tracking connected'
+                                    : 'Live connection unavailable. Checking for updates.',
+                                style: TextStyle(fontSize: 10.sp, color: Fw69Colors.neutralTextMuted),
+                              ),
+                              Text(
+                                'During an active assignment, command and the report owner can see your shared location.',
                                 style: TextStyle(fontSize: 10.sp, color: Fw69Colors.neutralTextMuted),
                               ),
                             ],

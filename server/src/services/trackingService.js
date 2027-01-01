@@ -6,20 +6,22 @@ import { ASSIGNMENT_STATUS } from '../constants/teams.js';
 import { INCIDENT_STATUS } from '../constants/incidents.js';
 import { RECORD_STATUS } from '../constants/archive.js';
 import { isIncidentOfficial, isRegisteredResident, isResponder } from '../constants/mobileAccess.js';
+import { emitTracking, residentTrackingRow } from '../sockets/realtime.js';
 
 const ACTIVE_ASSIGNMENTS = [ASSIGNMENT_STATUS.ASSIGNED, ASSIGNMENT_STATUS.ACCEPTED, ASSIGNMENT_STATUS.EN_ROUTE, ASSIGNMENT_STATUS.ON_SCENE];
 const CLOSED_INCIDENTS = [INCIDENT_STATUS.RESOLVED, INCIDENT_STATUS.CLOSED, INCIDENT_STATUS.REJECTED];
 
 async function assertTrackableIncident(incidentId) {
-  const incident = await Incident.findById(incidentId).select('status recordStatus location');
+  const incident = await Incident.findById(incidentId).select('status recordStatus location reportedBy');
   if (!incident || incident.recordStatus === RECORD_STATUS.ARCHIVED) throw new AppError('Incident not found', 404);
   if (CLOSED_INCIDENTS.includes(incident.status)) throw new AppError('Tracking is unavailable for this incident', 409);
   return incident;
 }
 
-export async function saveResponderLocation(user, { incidentId, assignmentId, coordinates, accuracyMeters, capturedAt }) {
+export async function saveResponderLocation(user, { incidentId, assignmentId, coordinates, accuracyMeters, capturedAt, uploadStartedAt }) {
+  const receivedAt = new Date();
   if (!isResponder(user.role)) throw new AppError('Insufficient permissions', 403);
-  await assertTrackableIncident(incidentId);
+  const incident = await assertTrackableIncident(incidentId);
   const assignment = await Assignment.findOne({
     _id: assignmentId,
     incident: incidentId,
@@ -29,15 +31,23 @@ export async function saveResponderLocation(user, { incidentId, assignmentId, co
   }).select('_id incident team responders');
   if (!assignment) throw new AppError('Responder is not assigned to this active incident', 403);
   const captured = new Date(capturedAt);
-  const now = Date.now();
-  if (!Number.isFinite(captured.getTime()) || captured.getTime() > now + 60_000 || captured.getTime() < now - 120_000) {
+  const now = receivedAt.getTime();
+  if (!Number.isFinite(captured.getTime()) || captured.getTime() > now + 5_000 || captured.getTime() < now - 15_000) {
     throw new AppError('Location timestamp is invalid or stale', 400);
   }
-  const prior = await ResponderLocation.findOne({ assignment: assignment._id, responder: user._id }).select('capturedAt');
+  const upload = uploadStartedAt ? new Date(uploadStartedAt) : null;
+  const timing = upload && upload >= captured && upload.getTime() <= now + 60_000 ? upload : null;
+  const prior = await ResponderLocation.findOne({ assignment: assignment._id, responder: user._id }).select('capturedAt location accuracyMeters');
   if (prior && captured <= prior.capturedAt) throw new AppError('Out-of-order location update', 409);
-  const receivedAt = new Date();
+  if (prior) {
+    const elapsed = (captured - prior.capturedAt) / 1000;
+    if (elapsed < 15 && distanceBetween(coordinates, prior.location.coordinates) >
+        75 * elapsed + accuracyMeters + prior.accuracyMeters) {
+      throw new AppError('Implausible location update', 400);
+    }
+  }
   const location = await ResponderLocation.findOneAndUpdate(
-    { assignment: assignment._id, responder: user._id },
+    { assignment: assignment._id, responder: user._id, capturedAt: { $lt: captured } },
     {
       $set: {
         incident: assignment.incident,
@@ -45,35 +55,62 @@ export async function saveResponderLocation(user, { incidentId, assignmentId, co
         location: { type: 'Point', coordinates },
         accuracyMeters,
         capturedAt: captured,
+        uploadStartedAt: timing,
         receivedAt,
       },
       $setOnInsert: { assignment: assignment._id, responder: user._id },
     },
     { upsert: true, new: true, runValidators: true },
-  );
-  return location.toAuthorizedJSON();
+  ).catch((error) => {
+    if (error.code === 11000) throw new AppError('Out-of-order location update', 409);
+    throw error;
+  });
+  const row = await describeLocation(location);
+  emitTracking(incident, row, 'position', assignment.responders);
+  return row;
 }
 
-export async function saveResponderRoute(user, { incidentId, assignmentId, coordinates, distanceMeters, durationSeconds }) {
+async function describeLocation(location) {
+  await location.populate([{ path: 'responder', select: 'fullName' }, { path: 'team', select: 'teamName teamCode' }]);
+  return {
+    ...location.toAuthorizedJSON(),
+    responderName: location.responder?.fullName ?? 'Responder',
+    teamName: location.team?.teamName ?? location.team?.teamCode ?? 'Response team',
+  };
+}
+
+function distanceBetween(a, b) {
+  const latitude = ((a[1] + b[1]) / 2) * Math.PI / 180;
+  return Math.hypot((a[0] - b[0]) * 111320 * Math.cos(latitude), (a[1] - b[1]) * 111320);
+}
+
+export async function saveResponderRoute(user, { incidentId, assignmentId, coordinates, distanceMeters, durationSeconds, originCapturedAt }) {
   if (!isResponder(user.role)) throw new AppError('Insufficient permissions', 403);
   const incident = await assertTrackableIncident(incidentId);
   const assignment = await Assignment.findOne({
     _id: assignmentId, incident: incidentId, responders: user._id,
     status: { $in: ACTIVE_ASSIGNMENTS }, recordStatus: { $ne: RECORD_STATUS.ARCHIVED },
-  }).select('_id');
+  }).select('_id responders');
   if (!assignment) throw new AppError('Responder is not assigned to this active incident', 403);
   const location = await ResponderLocation.findOne({ assignment: assignment._id, responder: user._id });
   if (!location || Date.now() - location.receivedAt.getTime() > 120000) throw new AppError('A fresh responder location is required', 409);
-  const near = (a, b) => {
-    const latitude = ((a[1] + b[1]) / 2) * Math.PI / 180;
-    return Math.hypot((a[0] - b[0]) * 111320 * Math.cos(latitude), (a[1] - b[1]) * 111320) <= 500;
-  };
+  const near = (a, b) => distanceBetween(a, b) <= 500;
   if (!incident.location?.coordinates || !near(coordinates[0], location.location.coordinates) || !near(coordinates.at(-1), incident.location.coordinates)) {
     throw new AppError('Route endpoints do not match the active response', 400);
   }
-  location.route = { coordinates, distanceMeters, durationSeconds, updatedAt: new Date() };
-  await location.save();
-  return location.toAuthorizedJSON();
+  const revision = originCapturedAt ? new Date(originCapturedAt) : location.capturedAt;
+  if (revision > location.capturedAt || Date.now() - revision.getTime() > 30_000) {
+    throw new AppError('Route origin fix is invalid or stale', 400);
+  }
+  const updated = await ResponderLocation.findOneAndUpdate(
+    { _id: location._id, $or: [{ 'route.originCapturedAt': null }, { 'route.originCapturedAt': { $lt: revision } }] },
+    { $set: { route: { coordinates, distanceMeters, durationSeconds, originCapturedAt: revision, updatedAt: new Date() } } },
+    { new: true, runValidators: true },
+  );
+  if (!updated) throw new AppError('Out-of-order route update', 409);
+  const row = await describeLocation(updated);
+  emitTracking(incident, row, 'route', assignment.responders);
+  return row;
 }
 
 export async function listIncidentResponderLocations(user, incidentId) {
@@ -90,14 +127,14 @@ export async function listIncidentResponderLocations(user, incidentId) {
     const ownAssignmentIds = assignments.filter((assignment) => assignment.responders.some((id) => id.equals(user._id))).map((assignment) => assignment._id);
     const ownTeamIds = assignments.filter((assignment) => ownAssignmentIds.some((id) => id.equals(assignment._id))).map((assignment) => assignment.team);
     const locations = await ResponderLocation.find({ assignment: { $in: ownAssignmentIds }, team: { $in: ownTeamIds } }).sort({ receivedAt: -1 });
-    return locations.map((location) => location.toAuthorizedJSON());
+    return locations.filter((location) => isAssignedLocation(assignments, location)).map((location) => location.toAuthorizedJSON());
   }
   const assignmentIds = assignments.map((assignment) => assignment._id);
   const locations = await ResponderLocation.find({ assignment: { $in: assignmentIds } })
     .populate('responder', 'fullName')
     .populate('team', 'teamName teamCode')
     .sort({ receivedAt: -1 });
-  return locations.map((location) => ({
+  return locations.filter((location) => isAssignedLocation(assignments, location)).map((location) => ({
     ...location.toAuthorizedJSON(),
     responderName: location.responder?.fullName ?? 'Responder',
     teamName: location.team?.teamName ?? location.team?.teamCode ?? 'Response team',
@@ -112,13 +149,18 @@ export async function listActiveResponderLocations(user) {
     .populate('responder', 'fullName')
     .populate('team', 'teamName teamCode')
     .sort({ receivedAt: -1 });
-  const activeAssignments = await Assignment.find({ incident: { $in: activeIncidents.map((incident) => incident._id) }, status: { $in: ACTIVE_ASSIGNMENTS }, recordStatus: { $ne: RECORD_STATUS.ARCHIVED } }).select('_id');
-  const allowed = new Set(activeAssignments.map((assignment) => assignment._id.toString()));
-  return locations.filter((location) => allowed.has(location.assignment.toString())).map((location) => ({
+  const activeAssignments = await Assignment.find({ incident: { $in: activeIncidents.map((incident) => incident._id) }, status: { $in: ACTIVE_ASSIGNMENTS }, recordStatus: { $ne: RECORD_STATUS.ARCHIVED } }).select('_id responders');
+  return locations.filter((location) => isAssignedLocation(activeAssignments, location)).map((location) => ({
     ...location.toAuthorizedJSON(),
     responderName: location.responder?.fullName ?? 'Responder',
     teamName: location.team?.teamName ?? location.team?.teamCode ?? 'Response team',
   }));
+}
+
+function isAssignedLocation(assignments, location) {
+  const responder = location.responder?._id ?? location.responder;
+  return assignments.some((assignment) => assignment._id.equals(location.assignment) &&
+    assignment.responders.some((id) => id.equals(responder)));
 }
 
 export async function listResidentIncidentResponderLocations(user, incidentId) {
@@ -134,17 +176,17 @@ export async function listResidentIncidentResponderLocations(user, incidentId) {
     incident: incident._id,
     status: { $in: ACTIVE_ASSIGNMENTS },
     recordStatus: { $ne: RECORD_STATUS.ARCHIVED },
-  }).select('_id team status');
+  }).select('_id team status responders');
   if (!assignments.length) return [];
   const byId = new Map(assignments.map((assignment) => [assignment._id.toString(), assignment]));
   const locations = await ResponderLocation.find({ incident: incident._id, assignment: { $in: assignments.map((assignment) => assignment._id) } })
     .populate('team', 'teamName teamCode')
     .sort({ receivedAt: -1 });
   const now = Date.now();
-  return locations.map((location) => {
+  return locations.filter((location) => byId.get(location.assignment.toString())?.responders.some((id) => id.equals(location.responder))).map((location) => {
     const assignment = byId.get(location.assignment.toString());
     return {
-      coordinates: [...location.location.coordinates],
+      ...residentTrackingRow(location.toAuthorizedJSON()),
       accuracyMeters: location.accuracyMeters,
       capturedAt: location.capturedAt.toISOString(),
       receivedAt: location.receivedAt.toISOString(),

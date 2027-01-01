@@ -36,6 +36,9 @@ class ManilaMap extends StatefulWidget {
     this.interactive = false,
     this.fitTrackingPoints = false,
     this.incidentMarkers = const [],
+    this.responderPoints = const {},
+    this.responderRoutes = const {},
+    this.onResponderRendered,
     this.focus,
     this.onIncidentTap,
     this.onLocationPick,
@@ -45,6 +48,9 @@ class ManilaMap extends StatefulWidget {
   final bool interactive;
   final bool fitTrackingPoints;
   final List<IncidentMarkerData> incidentMarkers;
+  final Map<String, IncidentPoint> responderPoints;
+  final Map<String, List<IncidentPoint>> responderRoutes;
+  final ValueChanged<String>? onResponderRendered;
   final IncidentPoint? focus;
   final ValueChanged<IncidentPoint>? onIncidentTap;
   final ValueChanged<IncidentPoint>? onLocationPick;
@@ -56,6 +62,14 @@ class ManilaMap extends StatefulWidget {
 class _ManilaMapState extends State<ManilaMap> {
   PointAnnotationManager? _manager;
   CircleAnnotationManager? _rings;
+  PointAnnotationManager? _responders;
+  PolylineAnnotationManager? _routes;
+  final _responderAnnotations = <String, PointAnnotation>{};
+  final _routeAnnotations = <String, PolylineAnnotation>{};
+  final _renderedRoutes = <String, List<IncidentPoint>>{};
+  int _trackingRevision = 0;
+  Future<void> _trackingUpdates = Future.value();
+  bool _fitWithResponders = false;
   Timer? _pulseTimer;
   bool _reduceMotion = false;
   bool _syncing = false;
@@ -79,7 +93,7 @@ class _ManilaMapState extends State<ManilaMap> {
     final map = _map;
     if (!widget.fitTrackingPoints || !_autoFit || map == null) return;
     final revision = ++_cameraRevision;
-    final points = widget.incidentMarkers.map((marker) => marker.point).toSet().toList();
+    final points = {...widget.incidentMarkers.map((marker) => marker.point), ...widget.responderPoints.values}.toList();
     if (points.isEmpty) return;
     try {
       final camera = points.length == 1
@@ -146,6 +160,14 @@ class _ManilaMapState extends State<ManilaMap> {
       if (!mounted || _map != map) return;
       _manager = manager;
       _rings = rings;
+      if (widget.fitTrackingPoints) {
+        _routes = await map.annotations.createPolylineAnnotationManager();
+        _responders = await map.annotations.createPointAnnotationManager();
+        await _responders?.setIconAllowOverlap(true);
+        await _responders?.setIconIgnorePlacement(true);
+        if (!mounted || _map != map) return;
+        _syncResponders();
+      }
       _tapEvents?.cancel();
       _tapEvents = manager.tapEvents(
         onTap: (annotation) {
@@ -165,6 +187,80 @@ class _ManilaMapState extends State<ManilaMap> {
     } on Exception {
       // The platform view can close while its controller is initializing.
     }
+  }
+
+  void _syncResponders() {
+    final markers = _responders;
+    final routes = _routes;
+    if (markers == null || routes == null) return;
+    final revision = ++_trackingRevision;
+    _trackingUpdates = _trackingUpdates.then((_) async {
+      if (!mounted || revision != _trackingRevision) return;
+      final points = widget.responderPoints;
+      final lines = widget.responderRoutes;
+      try {
+        for (final entry in _responderAnnotations.entries.toList()) {
+          if (points.containsKey(entry.key)) continue;
+          await markers.delete(entry.value);
+          _responderAnnotations.remove(entry.key);
+        }
+        for (final entry in points.entries) {
+          if (!mounted || revision != _trackingRevision) return;
+          final annotation = _responderAnnotations[entry.key];
+          final point = _geo(entry.value);
+          if (annotation == null) {
+            _responderAnnotations[entry.key] = await markers.create(PointAnnotationOptions(
+              geometry: point, image: await responderMarkerImage(),
+              iconAnchor: IconAnchor.BOTTOM, iconSize: 1.2,
+            ));
+            widget.onResponderRendered?.call(entry.key);
+          } else if (annotation.geometry.coordinates != point.coordinates) {
+            if (!_reduceMotion) {
+              final start = annotation.geometry.coordinates;
+              final end = point.coordinates;
+              annotation.geometry = Point(coordinates: Position(
+                (start.lng + end.lng) / 2, (start.lat + end.lat) / 2,
+              ));
+              await markers.update(annotation);
+              await Future<void>.delayed(const Duration(milliseconds: 100));
+              if (!mounted || revision != _trackingRevision) return;
+            }
+            annotation.geometry = point;
+            await markers.update(annotation);
+            widget.onResponderRendered?.call(entry.key);
+          }
+        }
+        for (final entry in _routeAnnotations.entries.toList()) {
+          if (lines.containsKey(entry.key)) continue;
+          await routes.delete(entry.value);
+          _routeAnnotations.remove(entry.key);
+          _renderedRoutes.remove(entry.key);
+        }
+        for (final entry in lines.entries) {
+          if (!mounted || revision != _trackingRevision) return;
+          if (listEquals(_renderedRoutes[entry.key], entry.value)) continue;
+          final geometry = LineString(coordinates: [
+            for (final point in entry.value) Position(point.longitude, point.latitude),
+          ]);
+          final annotation = _routeAnnotations[entry.key];
+          if (annotation == null) {
+            _routeAnnotations[entry.key] = await routes.create(PolylineAnnotationOptions(
+              geometry: geometry, lineColor: 0xFF0369A1, lineWidth: 4,
+            ));
+          } else {
+            annotation.geometry = geometry;
+            await routes.update(annotation);
+          }
+          _renderedRoutes[entry.key] = entry.value;
+        }
+      } on Exception {
+        // The native map can close while annotations are updating.
+      }
+      if (!_fitWithResponders && points.isNotEmpty && mounted && revision == _trackingRevision) {
+        _fitWithResponders = true;
+        unawaited(_fitTracking());
+      }
+    });
   }
 
   void _syncPoints() {
@@ -280,6 +376,10 @@ class _ManilaMapState extends State<ManilaMap> {
   @override
   void didUpdateWidget(covariant ManilaMap oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!mapEquals(oldWidget.responderPoints, widget.responderPoints) ||
+        !mapEquals(oldWidget.responderRoutes, widget.responderRoutes)) {
+      _syncResponders();
+    }
     if (!listEquals(oldWidget.incidentMarkers, widget.incidentMarkers)) {
       _syncPoints();
       if (widget.fitTrackingPoints) unawaited(_fitTracking());

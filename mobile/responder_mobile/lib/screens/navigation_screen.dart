@@ -222,11 +222,13 @@ class _LiveNavigationScreen extends StatelessWidget {
                     ),
                     SizedBox(height: 6.h),
                     Text(
-                      state.navigationRouteError ??
+                      (route != null && state.navigationRouteError != null
+                          ? 'Showing the last route. ${state.navigationRouteError}'
+                          : state.navigationRouteError) ??
                           (state.navigationFindingLocation
                               ? 'Waiting for a fresh and accurate GPS fix.'
                               : state.navigationRouteLoading
-                                  ? 'Calculating route.'
+                                  ? (route == null ? 'Calculating route.' : 'Recalculating. Showing the last route.')
                                   : 'Estimated travel time; check conditions on the road.'),
                       style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted),
                     ),

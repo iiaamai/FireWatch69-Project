@@ -82,6 +82,7 @@ export function IncidentMap({
       observer?.disconnect();
       for (const entry of markerStore.values()) {
         entry.marker.remove();
+        if (entry.frame != null) cancelAnimationFrame(entry.frame);
         entry.unmount();
       }
       markerStore.clear();

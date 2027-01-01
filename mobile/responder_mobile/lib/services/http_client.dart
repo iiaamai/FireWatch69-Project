@@ -51,8 +51,9 @@ class HttpClient {
     Map<String, dynamic>? body,
     bool auth = true,
     bool skipAuthRetry = false,
+    Future<void>? abortTrigger,
   }) async {
-    return _request('POST', path, body: body, auth: auth, skipAuthRetry: skipAuthRetry);
+    return _request('POST', path, body: body, auth: auth, skipAuthRetry: skipAuthRetry, abortTrigger: abortTrigger);
   }
 
   Future<Map<String, dynamic>> patchJson(
@@ -75,8 +76,9 @@ class HttpClient {
     Map<String, dynamic>? body,
     bool auth = true,
     bool skipAuthRetry = false,
+    Future<void>? abortTrigger,
   }) async {
-    var result = await _send(method, path, query: query, body: body, auth: auth);
+    var result = await _send(method, path, query: query, body: body, auth: auth, abortTrigger: abortTrigger);
     if (
         !skipAuthRetry &&
         auth &&
@@ -84,7 +86,7 @@ class HttpClient {
         _shouldRetry(path)) {
       final refreshed = await _sessionGuard.tryRefresh();
       if (refreshed) {
-        result = await _send(method, path, query: query, body: body, auth: auth);
+        result = await _send(method, path, query: query, body: body, auth: auth, abortTrigger: abortTrigger);
       }
     }
 
@@ -111,6 +113,7 @@ class HttpClient {
     Map<String, String>? query,
     Map<String, dynamic>? body,
     bool auth = true,
+    Future<void>? abortTrigger,
   }) async {
     final base = AppConfig.apiBaseUrl;
     final uri = Uri.parse('$base$path').replace(queryParameters: query);
@@ -131,11 +134,14 @@ class HttpClient {
         case 'GET':
           response = await _client.get(uri, headers: headers);
         case 'POST':
-          response = await _client.post(
-            uri,
-            headers: headers,
-            body: body == null ? null : jsonEncode(body),
-          );
+          if (abortTrigger == null) {
+            response = await _client.post(uri, headers: headers, body: body == null ? null : jsonEncode(body));
+          } else {
+            final request = http.AbortableRequest('POST', uri, abortTrigger: abortTrigger);
+            request.headers.addAll(headers);
+            if (body != null) request.body = jsonEncode(body);
+            response = await http.Response.fromStream(await _client.send(request));
+          }
         case 'PATCH':
           response = await _client.patch(
             uri,

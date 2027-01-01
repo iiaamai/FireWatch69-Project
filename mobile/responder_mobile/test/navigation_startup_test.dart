@@ -44,16 +44,17 @@ class _Tracking extends ResponderTrackingApiService {
   Future<void> send({required String incidentId, required String assignmentId, required Map<String, dynamic> fix}) async {}
 
   @override
-  Future<void> publishRoute({required String incidentId, required String assignmentId, required List<List<double>> coordinates, required double distanceMeters, required double durationSeconds}) async {}
+  Future<void> publishRoute({required String incidentId, required String assignmentId, required List<List<double>> coordinates, required double distanceMeters, required double durationSeconds, DateTime? originCapturedAt}) async {}
 }
 
-Future<ResponderAppState> _state(http.Client client) async {
+Future<ResponderAppState> _state(http.Client client, {DateTime Function()? clock}) async {
   dotenv.testLoad(fileInput: 'USE_MOCK=false');
   final state = ResponderAppState(
     assignmentApi: _Assignments(),
     incidentApi: _Incident(),
     notificationApi: _Inbox(),
     trackingApi: _Tracking(),
+    navigationClock: clock,
     directions: MapboxDirectionsService(client: client, accessToken: 'pk.synthetic'),
   );
   state.signedIn = true;
@@ -143,5 +144,48 @@ void main() {
     expect(state.navigationRoute, isNull);
     expect(state.navigationFindingLocation, isFalse);
     expect(state.navigationOpen, isFalse);
+  });
+
+  test('automatic rerouting keeps the last route after an error and replaces it after recovery', () async {
+    var now = DateTime.utc(2026, 12, 31);
+    var requests = 0;
+    messenger.setMockMethodCallHandler(_channel, (_) async =>
+        {'latitude': 14.6, 'longitude': 120.98, 'accuracy': 12.0});
+    final state = await _state(MockClient((request) async {
+      requests++;
+      if (requests == 2) return http.Response('unavailable', 503);
+      if (requests == 3) {
+        expect(request.url.path, contains('120.985,14.6;120.97,14.61'));
+        return http.Response(jsonEncode({
+          'code': 'Ok',
+          'routes': [{
+            'distance': 1200, 'duration': 240,
+            'geometry': {'coordinates': [[120.985, 14.6], [120.97, 14.61]]},
+          }],
+        }), 200);
+      }
+      return _route();
+    }), clock: () => now);
+    addTearDown(state.dispose);
+    final ready = Completer<void>();
+    state.addListener(() {
+      if (state.navigationRoute != null && !state.navigationRouteLoading && !ready.isCompleted) ready.complete();
+    });
+    await state.startNavigation(_incident);
+    await ready.future.timeout(const Duration(seconds: 5));
+    now = now.add(const Duration(seconds: 61));
+    final sample = (
+      capturedAt: now,
+      fix: (point: (longitude: 120.985, latitude: 14.6), accuracyMeters: 10.0),
+    );
+    await state.refreshNavigationRoute(streamFix: sample);
+    expect(state.navigationRoute?.distanceMeters, 900);
+    expect(state.navigationRouteError, isNotNull);
+    await state.refreshNavigationRoute(streamFix: sample);
+    expect(requests, 2);
+    now = now.add(const Duration(seconds: 61));
+    await state.refreshNavigationRoute(streamFix: (capturedAt: now, fix: sample.fix));
+    expect(state.navigationRoute?.durationSeconds, 240);
+    expect(state.navigationRouteError, isNull);
   });
 }

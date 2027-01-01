@@ -17,7 +17,8 @@ import { TablePagination } from '../components/TablePagination.jsx';
 import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.js';
 import { ResetFiltersButton, listFilterResetPatch } from '../components/ResetFiltersButton.jsx';
 import { fetchActiveResponderLocations } from '../services/trackingService.js';
-import { isResponderLocationStale, responderMarkerKey, selectResponderLocations } from '../components/map/responderMapData.js';
+import { isResponderLocationStale, mergeTrackingRow, responderMarkerKey, selectResponderLocations } from '../components/map/responderMapData.js';
+import { connectIncidentUpdates } from '../services/realtimeService.js';
 
 const feedTypes = ['dispatched', 'accepted', 'arrived', 'route_changed', 'gps_update', 'status_changed', 'contained', 'resolved'];
 
@@ -36,6 +37,7 @@ export function TrackResponders() {
   const [liveLocations, setLiveLocations] = useState([]);
   const [trackingError, setTrackingError] = useState('');
   const [trackingClock, setTrackingClock] = useState(0);
+  const [trackingConnected, setTrackingConnected] = useState(false);
   const screenInit = useScreenInit();
 
   useEffect(() => {
@@ -57,21 +59,77 @@ export function TrackResponders() {
     if (useMockData) return undefined;
     let disposed = false;
     let busy = false;
+    let queued = false;
+    let connected = false;
+    let tick = 0;
+    const rowsByKey = new Map();
+    const publish = () => {
+      setLiveLocations([...rowsByKey.values()]);
+      setTrackingClock(Date.now());
+    };
     const refresh = async () => {
-      if (busy) return;
+      if (disposed) return;
+      if (busy) { queued = true; return; }
       busy = true;
+      const changed = new Set();
+      recordChanges = changed;
       try {
         const rows = await fetchActiveResponderLocations();
-        if (!disposed) { setLiveLocations(rows); setTrackingError(''); setTrackingClock(Date.now()); }
-      } catch {
-        if (!disposed) { setLiveLocations([]); setTrackingError('Live responder locations are temporarily unavailable.'); }
+        if (disposed) return;
+        const incoming = new Set();
+        for (const row of rows) {
+          const key = responderMarkerKey(row);
+          if (!key) continue;
+          incoming.add(key);
+          rowsByKey.set(key, mergeTrackingRow(rowsByKey.get(key), row));
+        }
+        for (const key of rowsByKey.keys()) {
+          if (!incoming.has(key) && !changed.has(key)) rowsByKey.delete(key);
+        }
+        publish();
+        setTrackingError('');
+      } catch (error) {
+        if (!disposed) {
+          if ([401, 403].includes(error.status ?? error.statusCode)) {
+            rowsByKey.clear();
+            publish();
+          }
+          setTrackingError('Live responder locations are temporarily unavailable.');
+        }
       } finally {
+        recordChanges = null;
         busy = false;
+        if (queued) { queued = false; refresh(); }
       }
     };
+    let recordChanges;
+    const disconnect = connectIncidentUpdates({
+      onCreated: refresh,
+      onUpdated: refresh,
+      onTrackingInvalidated: refresh,
+      onConnectionChange: (online) => {
+        if (disposed) return;
+        connected = online;
+        setTrackingConnected(online);
+        if (online) refresh();
+      },
+      onTracking: ({ row } = {}) => {
+        if (disposed) return;
+        const key = responderMarkerKey(row);
+        if (!key) return;
+        recordChanges?.add(key);
+        rowsByKey.set(key, mergeTrackingRow(rowsByKey.get(key), row));
+        setTrackingError('');
+        publish();
+      },
+    });
     refresh();
-    const timer = window.setInterval(refresh, 10_000);
-    return () => { disposed = true; window.clearInterval(timer); };
+    const timer = window.setInterval(() => {
+      setTrackingClock(Date.now());
+      tick++;
+      if (tick % (connected ? 15 : 3) === 0) refresh();
+    }, 2000);
+    return () => { disposed = true; disconnect(); window.clearInterval(timer); };
   }, [useMockData]);
 
   const selectedTeamId = searchParams.get('team');
@@ -79,10 +137,14 @@ export function TrackResponders() {
   const selected = teams.find((t) => t.id === selectedTeamId) ?? null;
   const authorizedLocations = useMemo(() => selectResponderLocations(liveLocations, incidents), [liveLocations, incidents]);
   const selectedLocations = selectResponderLocations(authorizedLocations, [], { teamId: selectedTeamId, incidentId: incidentParam });
-  const selectedResponderLocations = selectedTeamId ? selectedLocations : [];
-  const selectedRoute = !trackingError && selectedResponderLocations.find((location) =>
-    location.route?.updatedAt && trackingClock - Date.parse(location.route.updatedAt) < 120_000
-  )?.route;
+  const selectedResponderId = searchParams.get('responder');
+  const selectedResponderLocations = selectedTeamId || incidentParam || selectedResponderId
+    ? selectedLocations.filter((row) => !selectedResponderId || row.responderId === selectedResponderId)
+    : [];
+  const selectedRoute = selectedResponderLocations
+    .map((location) => location.route)
+    .filter((route) => route?.updatedAt)
+    .sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt))[0];
   const assigned = incidents.find((i) => i.id === selected?.assignedIncidentId);
   const incidentFocus = incidents.find((i) => i.id === incidentParam);
   const active = incidents.filter((i) => isActiveIncident(i.status));
@@ -102,6 +164,7 @@ export function TrackResponders() {
   const selectTeam = (id) => {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
+      next.delete('responder');
       if (id) {
         next.set('team', id);
         // A direct team selection supersedes any incident deep link.
@@ -207,7 +270,7 @@ export function TrackResponders() {
             </dl>
             <p className="mt-3 text-sm text-neutral-text" role="status">
               {selectedRoute
-                ? `Estimated route: ${Math.ceil(selectedRoute.durationSeconds / 60)} min · ${(selectedRoute.distanceMeters / 1000).toFixed(1)} km · updated ${timeAgo(selectedRoute.updatedAt)}`
+                ? `${trackingError || trackingClock - Date.parse(selectedRoute.updatedAt) > 120_000 ? 'Last known route' : 'Estimated route'}: ${Math.ceil(selectedRoute.durationSeconds / 60)} min · ${(selectedRoute.distanceMeters / 1000).toFixed(1)} km · updated ${timeAgo(selectedRoute.updatedAt)}`
                 : trackingError || 'Route and ETA unavailable until an assigned responder opens navigation.'}
             </p>
             {selected.status === 'on_scene' && (
@@ -227,7 +290,7 @@ export function TrackResponders() {
       <section className="panel flex min-h-0 flex-col" aria-labelledby="feed-title">
         <div className="flex items-center justify-between border-b border-neutral-border p-4">
           <h2 id="feed-title" className="text-base font-bold text-neutral-text">Live Feed</h2>
-          <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-neutral-text-muted"><span className={`h-1.5 w-1.5 rounded-full ${trackingError ? 'bg-alert-critical-text' : 'bg-neutral-active'}`} aria-hidden="true" />{trackingError ? 'Unavailable' : 'Polling live locations'}</span>
+          <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-neutral-text-muted"><span className={`h-1.5 w-1.5 rounded-full ${trackingError ? 'bg-alert-critical-text' : 'bg-neutral-active'}`} aria-hidden="true" />{trackingError ? 'Unavailable' : trackingConnected ? 'Connected' : 'Reconnecting · backup refresh'}</span>
         </div>
         <div className="border-b border-neutral-border px-4 py-3">
           <p className="eyebrow mb-2">GPS updates</p>
@@ -235,7 +298,23 @@ export function TrackResponders() {
             {useMockData ? gpsFeed.map((t) => (
               <li key={t.id} className="flex items-center gap-2 font-mono text-[11px] text-neutral-text-muted"><SatelliteIcon className="h-3 w-3 text-neutral-text-muted" aria-hidden="true" /><span className="w-12 text-neutral-text-muted">{formatTime(t.lastGps)}</span><span className="font-semibold">{t.callsign}</span><span className="truncate text-neutral-text-muted">Mock location</span></li>
             )) : selectedLocations.slice(0, 8).map((location) => (
-              <li key={responderMarkerKey(location)} className="flex items-center gap-2 text-xs text-neutral-text-muted"><SatelliteIcon className="h-3 w-3 shrink-0" aria-hidden="true" /><span className="font-semibold">{location.responderName}</span><span className="truncate">{location.teamName} · {timeAgo(location.receivedAt)}{isResponderLocationStale(location, trackingClock) ? ' (last known)' : ''}</span></li>
+              <li key={responderMarkerKey(location)}>
+                <button type="button" aria-pressed={selectedResponderId === location.responderId}
+                  className="flex w-full cursor-pointer items-center gap-2 text-left text-xs text-neutral-text-muted"
+                  onClick={() => setSearchParams((previous) => {
+                    const next = new URLSearchParams(previous);
+                    if (selectedResponderId === location.responderId) next.delete('responder');
+                    else next.set('responder', location.responderId);
+                    return next;
+                  })}>
+                  <SatelliteIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span className="font-semibold">{location.responderName}</span>
+                  <span className="truncate">{location.teamName} · {timeAgo(location.capturedAt ?? location.receivedAt)}
+                    {Number.isFinite(location.accuracyMeters) ? ` · ±${Math.round(location.accuracyMeters)} m` : ''}
+                    {!trackingConnected || isResponderLocationStale(location, trackingClock) ? ' (last known)' : ''}
+                  </span>
+                </button>
+              </li>
             ))}
             {!useMockData && trackingError && <li role="status" className="text-xs text-alert-critical-text">{trackingError}</li>}
             {!useMockData && !trackingError && selectedLocations.length === 0 && <li className="text-xs text-neutral-text-muted">No active responder has shared a recent GPS location.</li>}

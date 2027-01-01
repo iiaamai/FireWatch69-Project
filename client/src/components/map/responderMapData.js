@@ -3,6 +3,16 @@ import { normalizeMapCoordinates } from '../../utils/incidentMapData.js';
 export const RESPONDER_STALE_MS = 30_000;
 const PREFIX = 'responder:';
 
+export function mergeTrackingRow(current, incoming) {
+  if (!current) return incoming;
+  const time = (value) => Date.parse(value) || 0;
+  const row = time(incoming.capturedAt) >= time(current.capturedAt)
+    ? { ...current, ...incoming } : { ...current };
+  row.route = time(incoming.route?.updatedAt) > time(current.route?.updatedAt)
+    ? incoming.route : current.route;
+  return row;
+}
+
 export function responderMarkerKey(location) {
   const { assignmentId, responderId } = location ?? {};
   if (typeof assignmentId !== 'string' || !assignmentId || typeof responderId !== 'string' || !responderId) return null;
@@ -15,8 +25,8 @@ export function responderCoordinates(location) {
 }
 
 export function isResponderLocationStale(location, now) {
-  const received = Date.parse(location?.receivedAt);
-  return !Number.isFinite(received) || now - received >= RESPONDER_STALE_MS;
+  const captured = Date.parse(location?.capturedAt ?? location?.receivedAt);
+  return !Number.isFinite(captured) || now - captured >= RESPONDER_STALE_MS;
 }
 
 /** Only server-authorized records are supplied. Remove any known closed incident immediately. */
@@ -52,6 +62,7 @@ export function syncResponderMarkers(store, map, Marker, mount, locations, now) 
   for (const [key, entry] of store) {
     if (key.startsWith(PREFIX) && !points.has(key)) {
       entry.marker.remove();
+      if (entry.frame != null) cancelAnimationFrame(entry.frame);
       entry.unmount();
       store.delete(key);
     }
@@ -62,23 +73,63 @@ export function syncResponderMarkers(store, map, Marker, mount, locations, now) 
       const { element, unmount } = mount();
       const marker = new Marker({ element, anchor: 'bottom' });
       marker.setLngLat(location.coordinates).addTo(map);
-      entry = { marker, unmount };
+      entry = { marker, unmount, point: location.coordinates, target: location.coordinates };
       store.set(key, entry);
-    } else {
-      entry.marker.setLngLat(location.coordinates);
+      measureRender(location);
+    } else if (entry.target[0] !== location.coordinates[0] || entry.target[1] !== location.coordinates[1]) {
+      moveMarker(entry, location);
     }
     const element = entry.marker.getElement();
     const name = location.responderName || 'Responder';
     const team = location.teamName || 'Response team';
     const stale = isResponderLocationStale(location, now);
     const label = [name, team, stale ? 'Last known location' : 'Live location',
+      Number.isFinite(location.accuracyMeters) ? `accuracy ±${Math.round(location.accuracyMeters)} m` : null,
       Number.isFinite(Date.parse(location.receivedAt)) ? `last updated ${location.receivedAt}` : 'update time unavailable',
-    ].join(', ');
+    ].filter(Boolean).join(', ');
     element.dataset.stale = String(stale);
     element.title = label;
     element.setAttribute('role', 'img');
     element.setAttribute('aria-label', label);
   }
+}
+
+function moveMarker(entry, location) {
+  const target = location.coordinates;
+  entry.target = target;
+  if (entry.frame != null) cancelAnimationFrame(entry.frame);
+  const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (reducedMotion || typeof requestAnimationFrame !== 'function') {
+    entry.marker.setLngLat(target);
+    entry.point = target;
+    measureRender(location);
+    return;
+  }
+  const from = entry.point;
+  let start;
+  const draw = (timestamp) => {
+    start ??= timestamp;
+    const fraction = Math.min(1, (timestamp - start) / 250);
+    entry.point = from.map((value, index) => value + (target[index] - value) * fraction);
+    entry.marker.setLngLat(entry.point);
+    entry.frame = fraction < 1 ? requestAnimationFrame(draw) : null;
+    if (fraction === 1) measureRender(location);
+  };
+  entry.frame = requestAnimationFrame(draw);
+}
+
+function measureRender(location) {
+  if (!import.meta.env?.DEV || !globalThis.location ||
+      new URLSearchParams(globalThis.location.search).get('trackingStats') !== '1') return;
+  const captured = Date.parse(location.capturedAt);
+  const upload = Date.parse(location.uploadStartedAt);
+  const received = Date.parse(location.receivedAt);
+  const rendered = Date.now();
+  if (![captured, upload, received].every(Number.isFinite)) return;
+  console.debug('Tracking timing (ms)', {
+    captureToUpload: upload - captured, uploadToServer: received - upload,
+    serverToRender: rendered - received, captureToRender: rendered - captured,
+  });
 }
 
 export function responderFocusBounds(focus, locations) {

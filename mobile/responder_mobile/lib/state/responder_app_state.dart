@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../config/app_config.dart';
+import '../services/responder_tracking_realtime.dart';
+import '../services/tracking_fix_policy.dart';
 import '../data/seed_data.dart';
 import '../models/models.dart';
 import '../services/auth_api_service.dart';
@@ -31,6 +33,7 @@ class ResponderAppState extends ChangeNotifier {
     TeamApiService? teamApi,
     MapboxDirectionsService? directions,
     ResponderTrackingApiService? trackingApi,
+    DateTime Function()? navigationClock,
   }) : auth = auth ?? MockAuthService(),
        _authApi = authApi ?? AuthApiService(),
        _assignmentApi = assignmentApi ?? AssignmentApiService(),
@@ -38,6 +41,7 @@ class ResponderAppState extends ChangeNotifier {
        _notificationApi = notificationApi ?? NotificationApiService(),
        _teamApi = teamApi ?? TeamApiService(),
        _trackingApi = trackingApi ?? ResponderTrackingApiService(),
+       _navigationClock = navigationClock ?? DateTime.now,
        _directions = directions ?? MapboxDirectionsService() {
     _authApi.bindSessionGuard(SessionGuard.shared);
     if (useMock) {
@@ -55,6 +59,7 @@ class ResponderAppState extends ChangeNotifier {
   final TeamApiService _teamApi;
   final ResponderTrackingApiService _trackingApi;
   final MapboxDirectionsService _directions;
+  final DateTime Function() _navigationClock;
   final ResponderLocationService _routeLocation = ResponderLocationService();
   final PushNotificationsService _push = PushNotificationsService(
     platform: 'responder_android',
@@ -117,8 +122,19 @@ class ResponderAppState extends ChangeNotifier {
   final Map<String, String> _assignmentIdByIncidentTracked = {};
   List<Map<String, dynamic>> trackingLocations = [];
   Timer? _trackingTimer;
+  StreamSubscription<CapturedResponderFix>? _fixSubscription;
+  final _streamLocation = ResponderLocationService();
+  final _trackingRealtime = ResponderTrackingRealtime();
+  bool get trackingConnected => _trackingRealtime.connected;
+  int _trackingTick = 0;
+  CapturedResponderFix? _latestFix;
+  CapturedResponderFix? _pendingUpload;
+  CapturedResponderFix? _lastUpload;
+  int _offRouteFixes = 0;
+  IncidentPoint? _offRouteStart;
   bool _trackingForeground = true;
   bool _trackingBusy = false;
+  Completer<void>? _trackingDrain;
 
   String? _userId;
   String? get currentUserId => _userId;
@@ -303,6 +319,8 @@ class ResponderAppState extends ChangeNotifier {
     _liveTeamMembers = [];
     _trackingTimer?.cancel();
     _trackingTimer = null;
+    _stopFixStream();
+    _trackingRealtime.stop();
     trackingLocations = [];
     _stopNavigationMock();
     navigationOpen = false;
@@ -327,9 +345,8 @@ class ResponderAppState extends ChangeNotifier {
     try {
       final assignmentRows = await _assignmentApi.fetchAssignments();
       if (generation != _sessionGeneration || !signedIn) return;
-      _assignmentIdByIncident.clear();
-      reinforcements.clear();
-
+      final assignmentIds = <String, String>{};
+      final responseRequests = <String, Reinforcement>{};
       final loaded = <AssignedIncident>[];
       var loadFailed = false;
 
@@ -341,10 +358,10 @@ class ResponderAppState extends ChangeNotifier {
           continue;
         }
         try {
-          _assignmentIdByIncident[incidentId] = assignmentId;
+          assignmentIds[incidentId] = assignmentId;
           final req = reinforcementFromAssignment(row);
           if (req != null) {
-            reinforcements[incidentId] = req;
+            responseRequests[incidentId] = req;
           }
           final incidentJson = await _incidentApi.fetchIncident(incidentId);
           if (generation != _sessionGeneration || !signedIn) return;
@@ -368,15 +385,22 @@ class ResponderAppState extends ChangeNotifier {
           loadFailed = true;
         }
       }
+      final previousAssignment = _assignmentIdByIncident[openIncidentId];
+      _assignmentIdByIncident
+        ..clear()
+        ..addAll(assignmentIds);
+      reinforcements
+        ..clear()
+        ..addAll(responseRequests);
       incidents = loaded;
       if (navigationOpen &&
           !useMock &&
-          !loaded.any(
+          (previousAssignment != assignmentIds[openIncidentId] || !loaded.any(
             (incident) =>
                 incident.id == openIncidentId &&
                 !incident.status.isComplete &&
                 _assignmentIdByIncident.containsKey(incident.id),
-          )) {
+          ))) {
         endNavigation();
       }
       _syncTracking();
@@ -425,6 +449,8 @@ class ResponderAppState extends ChangeNotifier {
       if (navigationOpen) notifyListeners();
       _trackingTimer?.cancel();
       _trackingTimer = null;
+      _stopFixStream();
+      _trackingRealtime.stop();
     } else {
       if (navigationOpen && !useMock && foregroundChanged) {
         _initialFixExhausted = false;
@@ -470,10 +496,14 @@ class ResponderAppState extends ChangeNotifier {
     if (useMock ||
         !signedIn ||
         !_trackingForeground ||
+        !permissionGps ||
         !permissionLiveLocation) {
+      _syncFixStream();
+      _trackingApi.cancelWrites();
       _trackingTimer?.cancel();
       _trackingTimer = null;
-      if (!permissionLiveLocation) trackingLocations = [];
+      _trackingRealtime.stop();
+      if (!permissionLiveLocation || !permissionGps) trackingLocations = [];
       return;
     }
     _assignmentIdByIncidentTracked
@@ -488,47 +518,157 @@ class ResponderAppState extends ChangeNotifier {
             .where((entry) => entry.value != null)
             .map((entry) => MapEntry(entry.key, entry.value!)),
       );
+    _syncFixStream();
     if (_assignmentIdByIncidentTracked.isEmpty) {
       _trackingTimer?.cancel();
       _trackingTimer = null;
       trackingLocations = [];
+      _trackingRealtime.stop();
       return;
     }
     if (_trackingTimer == null) {
-      unawaited(_updateTracking());
+      unawaited(_refreshTrackingLocations());
+      _connectTracking();
       _trackingTimer = Timer.periodic(
-        const Duration(seconds: 10),
-        (_) => unawaited(_updateTracking()),
+        const Duration(seconds: 5),
+        (_) {
+          _trackingTick++;
+          if (!_trackingRealtime.connected) {
+            _connectTracking();
+            unawaited(_refreshTrackingLocations());
+          } else if (_trackingTick % 6 == 0) {
+            unawaited(_refreshTrackingLocations());
+          }
+        },
       );
     }
   }
 
-  Future<void> _updateTracking() async {
-    if (_trackingBusy ||
-        !signedIn ||
-        !_trackingForeground ||
-        !permissionLiveLocation)
+  void _connectTracking() {
+    unawaited(_trackingRealtime.connect(
+      readToken: _authApi.readToken,
+      onConnected: () => unawaited(_refreshTrackingLocations()),
+      onUpdate: (row) {
+        if (!_canPublishFix() ||
+            _assignmentIdByIncidentTracked[row['incidentId']] != row['assignmentId']) return;
+        final rows = {for (final item in trackingLocations) item['trackingId']: item};
+        final known = rows[row['trackingId']];
+        if (known != null && _fixTime(known) > _fixTime(row)) return;
+        rows[row['trackingId']] = {...?known, ...row};
+        trackingLocations = rows.values.toList();
+        notifyListeners();
+      },
+    ));
+  }
+
+  int _fixTime(Map<String, dynamic> row) =>
+      DateTime.tryParse(row['capturedAt']?.toString() ?? '')?.millisecondsSinceEpoch ?? 0;
+
+  void _stopFixStream() {
+    _trackingApi.cancelWrites();
+    unawaited(_streamLocation.cancelCurrent());
+    final subscription = _fixSubscription;
+    _fixSubscription = null;
+    if (subscription != null) unawaited(subscription.cancel());
+    _latestFix = null;
+    _pendingUpload = null;
+    _lastUpload = null;
+    _offRouteFixes = 0;
+    _offRouteStart = null;
+  }
+
+  void _syncFixStream() {
+    final eligible = !useMock && signedIn && _trackingForeground && permissionGps &&
+        (navigationOpen || (permissionLiveLocation && _assignmentIdByIncidentTracked.isNotEmpty));
+    if (!eligible) {
+      _stopFixStream();
       return;
+    }
+    if (_fixSubscription != null) return;
+    _fixSubscription = _streamLocation.fixes().listen(_onFix, onError: (Object _) {});
+    unawaited(_requestTrackingPermissionIfNeeded());
+  }
+
+  Future<void> _requestTrackingPermissionIfNeeded() async {
+    if (navigationOpen) return;
+    final subscription = _fixSubscription;
+    if (!await _streamLocation.permissionDenied() || subscription == null ||
+        subscription != _fixSubscription) return;
+    // The existing native permission request also starts the stream on grant.
+    if (!navigationOpen) await _streamLocation.current();
+  }
+
+  bool _canPublishFix() => signedIn && _trackingForeground && permissionGps && permissionLiveLocation;
+
+  void _onFix(CapturedResponderFix sample) {
+    if (!signedIn || !_trackingForeground || _fixSubscription == null) return;
+    if (!acceptsTrackingFix(sample, _latestFix, DateTime.now())) return;
+    _latestFix = sample;
+    if (_canPublishFix() && _assignmentIdByIncidentTracked.isNotEmpty) {
+      if (trackingUploadDue(sample, _lastUpload)) {
+        _pendingUpload = sample;
+        unawaited(_uploadFixes());
+      }
+    }
+    if (!navigationOpen || navigationDestination == null) return;
+    navigationPosition = sample.fix.point;
+    final line = navigationRoute?.coordinates ?? const <IncidentPoint>[];
+    final deviation = distanceFromRouteMeters(sample.fix.point, line);
+    final confidentlyOffRoute = line.isNotEmpty && deviation >= 80 && deviation > sample.fix.accuracyMeters;
+    if (confidentlyOffRoute) {
+      _offRouteStart ??= sample.fix.point;
+      _offRouteFixes++;
+    } else {
+      _offRouteStart = null;
+      _offRouteFixes = 0;
+    }
+    final movingOffRoute = _offRouteFixes >= 2 &&
+        distanceMeters(sample.fix.point, _offRouteStart!) >= 8;
+    notifyListeners();
+    if (line.isEmpty || movingOffRoute ||
+        (deviation < 80 && navigationOrigin != null &&
+         distanceMeters(sample.fix.point, navigationOrigin!) >= 100)) {
+      unawaited(refreshNavigationRoute(streamFix: sample));
+    }
+  }
+
+  Map<String, dynamic> _fixPayload(CapturedResponderFix fix) => {
+    'coordinates': [fix.fix.point.longitude, fix.fix.point.latitude],
+    'accuracyMeters': fix.fix.accuracyMeters,
+    'capturedAt': fix.capturedAt.toIso8601String(),
+    'uploadStartedAt': DateTime.now().toUtc().toIso8601String(),
+  };
+
+  Future<void> _uploadFixes() async {
+    if (_trackingBusy || !_canPublishFix()) return;
     final generation = _sessionGeneration;
     _trackingBusy = true;
+    final drain = Completer<void>();
+    _trackingDrain = drain;
     try {
-      final fix = await _trackingApi.capture();
-      if (generation == _sessionGeneration &&
-          signedIn &&
-          _trackingForeground &&
-          permissionLiveLocation) {
+      while (_canPublishFix() && generation == _sessionGeneration && _pendingUpload != null) {
+        final fix = _pendingUpload!;
+        _pendingUpload = null;
+        if (DateTime.now().difference(fix.capturedAt) > const Duration(seconds: 5)) continue;
+        final last = _lastUpload;
+        if (last != null && fix.capturedAt.difference(last.capturedAt) < const Duration(milliseconds: 2500)) continue;
+        _lastUpload = fix;
         for (final entry in List<MapEntry<String, String>>.of(
           _assignmentIdByIncidentTracked.entries,
         )) {
+          if (!_canPublishFix() || generation != _sessionGeneration ||
+              _assignmentIdByIncidentTracked[entry.key] != entry.value) break;
           try {
             await _trackingApi.send(
               incidentId: entry.key,
               assignmentId: entry.value,
-              fix: fix,
+              fix: _fixPayload(fix),
             );
           } on ApiException catch (error) {
-            if (error.statusCode == 403 || error.statusCode == 409)
-              _assignmentIdByIncidentTracked.remove(entry.key);
+            if (const {403, 409}.contains(error.statusCode) &&
+                _assignmentIdByIncidentTracked[entry.key] == entry.value) {
+              unawaited(_refreshTrackingLocations());
+            }
           }
         }
         if (_assignmentIdByIncidentTracked.isEmpty) {
@@ -537,24 +677,49 @@ class ResponderAppState extends ChangeNotifier {
           trackingLocations = [];
         }
       }
-    } on ApiException {
-      // Permission decline and transient network failures keep the app usable.
     } finally {
       _trackingBusy = false;
+      _trackingDrain = null;
+      drain.complete();
+      if (_pendingUpload != null && _canPublishFix()) unawaited(_uploadFixes());
     }
+  }
+
+  bool _trackingReadBusy = false;
+
+  Future<void> _refreshTrackingLocations() async {
+    if (_trackingReadBusy || !_canPublishFix()) return;
+    final generation = _sessionGeneration;
+    _trackingReadBusy = true;
+    try {
     if (generation != _sessionGeneration || !signedIn || !_trackingForeground)
       return;
     final locations = <Map<String, dynamic>>[];
-    for (final incidentId in _assignmentIdByIncidentTracked.keys) {
+    for (final incidentId in _assignmentIdByIncidentTracked.keys.toList()) {
       try {
         locations.addAll(await _trackingApi.fetchIncident(incidentId));
-      } on ApiException {
-        /* keep the last visible map state */
+      } on ApiException catch (error) {
+        if (generation != _sessionGeneration || !_canPublishFix()) return;
+        if (const {403, 404, 409}.contains(error.statusCode)) {
+          _assignmentIdByIncidentTracked.remove(incidentId);
+          if (navigationOpen && detailIncident?.id == incidentId) endNavigation();
+          _syncFixStream();
+        } else {
+          locations.addAll(trackingLocations.where((row) => row['incidentId'] == incidentId));
+        }
       }
     }
-    if (generation == _sessionGeneration && signedIn) {
-      trackingLocations = locations;
+    if (generation == _sessionGeneration && _canPublishFix()) {
+      final newest = {for (final row in trackingLocations) row['trackingId']: row};
+      trackingLocations = locations.where((row) =>
+          _assignmentIdByIncidentTracked[row['incidentId']] == row['assignmentId']).map((row) {
+        final recent = newest[row['trackingId']];
+        return recent != null && _fixTime(recent) > _fixTime(row) ? recent : row;
+      }).toList();
       notifyListeners();
+    }
+    } finally {
+      _trackingReadBusy = false;
     }
   }
 
@@ -611,7 +776,17 @@ class ResponderAppState extends ChangeNotifier {
       case 'status_updates':
         permissionStatusUpdates = value;
     }
-    if (id == 'live_location') _syncTracking();
+    if (id == 'gps' || id == 'live_location') _syncTracking();
+    if (id == 'gps' && navigationOpen) {
+      if (value) {
+        _startRouteTimer();
+        unawaited(refreshNavigationRoute(force: true));
+      } else {
+        _cancelRouteWork();
+        navigationPosition = null;
+        navigationRouteError = 'Location is off in FireWatch. Enable Location / GPS in your profile.';
+      }
+    }
     notifyListeners();
   }
 
@@ -628,6 +803,8 @@ class ResponderAppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    _stopFixStream();
+    _trackingRealtime.stop();
     _cancelRouteWork();
     _trackingTimer?.cancel();
     _stopNavigationMock();
@@ -691,6 +868,7 @@ class ResponderAppState extends ChangeNotifier {
       navigationRouteError = null;
       _lastRouteRequest = null;
       _initialFixExhausted = false;
+      _syncFixStream();
       _startRouteTimer();
       unawaited(refreshNavigationRoute(force: true));
     }
@@ -701,16 +879,24 @@ class ResponderAppState extends ChangeNotifier {
     if (!_trackingForeground) return;
     _routeTimer ??= Timer.periodic(
       const Duration(seconds: 20),
-      (_) => unawaited(refreshNavigationRoute()),
+      (_) {
+        final sample = _latestFix;
+        if (sample != null && navigationRoute == null) {
+          unawaited(refreshNavigationRoute(streamFix: sample));
+        }
+      },
     );
   }
 
   void _cancelRouteWork() {
+    _offRouteFixes = 0;
+    _offRouteStart = null;
     _routeEpoch++;
     _routeTimer?.cancel();
     _routeTimer = null;
     _routeAbort?.complete();
     _routeAbort = null;
+    _trackingApi.cancelWrites();
     unawaited(_routeLocation.cancelCurrent());
     _routeBusy = false;
     navigationRouteLoading = false;
@@ -726,24 +912,39 @@ class ResponderAppState extends ChangeNotifier {
     navigationPosition = null;
     navigationRouteError = null;
     navigationOpen = false;
+    _syncFixStream();
     navigationArrivalDismissed = false;
     navigationPhase = NavigationMockPhase.following;
     notifyListeners();
   }
 
-  Future<void> refreshNavigationRoute({bool force = false}) async {
+  Future<void> refreshNavigationRoute({bool force = false, CapturedResponderFix? streamFix}) async {
     if (useMock ||
         !navigationOpen ||
         !_trackingForeground ||
         !signedIn ||
         _routeBusy ||
-        (_initialFixExhausted && !force)) {
+        (_initialFixExhausted && !force && streamFix == null)) {
+      return;
+    }
+    if (!permissionGps) {
+      navigationRouteError = 'Location is off in FireWatch. Enable Location / GPS in your profile.';
+      notifyListeners();
       return;
     }
     final incident = detailIncident;
     final assignmentId = incident == null ? null : _assignmentIdByIncident[incident.id];
     if (incident == null || incident.status.isComplete || assignmentId == null) {
       endNavigation();
+      return;
+    }
+    bool fresh(CapturedResponderFix sample) {
+      final age = _navigationClock().difference(sample.capturedAt);
+      return !age.isNegative && age <= const Duration(seconds: 5);
+    }
+    if (streamFix != null && (!fresh(streamFix) ||
+        (_lastRouteRequest != null &&
+         _navigationClock().difference(_lastRouteRequest!) < const Duration(seconds: 60)))) {
       return;
     }
 
@@ -755,6 +956,8 @@ class ResponderAppState extends ChangeNotifier {
         navigationOpen &&
         signedIn &&
         _trackingForeground &&
+        _assignmentIdByIncident[incident.id] == assignmentId &&
+        detailIncident?.status.isComplete == false &&
         detailIncident?.id == incident.id;
 
     _routeBusy = true;
@@ -769,12 +972,15 @@ class ResponderAppState extends ChangeNotifier {
 
     // Start GPS immediately, in parallel with verifying the assignment.
     // Directions are requested only after the confirmed destination is known.
-    DateTime? fixCapturedAt;
-    final pendingFix = (firstFix
+    final cached = streamFix ?? _latestFix;
+    DateTime? fixCapturedAt = cached != null && fresh(cached) ? cached.capturedAt : null;
+    final pendingFix = fixCapturedAt != null
+        ? Future<ResponderFix?>.value(cached!.fix)
+        : (firstFix
         ? _routeLocation.acquireForNavigation(isActive: isActive)
         : _routeLocation.acquireForNavigation(isActive: isActive, maxAttempts: 1))
         .then((fix) {
-      if (fix != null) fixCapturedAt = DateTime.now().toUtc();
+      if (fix != null) fixCapturedAt = _routeLocation.lastCapturedAt;
       if (isActive() && firstFix && fix == null) {
         navigationFindingLocation = false;
         navigationRouteError = _routeLocation.lastFailure ??
@@ -815,8 +1021,18 @@ class ResponderAppState extends ChangeNotifier {
       }
       navigationDestination = confirmedDestination;
 
-      final fix = await pendingFix;
+      var fix = await pendingFix;
       if (!isActive()) return;
+      final newest = _latestFix;
+      if (newest != null && fresh(newest) &&
+          (fixCapturedAt == null || newest.capturedAt.isAfter(fixCapturedAt!))) {
+        fix = newest.fix;
+        fixCapturedAt = newest.capturedAt;
+      }
+      if (fixCapturedAt != null) {
+        final age = _navigationClock().difference(fixCapturedAt!);
+        if (age.isNegative || age > const Duration(seconds: 5)) fix = null;
+      }
       navigationFindingLocation = false;
       if (fix == null) {
         navigationRouteError = _routeLocation.lastFailure ??
@@ -827,7 +1043,7 @@ class ResponderAppState extends ChangeNotifier {
       navigationPosition = fix.point;
       navigationRouteError = null;
       notifyListeners();
-      final elapsed = DateTime.now().difference(
+      final elapsed = _navigationClock().difference(
         _lastRouteRequest ?? DateTime.fromMillisecondsSinceEpoch(0),
       );
       if (!shouldRefreshRoute(
@@ -839,7 +1055,7 @@ class ResponderAppState extends ChangeNotifier {
       )) {
         return;
       }
-      _lastRouteRequest = DateTime.now();
+      _lastRouteRequest = _navigationClock();
       navigationRouteLoading = true;
       notifyListeners();
       final route = await _directions.route(
@@ -853,20 +1069,16 @@ class ResponderAppState extends ChangeNotifier {
       navigationRouteError = null;
       notifyListeners();
 
-      try {
-        await _trackingApi.send(
-          incidentId: incident.id,
-          assignmentId: assignmentId,
-          fix: {
-            'coordinates': [fix.point.longitude, fix.point.latitude],
-            'accuracyMeters': fix.accuracyMeters,
-            'capturedAt': fixCapturedAt!.toIso8601String(),
-          },
-        );
-      } on ApiException {
-        // The route can still be shown locally when sharing is unavailable.
+      if (!_canPublishFix() || fixCapturedAt == null) return;
+      final origin = (fix: fix, capturedAt: fixCapturedAt!);
+      final newestForUpload = _latestFix ?? origin;
+      final lastUpload = _lastUpload;
+      if (lastUpload == null || lastUpload.capturedAt.isBefore(origin.capturedAt)) {
+        _pendingUpload = newestForUpload;
+        await _uploadFixes();
       }
-      if (!isActive()) return;
+      await _trackingDrain?.future;
+      if (!isActive() || !_canPublishFix()) return;
       try {
         await _trackingApi.publishRoute(
           incidentId: incident.id,
@@ -876,12 +1088,20 @@ class ResponderAppState extends ChangeNotifier {
               .toList(),
           distanceMeters: route.distanceMeters,
           durationSeconds: route.durationSeconds,
+          originCapturedAt: fixCapturedAt,
         );
       } on ApiException {
         // The local route remains useful if sharing its estimate fails.
       }
     } on DirectionsException catch (error) {
       if (isActive()) navigationRouteError = error.message;
+    } on ApiException catch (error) {
+      if (!isActive()) return;
+      if (const {401, 403, 404, 409}.contains(error.statusCode)) {
+        endNavigation();
+      } else {
+        navigationRouteError = 'Unable to verify the active route. Check your connection and retry.';
+      }
     } catch (_) {
       if (isActive()) {
         navigationRouteError = 'Route unavailable. Check your connection and retry.';
@@ -889,7 +1109,7 @@ class ResponderAppState extends ChangeNotifier {
       }
     } finally {
       // Never allow obsolete work to clear or overwrite a newer session.
-      if (isActive()) {
+      if (epoch == _routeEpoch && generation == _sessionGeneration) {
         // Stops the GPS acquisition if authorization/incident lookup failed.
         _routeEpoch++;
         unawaited(_routeLocation.cancelCurrent());

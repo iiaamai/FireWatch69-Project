@@ -11,6 +11,7 @@ import { signAccessToken } from '../src/utils/token.js';
 import { createTestUser } from './helpers/factories.js';
 import { connectTestDb, clearTestDb, closeTestDb } from './helpers/db.js';
 import { Team } from '../src/models/Team.js';
+import { Assignment } from '../src/models/Assignment.js';
 import { ROLES } from '../src/constants/roles.js';
 
 let server;
@@ -74,7 +75,7 @@ test('only officials receive a new guest incident event', async () => {
 });
 
 
-test('manual On Scene update invalidates only the owned resident report, including reassignment and closure', async () => {
+test('manual On Scene update invalidates only the owned resident report, including reassignment and closure', async (t) => {
   const { user: owner } = await createTestUser({ email: 'owner.sync@example.com', role: ROLES.REGISTERED_RESIDENT });
   const { user: other } = await createTestUser({ email: 'other.sync@example.com', role: ROLES.REGISTERED_RESIDENT });
   const { user: responder } = await createTestUser({ email: 'responder.sync@example.com', role: ROLES.RESPONDER });
@@ -99,6 +100,38 @@ test('manual On Scene update invalidates only the owned resident report, includi
       .set('Authorization', 'Bearer ' + signAccessToken(official)).send({ teamIds: [String(team._id)] });
     assert.equal(assigned.status, 200);
     assert.deepEqual(await assignedEvent, {incidentId: id});
+    const assignment = await Assignment.findOne({ incident: id, team: team._id });
+    const ownedTracking = new Promise((resolve) => ownerSocket.once('tracking:update', (event) => resolve({ event, arrived: Date.now() })));
+    const officialTracking = new Promise((resolve) => officialSocket.once('tracking:update', resolve));
+    let trackingLeak = false;
+    otherSocket.on('tracking:update', () => { trackingLeak = true; });
+    const fix = {
+      incidentId: id, assignmentId: String(assignment._id),
+      coordinates: [120.9701, 14.6101], accuracyMeters: 8,
+      capturedAt: new Date().toISOString(), uploadStartedAt: new Date().toISOString(),
+    };
+    const sent = await request(server).post('/api/tracking/responders/me/location')
+      .set('Authorization', 'Bearer ' + signAccessToken(responder)).send(fix);
+    assert.equal(sent.status, 201);
+    const [{ event: owned, arrived }, staff] = await Promise.all([ownedTracking, officialTracking]);
+    assert.equal(owned.kind, 'position');
+    assert.equal(owned.row.trackingId, staff.row.trackingId);
+    assert.equal(Object.hasOwn(owned.row, 'responderId'), false);
+    assert.equal(Object.hasOwn(owned.row, 'responderName'), false);
+    const captured = Date.parse(owned.row.capturedAt);
+    const upload = Date.parse(owned.row.uploadStartedAt);
+    const received = Date.parse(owned.row.receivedAt);
+    assert.ok(captured <= upload && upload <= received && received <= arrived);
+    t.diagnostic(`Local synthetic timing: capture to upload ${upload - captured} ms, upload to server ${received - upload} ms, server to owner socket ${arrived - received} ms`);
+    const ownedRoute = new Promise((resolve) => ownerSocket.once('tracking:update', resolve));
+    const confirmed = await request(server).post('/api/tracking/responders/me/route')
+      .set('Authorization', 'Bearer ' + signAccessToken(responder)).send({
+        incidentId: id, assignmentId: String(assignment._id), originCapturedAt: fix.capturedAt,
+        coordinates: [fix.coordinates, [120.97, 14.61]], distanceMeters: 30, durationSeconds: 20,
+      });
+    assert.equal(confirmed.status, 200);
+    assert.equal((await ownedRoute).row.route.durationSeconds, 20);
+    assert.equal(trackingLeak, false);
     const ownerEvent = new Promise((resolve) => ownerSocket.once('resident:incident:changed', resolve));
     const officialEvent = new Promise((resolve) => officialSocket.once('incident:updated', resolve));
     const patch = await request(server).patch('/api/incidents/' + id + '/status')

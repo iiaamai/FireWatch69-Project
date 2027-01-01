@@ -2631,9 +2631,13 @@ class _TrackingScreenState extends State<TrackingScreen>
         unawaited(app.openOwnedIncidentTracking(widget.id));
       }
     });
-    _poll = Timer.periodic(const Duration(seconds: 10), (_) {
+    _poll = Timer.periodic(const Duration(seconds: 5), (timer) {
       if (app.trackingIncidentId == widget.id) {
-        unawaited(app.refreshOwnedIncidentTracking(widget.id));
+        if (!app.trackingConnected || timer.tick % 6 == 0) {
+          unawaited(app.refreshOwnedIncidentTracking(widget.id));
+        } else if (mounted) {
+          setState(() {});
+        }
       } else if (app.canTrackOwnedIncident(widget.id)) {
         unawaited(app.openOwnedIncidentTracking(widget.id));
       }
@@ -2672,11 +2676,25 @@ class _TrackingScreenState extends State<TrackingScreen>
     final headerSubtitle = incident != null
         ? '#${incident.incidentCode}'
         : null;
-    final responderPoints = <IncidentPoint>[
-      if (allowed)
-        for (final row in app.trackingResponderLocations)
-          if (incidentPointFromLocation({'type': 'Point', 'coordinates': row['coordinates']}) case final point?) point,
-    ];
+    final responderPoints = <String, IncidentPoint>{};
+    final responderRoutes = <String, List<IncidentPoint>>{};
+    final timing = <String, Map<String, dynamic>>{};
+    if (allowed) {
+      for (final row in app.trackingResponderLocations) {
+        final point = incidentPointFromLocation({'type': 'Point', 'coordinates': row['coordinates']});
+        final key = row['trackingId']?.toString() ?? 'legacy/${responderPoints.length}';
+        if (point != null) responderPoints[key] = point;
+        if (const bool.fromEnvironment('FIREWATCH_TRACKING_STATS')) timing[key] = row;
+        final route = row['route'];
+        if (route is Map && route['coordinates'] is List) {
+          final line = <IncidentPoint>[
+            for (final coordinates in route['coordinates'] as List)
+              if (incidentPointFromLocation({'type': 'Point', 'coordinates': coordinates}) case final point?) point,
+          ];
+          if (line.length >= 2 && line.length == (route['coordinates'] as List).length) responderRoutes[key] = line;
+        }
+      }
+    }
 
     return Stack(
       fit: StackFit.expand,
@@ -2687,6 +2705,20 @@ class _TrackingScreenState extends State<TrackingScreen>
               interactive: true,
               fitTrackingPoints: true,
               focus: incident!.mapPoint,
+              responderPoints: responderPoints,
+              responderRoutes: responderRoutes,
+              onResponderRendered: timing.isEmpty ? null : (key) {
+                final row = timing[key];
+                final capture = DateTime.tryParse(row?['capturedAt']?.toString() ?? '');
+                final upload = DateTime.tryParse(row?['uploadStartedAt']?.toString() ?? '');
+                final receipt = DateTime.tryParse(row?['receivedAt']?.toString() ?? '');
+                if (capture == null || upload == null || receipt == null) return;
+                final render = DateTime.now();
+                debugPrint('Tracking timing (ms) captureToUpload=${upload.difference(capture).inMilliseconds} '
+                    'uploadToServer=${receipt.difference(upload).inMilliseconds} '
+                    'serverToRender=${render.difference(receipt).inMilliseconds} '
+                    'captureToRender=${render.difference(capture).inMilliseconds}');
+              },
               incidentMarkers: [
                 (
                   point: incident.mapPoint!,
@@ -2694,8 +2726,6 @@ class _TrackingScreenState extends State<TrackingScreen>
                   active: incident.status.isActive,
                   responder: false,
                 ),
-                for (final point in responderPoints)
-                  (point: point, severity: 'responder', active: false, responder: true),
               ],
             ),
           )
@@ -2709,6 +2739,7 @@ class _TrackingScreenState extends State<TrackingScreen>
             child: _ResidentResponderStatus(
               locations: app.trackingResponderLocations,
               error: app.trackingError,
+              connected: app.trackingConnected,
             ),
           ),
         Column(
@@ -2742,9 +2773,28 @@ class _ResidentResponderStatus extends StatelessWidget {
   const _ResidentResponderStatus({
     required this.locations,
     required this.error,
+    required this.connected,
   });
   final List<Map<String, dynamic>> locations;
   final String? error;
+  final bool connected;
+
+  String _summary(Map<String, dynamic> row) {
+    final captured = DateTime.tryParse(row['capturedAt']?.toString() ?? '');
+    final seconds = captured == null ? null : DateTime.now().difference(captured).inSeconds.clamp(0, 999999);
+    final state = connected && seconds != null && seconds < 30 ? 'Live' : 'Last known';
+    final accuracy = row['accuracyMeters'];
+    final route = row['route'];
+    final eta = route is Map ? route['durationSeconds'] : null;
+    final distance = route is Map ? route['distanceMeters'] : null;
+    return [
+      row['teamName'] ?? 'Response team',
+      state,
+      if (seconds != null) '${seconds}s ago',
+      if (accuracy is num) '±${accuracy.round()} m',
+      if (eta is num && distance is num) '${(eta / 60).ceil()} min · ${(distance / 1000).toStringAsFixed(1)} km',
+    ].join(' · ');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -2792,7 +2842,7 @@ class _ResidentResponderStatus extends StatelessWidget {
                     Padding(
                       padding: EdgeInsets.only(top: 3.h),
                       child: Text(
-                        '${row['teamName'] ?? 'Response team'} · ${row['status'] ?? 'Assigned'} · ${row['stale'] == true ? 'Stale' : 'Live'} · ${DateTime.tryParse(row['receivedAt'] as String? ?? '')?.toLocal().toString().substring(11, 16) ?? '—'}',
+                        _summary(row),
                         style: TextStyle(
                           fontSize: 11.sp,
                           color: Fw69Colors.neutralTextMuted,

@@ -21,6 +21,7 @@ import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.EventChannel
 
 class MainActivity : FlutterActivity() {
     private var notificationChannel: MethodChannel? = null
@@ -30,9 +31,25 @@ class MainActivity : FlutterActivity() {
     private var cancelLocation: (() -> Unit)? = null
     private var permissionWasDeclined = false
     private var permissionRequested = false
+    private var fixSink: EventChannel.EventSink? = null
+    private var streamingListener: LocationListener? = null
+    private var streamingFix: Location? = null
+    private var currentFromStream: ((Location) -> Unit)? = null
+    private var foreground = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, "firewatch/responder_fixes")
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+                    fixSink = events
+                    startFixStream()
+                }
+                override fun onCancel(arguments: Any?) {
+                    fixSink = null
+                    stopFixStream()
+                }
+            })
         notificationChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "firewatch/foreground_notifications")
         ensureNotificationChannel()
         notificationChannel?.setMethodCallHandler { call, result ->
@@ -90,6 +107,71 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    override fun onResume() {
+        super.onResume()
+        foreground = true
+        startFixStream()
+    }
+
+    override fun onPause() {
+        foreground = false
+        stopFixStream()
+        cancelLocation?.invoke()
+        super.onPause()
+    }
+
+    private fun stopFixStream() {
+        streamingListener?.let { listener ->
+            try { getSystemService(LocationManager::class.java)?.removeUpdates(listener) } catch (_: SecurityException) {}
+        }
+        streamingListener = null
+        streamingFix = null
+    }
+
+    private fun locationData(location: Location) = mapOf(
+        "latitude" to location.latitude,
+        "longitude" to location.longitude,
+        "accuracy" to location.accuracy.toDouble(),
+        "capturedAtMs" to location.time
+    )
+
+    private fun startFixStream() {
+        if (!foreground || fixSink == null || streamingListener != null || !hasLocationPermission()) return
+        val manager = getSystemService(LocationManager::class.java) ?: return
+        val listener = object : LocationListener {
+            override fun onLocationChanged(location: Location) {
+                if (!hasLocationPermission()) {
+                    stopFixStream()
+                    return
+                }
+                val age = SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos
+                if (foreground && location.hasAccuracy() && age in 0L..5_000_000_000L) {
+                    val previous = streamingFix
+                    if (location.accuracy <= 100f &&
+                        (previous == null || location.elapsedRealtimeNanos > previous.elapsedRealtimeNanos)) {
+                        streamingFix = location
+                        fixSink?.success(locationData(location))
+                        currentFromStream?.invoke(location)
+                    }
+                }
+            }
+            override fun onProviderEnabled(provider: String) {}
+            override fun onProviderDisabled(provider: String) {}
+            @Deprecated("Deprecated by Android LocationListener") override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+        }
+        streamingListener = listener
+        var registered = false
+        for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
+            try {
+                // Register for provider changes too, so enabling GPS can recover the stream.
+                manager.requestLocationUpdates(provider, 1000L, 0f, listener, Looper.getMainLooper())
+                registered = true
+                manager.getLastKnownLocation(provider)?.let(listener::onLocationChanged)
+            } catch (_: SecurityException) {} catch (_: IllegalArgumentException) {}
+        }
+        if (!registered) stopFixStream()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -128,7 +210,11 @@ class MainActivity : FlutterActivity() {
         permissionRequested = false
         val results = permissionResults.toMap()
         permissionResults.clear()
-        if (hasLocationPermission()) { permissionWasDeclined = false; results.forEach { (id, callback) -> locate(id, callback) } }
+        if (hasLocationPermission()) {
+            permissionWasDeclined = false
+            startFixStream()
+            results.forEach { (id, callback) -> locate(id, callback) }
+        }
         else { permissionWasDeclined = true; results.values.forEach { it.success(mapOf("error" to "denied")) } }
     }
 
@@ -136,6 +222,28 @@ class MainActivity : FlutterActivity() {
         val manager = getSystemService(LocationManager::class.java) ?: run { result.success(mapOf("error" to "unavailable")); return }
         locationResults[requestId] = result
         if (locationResults.size > 1) return
+        if (streamingListener != null && (manager.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
+                manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER))) {
+            lateinit var deadline: Runnable
+            fun finish(response: Map<String, Any>) {
+                handler.removeCallbacks(deadline)
+                currentFromStream = null
+                cancelLocation = null
+                val waiting = locationResults.values.toList()
+                locationResults.clear()
+                waiting.forEach { it.success(response) }
+            }
+            deadline = Runnable { finish(mapOf("error" to "timeout")) }
+            cancelLocation = { finish(mapOf("error" to "cancelled")) }
+            val cached = streamingFix
+            if (cached != null && SystemClock.elapsedRealtimeNanos() - cached.elapsedRealtimeNanos in 0L..2_500_000_000L) {
+                finish(locationData(cached))
+            } else {
+                currentFromStream = { finish(locationData(it)) }
+                handler.postDelayed(deadline, 9000)
+            }
+            return
+        }
         var best: Location? = null
         var staleSeen = false
         var finished = false
@@ -148,7 +256,7 @@ class MainActivity : FlutterActivity() {
             handler.removeCallbacks(deadline)
             try { manager.removeUpdates(listener) } catch (_: SecurityException) {}
             cancelLocation = null
-            val response: Map<String, Any> = location?.let { mapOf("latitude" to it.latitude, "longitude" to it.longitude, "accuracy" to it.accuracy.toDouble()) } ?: mapOf("error" to error)
+            val response: Map<String, Any> = location?.let(::locationData) ?: mapOf("error" to error)
             val waiting = locationResults.values.toList()
             locationResults.clear()
             waiting.forEach { it.success(response) }

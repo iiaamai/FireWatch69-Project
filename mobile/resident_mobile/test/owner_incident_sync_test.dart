@@ -253,6 +253,30 @@ void main() {
     expect(app.canTrackOwnedIncident('incident'), isTrue);
     await app.openOwnedIncidentTracking('incident');
     expect(app.trackingResponderLocations.length, 2);
+    api.pendingLocation = Completer();
+    final snapshot = app.refreshOwnedIncidentTracking('incident');
+    final incoming = {
+      'trackingId': 'team-a-response',
+      'incidentId': 'incident',
+      'teamName': 'Team A',
+      'coordinates': [120.97, 14.61],
+      'capturedAt': '2026-12-31T10:45:02Z',
+      'route': {'updatedAt': '2026-12-31T10:45:02Z', 'durationSeconds': 90},
+    };
+    realtime.onTracking!.call({'kind': 'route', 'row': incoming});
+    realtime.onTracking!.call({'kind': 'route', 'row': {...incoming, 'incidentId': 'other'}});
+    api.pendingLocation!.complete([
+      {
+        ...incoming,
+        'coordinates': [120.96, 14.60],
+        'capturedAt': '2026-12-31T10:45:01Z',
+        'route': {'updatedAt': '2026-12-31T10:45:01Z', 'durationSeconds': 120},
+      },
+    ]);
+    await snapshot;
+    api.pendingLocation = null;
+    expect(app.trackingResponderLocations.single['coordinates'], [120.97, 14.61]);
+    expect(app.trackingResponderLocations.single['route']['durationSeconds'], 90);
     api.status = 'on_scene';
     realtime.callback!.call();
     await settle();
