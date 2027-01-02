@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import react from '@vitejs/plugin-react';
 import { createServer } from 'vite';
 import {
-  mergeTrackingRow, responderMarkerKey, responderFocusBounds, selectResponderLocations, syncResponderMarkers,
+  mergeTrackingRow, remainingResponseLine, responderMarkerKey, responderFocusBounds, selectResponderLocations, syncResponderMarkers,
 } from '../src/components/map/responderMapData.js';
 
 const now = Date.parse('2026-12-31T10:45:00Z');
@@ -13,6 +13,20 @@ const fix = (extra = {}) => ({
   responderId: 'member-a', assignmentId: 'assignment-a', teamId: 'team-a',
   incidentId: 'incident-a', responderName: 'Responder A', teamName: 'Team A',
   receivedAt: new Date(now).toISOString(), coordinates: [120.97, 14.61], ...extra,
+});
+
+test('progress trims immutable geometry and a reconnect cannot restore the traveled route', () => {
+  const coordinates = [[120, 14], [121, 14], [121, 15]];
+  const route = { revision: 'route-a', updatedAt: new Date(now).toISOString(), coordinates };
+  const snapshot = fix({ sequence: 4, route });
+  const moving = fix({ sequence: 5, routeProgress: { revision: 'route-a',
+    progress: { segment: 1, fraction: .25, meters: 25 } } });
+  const live = mergeTrackingRow(snapshot, moving);
+  assert.deepEqual(remainingResponseLine(live.route), [[121, 14.25], [121, 15]]);
+  assert.deepEqual(mergeTrackingRow(live, snapshot).route.progress, live.route.progress);
+  assert.equal(route.coordinates, coordinates);
+  const replacement = fix({ sequence: 6, route: { ...route, revision: 'route-b', updatedAt: new Date(now + 1).toISOString() } });
+  assert.deepEqual(remainingResponseLine(mergeTrackingRow(mergeTrackingRow(live, replacement), moving).route), coordinates);
 });
 
 test('a delayed REST snapshot cannot replace a newer position or route', () => {

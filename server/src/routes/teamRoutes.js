@@ -17,6 +17,8 @@ import {
   updateTeamSchema,
 } from '../validators/teamValidators.js';
 import { incidentIdParamSchema } from '../validators/incidentValidators.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
+import { departAssignment } from '../services/incidentService.js';
 import {
   getAssignments,
   getTeam,
@@ -36,6 +38,12 @@ const teamReadRoles = [...TEAM_OFFICIAL_ROLES, ROLES.RESPONDER];
 const reinforcementRoles = [...TEAM_OFFICIAL_ROLES, ROLES.RESPONDER];
 
 const router = Router();
+
+router.post('/assignments/:assignmentId/depart', requireAuth, requireRoles(ROLES.RESPONDER),
+  validate(assignmentIdParamSchema, 'params'), asyncHandler(async (req, res) => {
+    const data = await departAssignment(req.params.assignmentId, req.user);
+    res.json({ success: true, data });
+  }));
 
 router.get(
   '/assignments/list',

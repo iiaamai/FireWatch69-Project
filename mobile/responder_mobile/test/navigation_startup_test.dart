@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:responder_mobile/services/mapbox_directions_service.dart';
+import 'package:responder_mobile/services/http_client.dart';
 import 'package:responder_mobile/services/responder_api_service.dart';
 import 'package:responder_mobile/state/responder_app_state.dart';
 
@@ -15,10 +16,23 @@ const _incident = 'synthetic-incident';
 const _assignment = 'synthetic-assignment';
 
 class _Assignments extends AssignmentApiService {
+  var status = 'assigned';
+  var departures = 0;
+  bool fail = false;
+
   @override
   Future<List<Map<String, dynamic>>> fetchAssignments({int page = 1, int limit = 50}) async => [
-    {'id': _assignment, 'incidentId': _incident, 'status': 'assigned'},
+    {'id': _assignment, 'incidentId': _incident, 'status': status},
   ];
+
+  @override
+  Future<Map<String, dynamic>> depart(String assignmentId) async {
+    expect(assignmentId, _assignment);
+    departures++;
+    if (fail) throw ApiException('Offline', statusCode: 0);
+    status = 'en_route';
+    return {'assignment': {'id': assignmentId, 'status': status}};
+  }
 }
 
 class _Incident extends ResponderIncidentApiService {
@@ -44,13 +58,13 @@ class _Tracking extends ResponderTrackingApiService {
   Future<void> send({required String incidentId, required String assignmentId, required Map<String, dynamic> fix}) async {}
 
   @override
-  Future<void> publishRoute({required String incidentId, required String assignmentId, required List<List<double>> coordinates, required double distanceMeters, required double durationSeconds, DateTime? originCapturedAt}) async {}
+  Future<void> publishRoute({required String incidentId, required String assignmentId, required List<List<double>> coordinates, required double distanceMeters, required double durationSeconds, DateTime? originCapturedAt, String? routeId}) async {}
 }
 
-Future<ResponderAppState> _state(http.Client client, {DateTime Function()? clock}) async {
+Future<ResponderAppState> _state(http.Client client, {DateTime Function()? clock, _Assignments? assignments}) async {
   dotenv.testLoad(fileInput: 'USE_MOCK=false');
   final state = ResponderAppState(
-    assignmentApi: _Assignments(),
+    assignmentApi: assignments ?? _Assignments(),
     incidentApi: _Incident(),
     notificationApi: _Inbox(),
     trackingApi: _Tracking(),
@@ -77,6 +91,27 @@ void main() {
   final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   tearDown(() => messenger.setMockMethodCallHandler(_channel, null));
 
+  test('preview and resume do not depart; explicit departure retries independently of GPS', () async {
+    final assignments = _Assignments()..fail = true;
+    final app = await _state(MockClient((_) async => throw StateError('Directions must not run with GPS off')),
+        assignments: assignments);
+    addTearDown(app.dispose);
+    app.permissionGps = false;
+    await app.previewNavigation(_incident);
+    await app.resumeNavigation(_incident);
+    expect(assignments.departures, 0);
+    await app.startNavigation(_incident);
+    await Future<void>.delayed(Duration.zero);
+    expect(assignments.departures, 1);
+    expect(app.departureError, isNotNull);
+    expect(app.hasDeparted(_incident), isFalse);
+    assignments.fail = false;
+    await app.confirmDeparture(_incident);
+    expect(app.hasDeparted(_incident), isTrue);
+    await app.startNavigation(_incident);
+    expect(assignments.departures, 2);
+  });
+
   test('opening navigation shows locating and requests Directions after delayed fix', () async {
     var fixes = 0;
     final secondFix = Completer<Map<String, Object?>>();
@@ -97,7 +132,7 @@ void main() {
       return _route();
     }));
     addTearDown(state.dispose);
-    await state.startNavigation(_incident);
+    await state.previewNavigation(_incident);
     await firstRequested.future;
     expect(state.navigationFindingLocation, isTrue);
     expect(state.navigationRoute, isNull);
@@ -134,7 +169,7 @@ void main() {
       return _route();
     }));
     addTearDown(state.dispose);
-    await state.startNavigation(_incident);
+    await state.previewNavigation(_incident);
     await started.future;
     state.endNavigation();
     fix.complete({'latitude': 14.6, 'longitude': 120.98, 'accuracy': 20.0});
@@ -171,7 +206,7 @@ void main() {
     state.addListener(() {
       if (state.navigationRoute != null && !state.navigationRouteLoading && !ready.isCompleted) ready.complete();
     });
-    await state.startNavigation(_incident);
+    await state.previewNavigation(_incident);
     await ready.future.timeout(const Duration(seconds: 5));
     now = now.add(const Duration(seconds: 61));
     final sample = (

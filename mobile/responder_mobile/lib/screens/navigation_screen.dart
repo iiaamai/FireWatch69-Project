@@ -161,8 +161,10 @@ class _LiveNavigationScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final route = state.navigationRoute;
     final destination = state.navigationDestination ?? incident.currentMapPoint;
-    final eta = route == null ? null : (route.durationSeconds / 60).ceil();
-    final distance = route == null ? null : (route.distanceMeters / 1000).toStringAsFixed(1);
+    final seconds = state.remainingNavigationSeconds;
+    final meters = state.remainingNavigationMeters;
+    final eta = seconds == null ? null : (seconds / 60).ceil();
+    final distance = meters == null ? null : (meters / 1000).toStringAsFixed(1);
     return Material(
       color: Fw69Colors.neutralBg,
       child: Stack(
@@ -173,11 +175,12 @@ class _LiveNavigationScreen extends StatelessWidget {
             compassBottomInset: 300,
             driving: true,
             drivingLocationAvailable: state.navigationDrivingReady,
+            drivingPosition: state.navigationPosition,
+            travelBearing: state.navigationTravelBearing,
             focus: destination,
-            routePoints: route?.coordinates ?? const [],
+            routePoints: state.navigationRemainingLine,
             incidentMarkers: [
               if (destination case final point?) (point: point, severity: incident.severity.name, active: true, responder: false),
-              // The native location puck provides live heading in driving mode.
             ],
           ),
           SafeArea(
@@ -192,7 +195,7 @@ class _LiveNavigationScreen extends StatelessWidget {
                     padding: EdgeInsets.all(12.w),
                     child: Row(children: [
                       IconButton(onPressed: state.endNavigation, icon: const Icon(Icons.arrow_back), tooltip: 'End navigation'),
-                      Expanded(child: Text('Route to ${incident.incidentCode}', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16.sp))),
+                      Expanded(child: Text('${state.hasDeparted(incident.id) ? 'Route' : 'Route preview'} to ${incident.incidentCode}', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16.sp))),
                     ]),
                   ),
                 ),
@@ -233,6 +236,13 @@ class _LiveNavigationScreen extends StatelessWidget {
                       style: TextStyle(fontSize: 12.sp, color: Fw69Colors.neutralTextMuted),
                     ),
                     SizedBox(height: 10.h),
+                    if (state.navigationShareError case final message?) Text(message),
+                    if (state.departureError case final message?) Text(message),
+                    if (!state.hasDeparted(incident.id))
+                      OutlinedButton(
+                        onPressed: () => state.confirmDeparture(incident.id),
+                        child: Text(state.departureError == null ? 'Start Navigation · Mark En Route' : 'Retry departure'),
+                      ),
                     OutlinedButton(onPressed: state.navigationRouteLoading ? null : () => state.refreshNavigationRoute(force: true), child: const Text('Recalculate route')),
                     SizedBox(height: 8.h),
                     FilledButton(onPressed: () => NavigationScreen._confirmOnScene(context, state, incident.id), child: const Text('Mark On Scene')),

@@ -8,7 +8,10 @@ export function residentTrackingRow(row) {
 export function emitTracking(incident, row, kind, assignedResponders) {
   if (!ioInstance) return;
   const { route, ...position } = row;
-  const update = kind === 'route' ? row : position;
+  const update = kind === 'route' ? row : {
+    ...position,
+    ...(route?.progress ? { routeProgress: { revision: route.revision, progress: route.progress } } : {}),
+  };
   const payload = { kind, row: update };
   ioInstance.to('officials').emit('tracking:update', payload);
   if (assignedResponders.length) {
@@ -51,4 +54,15 @@ export function emitToOfficials(event, incident) {
     reportSource: incident.reportSource,
     reportedAt: incident.reportedAt,
   });
+}
+
+export function emitDeparture(incident, assignment, responders) {
+  emitToIncidentOwner(incident);
+  emitToOfficials('incident:updated', incident);
+  if (ioInstance && responders.length) {
+    ioInstance.to(responders.map((id) => 'responder:' + String(id))).emit('assignment:departed', {
+      incidentId: String(incident._id), assignmentId: String(assignment._id),
+      assignmentStatus: assignment.status, incidentStatus: incident.status,
+    });
+  }
 }

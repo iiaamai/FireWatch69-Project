@@ -42,6 +42,8 @@ class ManilaMap extends StatefulWidget {
     this.compassBottomInset,
     this.driving = false,
     this.drivingLocationAvailable = false,
+    this.drivingPosition,
+    this.travelBearing,
   });
 
   final double? height;
@@ -52,6 +54,8 @@ class ManilaMap extends StatefulWidget {
   final double? compassBottomInset;
   final bool driving;
   final bool drivingLocationAvailable;
+  final IncidentPoint? drivingPosition;
+  final double? travelBearing;
 
   @override
   ManilaMapState createState() => ManilaMapState();
@@ -68,54 +72,69 @@ class ManilaMapState extends State<ManilaMap> {
   MapboxMap? _map;
   Future<void> _updates = Future.value();
   int _revision = 0;
-  final _drivingViewport = ViewportController();
   final _bearing = ValueNotifier<double>(0);
   final _gestureSubscriptions = <StreamSubscription<MapContentGestureContext>>[];
   bool _following = true;
-  int _drivingRevision = 0;
+  PointAnnotationManager? _drivingMarkerManager;
+  PointAnnotation? _drivingMarker;
+  PolylineAnnotation? _routeLine;
+  bool _drivingUpdateBusy = false;
+  bool _drivingUpdatePending = false;
+  Future<void> _routeUpdates = Future.value();
+  int _routeRevision = 0;
 
   void _pauseFollowing() {
     if (!mounted || !_following) return;
     setState(() => _following = false);
-    _drivingViewport.moveTo(const IdleViewportState(), transition: null);
   }
 
   void _resumeFollowing() {
     if (!widget.drivingLocationAvailable) return;
     setState(() => _following = true);
-    _applyDrivingViewport();
-  }
-
-  void _applyDrivingViewport() {
-    _drivingViewport.moveTo(
-      FollowPuckViewportState(
-        zoom: 17,
-        pitch: 50,
-        bearing: const FollowPuckViewportStateBearingHeading(),
-        padding: MbxEdgeInsets(top: 125, left: 20, right: 20, bottom: 225),
-      ),
-    );
+    unawaited(_syncDrivingLocation());
   }
 
   Future<void> _syncDrivingLocation() async {
     final map = _map;
     if (map == null || !widget.driving) return;
-    final revision = ++_drivingRevision;
-    final enabled = widget.drivingLocationAvailable;
+    final manager = _drivingMarkerManager;
+    if (manager == null) return;
+    _drivingUpdatePending = true;
+    if (_drivingUpdateBusy) return;
+    _drivingUpdateBusy = true;
     try {
-      if (!enabled) {
-        _drivingViewport.moveTo(const IdleViewportState(), transition: null);
+      while (_drivingUpdatePending && mounted && _map == map) {
+        _drivingUpdatePending = false;
+        final position = widget.drivingLocationAvailable ? widget.drivingPosition : null;
+        if (position == null) {
+          final marker = _drivingMarker;
+          if (marker != null) {
+            await manager.delete(marker);
+            _drivingMarker = null;
+          }
+          continue;
+        }
+        final point = _geo(position);
+        final marker = _drivingMarker;
+        if (marker == null) {
+          _drivingMarker = await manager.create(PointAnnotationOptions(
+            geometry: point, image: await responderMarkerImage(), iconAnchor: IconAnchor.BOTTOM,
+          ));
+        } else {
+          marker.geometry = point;
+          await manager.update(marker);
+        }
+        if (mounted && _map == map && _following && widget.drivingLocationAvailable &&
+            position == widget.drivingPosition) {
+          await map.setCamera(CameraOptions(center: point, zoom: 17, pitch: 50,
+            bearing: widget.travelBearing ?? 0,
+            padding: MbxEdgeInsets(top: 125, left: 20, right: 20, bottom: 225)));
+        }
       }
-      await map.location.updateSettings(LocationComponentSettings(
-        enabled: enabled,
-        puckBearingEnabled: true,
-        puckBearing: PuckBearing.HEADING,
-        showAccuracyRing: true,
-      ));
-      if (!mounted || map != _map || revision != _drivingRevision) return;
-      if (enabled && _following) _applyDrivingViewport();
     } on Exception {
       // The map may be closing or OS location permission may have changed.
+    } finally {
+      _drivingUpdateBusy = false;
     }
   }
 
@@ -174,6 +193,9 @@ class ManilaMapState extends State<ManilaMap> {
       _syncPoints();
       _syncRoute();
       if (widget.driving) {
+        _drivingMarkerManager = await map.annotations.createPointAnnotationManager();
+        await _drivingMarkerManager?.setIconAllowOverlap(true);
+        if (!mounted || _map != map) return;
         for (final subscription in _gestureSubscriptions) {
           unawaited(subscription.cancel());
         }
@@ -248,16 +270,25 @@ class ManilaMapState extends State<ManilaMap> {
     final manager = _routeManager;
     if (manager == null) return;
     final points = List<IncidentPoint>.of(widget.routePoints);
-    unawaited(() async {
+    final revision = ++_routeRevision;
+    _routeUpdates = _routeUpdates.then((_) async {
+      if (!mounted || revision != _routeRevision) return;
       try {
-        await manager.deleteAll();
-        if (!mounted || points.length < 2) return;
-        await manager.create(PolylineAnnotationOptions(
-          geometry: LineString(coordinates: points.map((point) => Position(point.longitude, point.latitude)).toList()),
-          lineColor: 0xFF0369A1,
-          lineWidth: 6,
-          lineOpacity: 0.9,
-        ));
+        final old = _routeLine;
+        if (points.length < 2) {
+          if (old != null) await manager.delete(old);
+          _routeLine = null;
+          return;
+        }
+        final geometry = LineString(coordinates: points.map((point) => Position(point.longitude, point.latitude)).toList());
+        if (old == null) {
+          _routeLine = await manager.create(PolylineAnnotationOptions(
+            geometry: geometry, lineColor: 0xFF0369A1, lineWidth: 6, lineOpacity: 0.9,
+          ));
+        } else {
+          old.geometry = geometry;
+          await manager.update(old);
+        }
         final map = _map;
         if (map != null && widget.interactive && !widget.driving) {
           final camera = await map.cameraForCoordinates(
@@ -271,7 +302,7 @@ class ManilaMapState extends State<ManilaMap> {
       } on Exception {
         // The map may have closed while route annotations were updating.
       }
-    }());
+    });
   }
 
   void _startPulse() {
@@ -311,9 +342,7 @@ class ManilaMapState extends State<ManilaMap> {
     for (final subscription in _gestureSubscriptions) {
       unawaited(subscription.cancel());
     }
-    _drivingViewport.dispose();
     _bearing.dispose();
-    _drivingRevision++;
     super.dispose();
   }
 
@@ -327,7 +356,9 @@ class ManilaMapState extends State<ManilaMap> {
     final focus = widget.focus;
     final map = _map;
     if (widget.driving &&
-        widget.drivingLocationAvailable != oldWidget.drivingLocationAvailable) {
+        (widget.drivingLocationAvailable != oldWidget.drivingLocationAvailable ||
+         widget.drivingPosition != oldWidget.drivingPosition ||
+         widget.travelBearing != oldWidget.travelBearing)) {
       unawaited(_syncDrivingLocation());
     }
     if (!widget.driving && focus != null && focus != oldWidget.focus && map != null) {
@@ -375,7 +406,6 @@ class ManilaMapState extends State<ManilaMap> {
           if (event.type == MapLoadErrorType.STYLE) failed();
         },
         onMapCreated: _onMapCreated,
-        viewportController: widget.driving ? _drivingViewport : null,
         onCameraChangeListener: widget.driving ? (event) {
           if (mounted) _bearing.value = event.cameraState.bearing;
         } : null,

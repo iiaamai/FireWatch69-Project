@@ -369,7 +369,14 @@ class _Header extends StatelessWidget {
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
                               ),
-                              onPressed: () => state.startNavigation(active!.id),
+                              onPressed: () {
+                                final id = active!.id;
+                                if (state.hasDeparted(id)) {
+                                  state.resumeNavigation(id);
+                                } else {
+                                  state.startNavigation(id);
+                                }
+                              },
                               child: Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
@@ -377,7 +384,7 @@ class _Header extends StatelessWidget {
                                   SizedBox(width: 4.w),
                                   Flexible(
                                     child: Text(
-                                      'Navigate',
+                                      state.hasDeparted(active!.id) ? 'Resume' : 'Start Navigation',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       textAlign: TextAlign.center,

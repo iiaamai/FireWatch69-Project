@@ -2,15 +2,38 @@ import { normalizeMapCoordinates } from '../../utils/incidentMapData.js';
 
 export const RESPONDER_STALE_MS = 30_000;
 const PREFIX = 'responder:';
+const remainingLines = new WeakMap();
 
 export function mergeTrackingRow(current, incoming) {
   if (!current) return incoming;
   const time = (value) => Date.parse(value) || 0;
-  const row = time(incoming.capturedAt) >= time(current.capturedAt)
+  const newer = Number.isFinite(current.sequence) && Number.isFinite(incoming.sequence)
+    ? incoming.sequence >= current.sequence : time(incoming.capturedAt) >= time(current.capturedAt);
+  const row = newer
     ? { ...current, ...incoming } : { ...current };
   row.route = time(incoming.route?.updatedAt) > time(current.route?.updatedAt)
     ? incoming.route : current.route;
+  if (row.route) {
+    for (const update of [current.route, incoming.route, current.routeProgress, incoming.routeProgress]) {
+      if (update?.revision === row.route.revision && update?.progress &&
+          update.progress.meters > (row.route.progress?.meters ?? -1)) {
+        row.route = { ...row.route, progress: update.progress };
+      }
+    }
+  }
   return row;
+}
+
+export function remainingResponseLine(route) {
+  const line = route?.coordinates;
+  if (!Array.isArray(line)) return [];
+  if (remainingLines.has(route)) return remainingLines.get(route);
+  const { segment, fraction } = route.progress ?? {};
+  if (!Number.isInteger(segment) || segment < 0 || segment + 1 >= line.length ||
+      !Number.isFinite(fraction) || fraction < 0 || fraction > 1) return line;
+  const remaining = [line[segment].map((value, index) => value + (line[segment + 1][index] - value) * fraction), ...line.slice(segment + 1)];
+  remainingLines.set(route, remaining);
+  return remaining;
 }
 
 export function responderMarkerKey(location) {
@@ -25,7 +48,7 @@ export function responderCoordinates(location) {
 }
 
 export function isResponderLocationStale(location, now) {
-  const captured = Date.parse(location?.capturedAt ?? location?.receivedAt);
+  const captured = Date.parse(location?.freshnessAt ?? location?.capturedAt ?? location?.receivedAt);
   return !Number.isFinite(captured) || now - captured >= RESPONDER_STALE_MS;
 }
 

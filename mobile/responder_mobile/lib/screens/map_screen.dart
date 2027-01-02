@@ -51,7 +51,7 @@ class _MapScreenState extends State<MapScreen> {
       if (point == null) continue;
       if (row['responderId'] == state.currentUserId) {
         myLocation = point;
-        myLocationUpdatedAt = DateTime.tryParse((row['capturedAt'] ?? row['receivedAt'])?.toString() ?? '');
+        myLocationUpdatedAt = DateTime.tryParse((row['freshnessAt'] ?? row['capturedAt'] ?? row['receivedAt'])?.toString() ?? '');
         final accuracy = row['accuracyMeters'];
         myLocationAccuracy = accuracy is num && accuracy.isFinite ? accuracy : null;
       }
@@ -62,7 +62,9 @@ class _MapScreenState extends State<MapScreen> {
         ? null : DateTime.now().difference(myLocationUpdatedAt).inSeconds.clamp(0, 999999);
     final liveLocation = state.trackingConnected && locationAge != null && locationAge < 30;
     final locationSummary = [
-      locationAge == null ? 'My location unavailable' : liveLocation ? 'My location live' : 'My last known location',
+      locationAge == null ? 'My location unavailable' : liveLocation
+          ? (myLocationAccuracy ?? 0) > 35 ? 'My approximate location' : 'My location live'
+          : 'My last known location',
       if (locationAge != null) '${locationAge}s ago',
       if (myLocationAccuracy != null) '±${myLocationAccuracy.round()} m',
     ].join(' · ');

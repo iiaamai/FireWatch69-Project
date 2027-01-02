@@ -4,6 +4,7 @@ import '../models/incident_point.dart';
 
 typedef ResponderFix = ({IncidentPoint point, double accuracyMeters});
 typedef CapturedResponderFix = ({ResponderFix fix, DateTime capturedAt});
+typedef FixMotion = ({int order, int ageAtArrival, int received, double? speed, double? course});
 
 class ResponderLocationService {
   static const _channel = MethodChannel('firewatch/responder_location');
@@ -13,6 +14,23 @@ class ResponderLocationService {
   String? lastFailure;
   String? _failureCode;
   String? _activeRequest;
+  final _clock = Stopwatch()..start();
+  final _motion = <DateTime, FixMotion>{};
+
+  FixMotion? motion(DateTime capturedAt) => _motion[capturedAt];
+  int? ageMs(DateTime capturedAt) {
+    final value = motion(capturedAt);
+    return value == null ? null : value.ageAtArrival + _clock.elapsedMilliseconds - value.received;
+  }
+
+  void _recordMotion(Map event, DateTime capturedAt) {
+    final order = event['elapsedMs'];
+    final age = event['ageMs'];
+    if (order is! int || age is! int) return;
+    if (_motion.length >= 32) _motion.remove(_motion.keys.first);
+    _motion[capturedAt] = (order: order, ageAtArrival: age, received: _clock.elapsedMilliseconds,
+      speed: (event['speedMps'] as num?)?.toDouble(), course: (event['courseDegrees'] as num?)?.toDouble());
+  }
 
   Stream<CapturedResponderFix> fixes() => _events.receiveBroadcastStream().map((event) {
     if (event is! Map || event['capturedAtMs'] is! int) return null;
@@ -22,9 +40,11 @@ class ResponderLocationService {
     });
     final accuracy = event['accuracy'];
     if (point == null || accuracy is! num || !accuracy.isFinite || accuracy < 0 || accuracy > 100) return null;
+    final captured = DateTime.fromMillisecondsSinceEpoch(event['capturedAtMs'] as int, isUtc: true);
+    _recordMotion(event, captured);
     return (
       fix: (point: point, accuracyMeters: accuracy.toDouble()),
-      capturedAt: DateTime.fromMillisecondsSinceEpoch(event['capturedAtMs'] as int, isUtc: true),
+      capturedAt: captured,
     );
   }).where((fix) => fix != null).cast<CapturedResponderFix>();
 
@@ -81,7 +101,10 @@ class ResponderLocationService {
         return null;
       }
       final capturedAt = result?['capturedAtMs'];
-      if (capturedAt is int) lastCapturedAt = DateTime.fromMillisecondsSinceEpoch(capturedAt, isUtc: true);
+      if (capturedAt is int) {
+        lastCapturedAt = DateTime.fromMillisecondsSinceEpoch(capturedAt, isUtc: true);
+        _recordMotion(result!, lastCapturedAt!);
+      }
       return (point: point, accuracyMeters: accuracy.toDouble());
     } on Exception {
       if (_activeRequest == id) {

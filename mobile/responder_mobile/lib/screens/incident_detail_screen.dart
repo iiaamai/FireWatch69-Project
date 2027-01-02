@@ -44,7 +44,7 @@ class IncidentDetailScreen extends StatelessWidget {
                 children: [
                   _StatusStepper(status: incident.status),
                   SizedBox(height: 16.h),
-                  _MapStatsCard(incident: incident, onOpenNavigation: () => state.startNavigation(incident.id)),
+                  _MapStatsCard(incident: incident, onOpenNavigation: () => state.previewNavigation(incident.id)),
                   SizedBox(height: 16.h),
                   _SummaryCard(incident: incident),
                   if (!incident.status.isComplete && incident.supportsLiveVideo) ...[
@@ -77,7 +77,9 @@ class IncidentDetailScreen extends StatelessWidget {
         ),
         bottomNavigationBar: _DetailActionBar(
           incident: incident,
-          onNavigate: () => state.startNavigation(incident.id),
+          departed: state.hasDeparted(incident.id),
+          onNavigate: () => state.hasDeparted(incident.id)
+              ? state.resumeNavigation(incident.id) : state.startNavigation(incident.id),
           onMarkOnScene: () => _confirmStatus(
             context,
             'Mark on scene?',
@@ -760,6 +762,7 @@ class _TimelineRow extends StatelessWidget {
 class _DetailActionBar extends StatelessWidget {
   const _DetailActionBar({
     required this.incident,
+    required this.departed,
     required this.onNavigate,
     required this.onMarkOnScene,
     required this.onReinforce,
@@ -768,6 +771,7 @@ class _DetailActionBar extends StatelessWidget {
   });
 
   final AssignedIncident incident;
+  final bool departed;
   final VoidCallback onNavigate;
   final VoidCallback onMarkOnScene;
   final VoidCallback onReinforce;
@@ -804,7 +808,7 @@ class _DetailActionBar extends StatelessWidget {
     VoidCallback? primaryAction;
     IconData primaryIcon;
     if (navTrio) {
-      primaryLabel = status == IncidentStatus.responding
+      primaryLabel = departed
           ? 'Resume Navigation · ${incident.etaMin} min'
           : 'Start Navigation · ${incident.etaMin} min';
       primaryAction = onNavigate;

@@ -9,6 +9,11 @@ class AssignmentApiService {
 
   final HttpClient _http;
 
+  Future<Map<String, dynamic>> depart(String assignmentId) async {
+    final result = await _http.postJson('/teams/assignments/$assignmentId/depart');
+    return Map<String, dynamic>.from(result['data'] as Map);
+  }
+
   Future<List<Map<String, dynamic>>> fetchAssignments({int page = 1, int limit = 50}) async {
     final body = await _http.getJson(
       '/teams/assignments/list',
@@ -38,6 +43,7 @@ class ResponderTrackingApiService {
   final HttpClient _http;
   final ResponderLocationService _location = ResponderLocationService();
   final _pendingWrites = <Completer<void>>{};
+  void Function(Map<String, dynamic>)? onAccepted;
 
   void cancelWrites() {
     for (final write in _pendingWrites.toList()) {
@@ -52,7 +58,11 @@ class ResponderTrackingApiService {
       if (!abort.isCompleted) abort.complete();
     });
     try {
-      await _http.postJson(path, body: body, abortTrigger: abort.future);
+      final result = await _http.postJson(path, body: body, abortTrigger: abort.future);
+      final data = result['data'];
+      if (!abort.isCompleted && data is Map && data['location'] is Map) {
+        onAccepted?.call(Map<String, dynamic>.from(data['location'] as Map));
+      }
     } finally {
       timer.cancel();
       _pendingWrites.remove(abort);
@@ -76,7 +86,7 @@ class ResponderTrackingApiService {
     return rows.map((row) => Map<String, dynamic>.from(row as Map)).toList();
   }
 
-  Future<void> publishRoute({required String incidentId, required String assignmentId, required List<List<double>> coordinates, required double distanceMeters, required double durationSeconds, DateTime? originCapturedAt}) async {
+  Future<void> publishRoute({required String incidentId, required String assignmentId, required List<List<double>> coordinates, required double distanceMeters, required double durationSeconds, DateTime? originCapturedAt, String? routeId}) async {
     await _write('/tracking/responders/me/route', {
       'incidentId': incidentId,
       'assignmentId': assignmentId,
@@ -84,6 +94,7 @@ class ResponderTrackingApiService {
       'distanceMeters': distanceMeters,
       'durationSeconds': durationSeconds,
       if (originCapturedAt != null) 'originCapturedAt': originCapturedAt.toIso8601String(),
+      if (routeId != null) 'routeId': routeId,
     });
   }
 }

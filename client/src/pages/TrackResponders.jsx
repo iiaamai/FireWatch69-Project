@@ -17,7 +17,7 @@ import { TablePagination } from '../components/TablePagination.jsx';
 import { useListQueryParams, parsePageParam } from '../hooks/useListQueryParams.js';
 import { ResetFiltersButton, listFilterResetPatch } from '../components/ResetFiltersButton.jsx';
 import { fetchActiveResponderLocations } from '../services/trackingService.js';
-import { isResponderLocationStale, mergeTrackingRow, responderMarkerKey, selectResponderLocations } from '../components/map/responderMapData.js';
+import { isResponderLocationStale, mergeTrackingRow, remainingResponseLine, responderMarkerKey, selectResponderLocations } from '../components/map/responderMapData.js';
 import { connectIncidentUpdates } from '../services/realtimeService.js';
 
 const feedTypes = ['dispatched', 'accepted', 'arrived', 'route_changed', 'gps_update', 'status_changed', 'contained', 'resolved'];
@@ -38,6 +38,7 @@ export function TrackResponders() {
   const [trackingError, setTrackingError] = useState('');
   const [trackingClock, setTrackingClock] = useState(0);
   const [trackingConnected, setTrackingConnected] = useState(false);
+  const [routeSelection, setRouteSelection] = useState(null);
   const screenInit = useScreenInit();
 
   useEffect(() => {
@@ -141,10 +142,17 @@ export function TrackResponders() {
   const selectedResponderLocations = selectedTeamId || incidentParam || selectedResponderId
     ? selectedLocations.filter((row) => !selectedResponderId || row.responderId === selectedResponderId)
     : [];
-  const selectedRoute = selectedResponderLocations
-    .map((location) => location.route)
-    .filter((route) => route?.updatedAt)
-    .sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt))[0];
+  const routeScope = JSON.stringify([selectedTeamId, incidentParam, selectedResponderId]);
+  const selectedRouteRow = (routeSelection?.scope === routeScope &&
+    selectedResponderLocations.find((row) => responderMarkerKey(row) === routeSelection.key && row.route?.updatedAt)) ||
+    selectedResponderLocations.filter((row) => row.route?.updatedAt)
+      .sort((left, right) => responderMarkerKey(left).localeCompare(responderMarkerKey(right)))[0];
+  const routeKey = selectedRouteRow ? responderMarkerKey(selectedRouteRow) : null;
+  if (routeSelection?.scope !== routeScope || routeSelection?.key !== routeKey) {
+    setRouteSelection({ scope: routeScope, key: routeKey });
+  }
+  const selectedRoute = selectedRouteRow?.route;
+  const remainingLine = remainingResponseLine(selectedRoute);
   const assigned = incidents.find((i) => i.id === selected?.assignedIncidentId);
   const incidentFocus = incidents.find((i) => i.id === incidentParam);
   const active = incidents.filter((i) => isActiveIncident(i.status));
@@ -234,7 +242,7 @@ export function TrackResponders() {
 
       <section className="relative min-h-[520px]" aria-label="Live responder map">
         <IncidentMap
-          routeCoordinates={selectedRoute?.coordinates ?? []}
+          routeCoordinates={remainingLine}
           className="h-full min-h-[520px]"
           mode="pins"
           points={active.filter((incident) => Array.isArray(incident.coordinates)).map((incident) => ({ id: incident.id, label: incident.incidentCode, coordinates: incident.coordinates, severity: incident.severity, active: true }))}
@@ -270,7 +278,7 @@ export function TrackResponders() {
             </dl>
             <p className="mt-3 text-sm text-neutral-text" role="status">
               {selectedRoute
-                ? `${trackingError || trackingClock - Date.parse(selectedRoute.updatedAt) > 120_000 ? 'Last known route' : 'Estimated route'}: ${Math.ceil(selectedRoute.durationSeconds / 60)} min · ${(selectedRoute.distanceMeters / 1000).toFixed(1)} km · updated ${timeAgo(selectedRoute.updatedAt)}`
+                ? `${trackingError || !trackingConnected || trackingClock - Date.parse(selectedRoute.progress?.capturedAt ?? selectedRoute.updatedAt) > 30_000 ? 'Last known route' : 'Estimated remaining'}: ${Math.ceil((selectedRoute.progress?.remainingDurationSeconds ?? selectedRoute.durationSeconds) / 60)} min · ${((selectedRoute.progress?.remainingDistanceMeters ?? selectedRoute.distanceMeters) / 1000).toFixed(1)} km`
                 : trackingError || 'Route and ETA unavailable until an assigned responder opens navigation.'}
             </p>
             {selected.status === 'on_scene' && (
@@ -309,9 +317,9 @@ export function TrackResponders() {
                   })}>
                   <SatelliteIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
                   <span className="font-semibold">{location.responderName}</span>
-                  <span className="truncate">{location.teamName} · {timeAgo(location.capturedAt ?? location.receivedAt)}
+                  <span className="truncate">{location.teamName} · {timeAgo(location.freshnessAt ?? location.capturedAt ?? location.receivedAt)}
                     {Number.isFinite(location.accuracyMeters) ? ` · ±${Math.round(location.accuracyMeters)} m` : ''}
-                    {!trackingConnected || isResponderLocationStale(location, trackingClock) ? ' (last known)' : ''}
+                    {!trackingConnected || isResponderLocationStale(location, trackingClock) ? ' · Last known' : location.accuracyMeters > 35 ? ' · Approximate' : ' · Live'}
                   </span>
                 </button>
               </li>

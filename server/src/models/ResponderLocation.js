@@ -8,7 +8,10 @@ const responderLocationSchema = new mongoose.Schema({
   location: { type: { type: String, enum: ['Point'], required: true }, coordinates: { type: [Number], required: true } },
   accuracyMeters: { type: Number, min: 0, required: true },
   capturedAt: { type: Date, required: true },
+  freshnessAt: Date,
   uploadStartedAt: Date,
+  fixId: String,
+  sequence: { type: Number, default: 0 },
   receivedAt: { type: Date, required: true, default: Date.now },
   route: {
     coordinates: { type: [[Number]], default: undefined },
@@ -16,6 +19,14 @@ const responderLocationSchema = new mongoose.Schema({
     durationSeconds: { type: Number, default: null },
     updatedAt: { type: Date, default: null },
     originCapturedAt: { type: Date, default: null },
+    revision: String,
+    progress: {
+      type: new mongoose.Schema({
+        segment: Number, fraction: Number, meters: Number, capturedAt: Date,
+        remainingDistanceMeters: Number, remainingDurationSeconds: Number,
+      }, { _id: false }),
+      default: undefined,
+    },
   },
 }, { timestamps: true });
 
@@ -32,13 +43,17 @@ responderLocationSchema.methods.toAuthorizedJSON = function toAuthorizedJSON() {
     coordinates: [...this.location.coordinates],
     accuracyMeters: this.accuracyMeters,
     capturedAt: this.capturedAt.toISOString(),
+    freshnessAt: this.freshnessAt?.toISOString() ?? this.capturedAt.toISOString(),
     uploadStartedAt: this.uploadStartedAt?.toISOString() ?? null,
     receivedAt: this.receivedAt.toISOString(),
+    sequence: this.sequence,
     route: this.route?.updatedAt ? {
       coordinates: this.route.coordinates,
       distanceMeters: this.route.distanceMeters,
       durationSeconds: this.route.durationSeconds,
       updatedAt: this.route.updatedAt.toISOString(),
+      revision: this.route.revision ?? this.route.updatedAt.toISOString(),
+      progress: this.route.progress ?? null,
     } : null,
   };
 };

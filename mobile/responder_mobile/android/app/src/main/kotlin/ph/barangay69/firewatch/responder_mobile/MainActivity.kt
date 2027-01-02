@@ -128,12 +128,24 @@ class MainActivity : FlutterActivity() {
         streamingFix = null
     }
 
-    private fun locationData(location: Location) = mapOf(
-        "latitude" to location.latitude,
-        "longitude" to location.longitude,
-        "accuracy" to location.accuracy.toDouble(),
-        "capturedAtMs" to location.time
-    )
+    private fun locationData(location: Location): Map<String, Any> = buildMap {
+        put("latitude", location.latitude)
+        put("longitude", location.longitude)
+        put("accuracy", location.accuracy.toDouble())
+        put("capturedAtMs", location.time)
+        put("elapsedMs", location.elapsedRealtimeNanos / 1_000_000L)
+        put("ageMs", ((SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1_000_000L).coerceAtLeast(0))
+        if (location.hasSpeed() && location.speed in 0f..75f &&
+            (Build.VERSION.SDK_INT < 26 || !location.hasSpeedAccuracy() ||
+                location.speedAccuracyMetersPerSecond <= 0.7f)) {
+            put("speedMps", location.speed.toDouble())
+            if (location.speed >= 0.8f && location.hasBearing() &&
+                (Build.VERSION.SDK_INT < 26 || !location.hasBearingAccuracy() ||
+                    location.bearingAccuracyDegrees <= 35f)) {
+                put("courseDegrees", ((location.bearing.toDouble() % 360) + 360) % 360)
+            }
+        }
+    }
 
     private fun startFixStream() {
         if (!foreground || fixSink == null || streamingListener != null || !hasLocationPermission()) return
@@ -147,7 +159,11 @@ class MainActivity : FlutterActivity() {
                 val age = SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos
                 if (foreground && location.hasAccuracy() && age in 0L..5_000_000_000L) {
                     val previous = streamingFix
+                    val weakerRecentFix = previous != null &&
+                        location.elapsedRealtimeNanos - previous.elapsedRealtimeNanos < 3_500_000_000L &&
+                        location.accuracy > previous.accuracy * 1.6f + 4f
                     if (location.accuracy <= 100f &&
+                        !weakerRecentFix &&
                         (previous == null || location.elapsedRealtimeNanos > previous.elapsedRealtimeNanos)) {
                         streamingFix = location
                         fixSink?.success(locationData(location))

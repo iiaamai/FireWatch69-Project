@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:firewatch_ui/response_route.dart';
 
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -257,20 +258,8 @@ class ResidentAppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Map<String, dynamic> _mergeTrackingRow(Map<String, dynamic> current, Map<String, dynamic> incoming) {
-    int time(Object? value) => DateTime.tryParse(value?.toString() ?? '')?.millisecondsSinceEpoch ?? 0;
-    final merged = time(incoming['capturedAt']) >= time(current['capturedAt'])
-        ? {...current, ...incoming} : {...current};
-    final previousRoute = current['route'];
-    final nextRoute = incoming['route'];
-    if (nextRoute is Map && (previousRoute is! Map ||
-        time(nextRoute['updatedAt']) >= time(previousRoute['updatedAt']))) {
-      merged['route'] = nextRoute;
-    } else if (previousRoute is Map) {
-      merged['route'] = previousRoute;
-    }
-    return merged;
-  }
+  Map<String, dynamic> _mergeTrackingRow(Map<String, dynamic> current, Map<String, dynamic> incoming) =>
+      mergeResponseRow(current, incoming);
 
   void _stopOwnedReportSync() {
     _ownedReportTimer?.cancel();
@@ -949,6 +938,10 @@ class ResidentAppState extends ChangeNotifier {
 
   Future<void> openOwnedIncidentTracking(String incidentId) async {
     if (!_foreground || !canTrackOwnedIncident(incidentId)) return;
+    if (trackingIncidentId == incidentId) {
+      await refreshOwnedIncidentTracking(incidentId);
+      return;
+    }
     _trackingDeniedId = null;
     _trackingGeneration++;
     _trackingRequestInFlight = false;
@@ -1009,7 +1002,8 @@ class ResidentAppState extends ChangeNotifier {
           trackingIncidentId != incidentId) {
         return;
       }
-      if (error.statusCode == 404 ||
+      if (error.statusCode == 401 ||
+          error.statusCode == 404 ||
           error.statusCode == 409 ||
           error.statusCode == 403) {
         _trackingDeniedId = incidentId;

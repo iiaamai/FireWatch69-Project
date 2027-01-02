@@ -83,7 +83,8 @@ test('manual On Scene update invalidates only the owned resident report, includi
   const ownerSocket = connect(signAccessToken(owner));
   const otherSocket = connect(signAccessToken(other));
   const officialSocket = connect(signAccessToken(official));
-  const clients = [ownerSocket, otherSocket, officialSocket];
+  const responderSocket = connect(signAccessToken(responder));
+  const clients = [ownerSocket, otherSocket, officialSocket, responderSocket];
   try {
     await Promise.all(clients.map((socket) => new Promise((resolve) => socket.once('connect', resolve))));
     let leaked = false;
@@ -132,6 +133,16 @@ test('manual On Scene update invalidates only the owned resident report, includi
     assert.equal(confirmed.status, 200);
     assert.equal((await ownedRoute).row.route.durationSeconds, 20);
     assert.equal(trackingLeak, false);
+    const departureOwner = new Promise((resolve) => ownerSocket.once('resident:incident:changed', resolve));
+    const departureOfficial = new Promise((resolve) => officialSocket.once('incident:updated', resolve));
+    const departureTeam = new Promise((resolve) => responderSocket.once('assignment:departed', resolve));
+    const departed = await request(server).post('/api/teams/assignments/' + assignment._id + '/depart')
+      .set('Authorization', 'Bearer ' + signAccessToken(responder));
+    assert.equal(departed.status, 200);
+    const [ownerDeparture, officialDeparture, teamDeparture] = await Promise.all([departureOwner, departureOfficial, departureTeam]);
+    assert.deepEqual(ownerDeparture, { incidentId: id });
+    assert.equal(officialDeparture.status, 'responding');
+    assert.equal(teamDeparture.assignmentStatus, 'en_route');
     const ownerEvent = new Promise((resolve) => ownerSocket.once('resident:incident:changed', resolve));
     const officialEvent = new Promise((resolve) => officialSocket.once('incident:updated', resolve));
     const patch = await request(server).patch('/api/incidents/' + id + '/status')

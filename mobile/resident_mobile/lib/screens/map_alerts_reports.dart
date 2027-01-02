@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:firewatch_ui/response_route.dart';
 
 import 'package:flutter/material.dart';
 
@@ -2691,7 +2692,9 @@ class _TrackingScreenState extends State<TrackingScreen>
             for (final coordinates in route['coordinates'] as List)
               if (incidentPointFromLocation({'type': 'Point', 'coordinates': coordinates}) case final point?) point,
           ];
-          if (line.length >= 2 && line.length == (route['coordinates'] as List).length) responderRoutes[key] = line;
+          if (line.length >= 2 && line.length == (route['coordinates'] as List).length) {
+            responderRoutes[key] = remainingResponseLine(line, route['progress']);
+          }
         }
       }
     }
@@ -2780,13 +2783,17 @@ class _ResidentResponderStatus extends StatelessWidget {
   final bool connected;
 
   String _summary(Map<String, dynamic> row) {
-    final captured = DateTime.tryParse(row['capturedAt']?.toString() ?? '');
+    final captured = DateTime.tryParse((row['freshnessAt'] ?? row['capturedAt'])?.toString() ?? '');
     final seconds = captured == null ? null : DateTime.now().difference(captured).inSeconds.clamp(0, 999999);
-    final state = connected && seconds != null && seconds < 30 ? 'Live' : 'Last known';
     final accuracy = row['accuracyMeters'];
+    final state = !connected || seconds == null || seconds >= 30 ? 'Last known'
+        : accuracy is num && accuracy > 35 ? 'Approximate' : 'Live';
     final route = row['route'];
-    final eta = route is Map ? route['durationSeconds'] : null;
-    final distance = route is Map ? route['distanceMeters'] : null;
+    final progress = route is Map ? route['progress'] : null;
+    final eta = progress is Map ? progress['remainingDurationSeconds']
+        : route is Map ? route['durationSeconds'] : null;
+    final distance = progress is Map ? progress['remainingDistanceMeters']
+        : route is Map ? route['distanceMeters'] : null;
     return [
       row['teamName'] ?? 'Response team',
       state,

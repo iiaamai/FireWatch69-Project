@@ -34,17 +34,36 @@ test('responder can publish latest assigned location and officials can read it',
   assert.equal(read.status, 200);
   assert.deepEqual(read.body.data.locations[0].coordinates, [120.975, 14.615]);
   assert.equal(read.body.data.locations[0].responderName, 'Tracker');
-  const routeBody = { incidentId: incident._id.toString(), assignmentId: assignment._id.toString(), coordinates: [[120.975, 14.615], [120.97, 14.61]], distanceMeters: 900, durationSeconds: 180 };
+  const routeBody = { incidentId: incident._id.toString(), assignmentId: assignment._id.toString(), coordinates: [[120.975, 14.615], [120.97, 14.61]], distanceMeters: 900, durationSeconds: 180, originCapturedAt: capturedAt, routeId: 'synthetic-route-a' };
   const routeWrite = await request(app).post('/api/tracking/responders/me/route').set('Authorization', `Bearer ${responderLogin.body.data.accessToken}`).send(routeBody);
   assert.equal(routeWrite.status, 200);
-  const duplicateRoute = await request(app).post('/api/tracking/responders/me/route').set('Authorization', `Bearer ${responderLogin.body.data.accessToken}`).send({ ...routeBody, originCapturedAt: capturedAt });
-  assert.equal(duplicateRoute.status, 409);
-  const wrongDestination = await request(app).post('/api/tracking/responders/me/route').set('Authorization', `Bearer ${responderLogin.body.data.accessToken}`).send({ ...routeBody, coordinates: [[120.975, 14.615], [121.02, 14.65]] });
+  const duplicateRoute = await request(app).post('/api/tracking/responders/me/route').set('Authorization', `Bearer ${responderLogin.body.data.accessToken}`).send(routeBody);
+  assert.equal(duplicateRoute.status, 200);
+  assert.equal(duplicateRoute.body.data.location.duplicate, true);
+  const staleRoute = await request(app).post('/api/tracking/responders/me/route').set('Authorization', `Bearer ${responderLogin.body.data.accessToken}`).send({ ...routeBody, routeId: 'stale-revision' });
+  assert.equal(staleRoute.status, 409);
+  const wrongDestination = await request(app).post('/api/tracking/responders/me/route').set('Authorization', `Bearer ${responderLogin.body.data.accessToken}`).send({ ...routeBody, routeId: 'wrong-endpoint', coordinates: [[120.975, 14.615], [121.02, 14.65]] });
   assert.equal(wrongDestination.status, 400);
   const routeRead = await request(app).get('/api/tracking/active/responders').set('Authorization', `Bearer ${officialToken}`);
   assert.equal(routeRead.body.data.locations[0].route.durationSeconds, 180);
   const stale = await request(app).post('/api/tracking/responders/me/location').set('Authorization', `Bearer ${responderLogin.body.data.accessToken}`).send({ incidentId: incident._id.toString(), assignmentId: assignment._id.toString(), coordinates: [120.976, 14.616], accuracyMeters: 10, capturedAt: new Date(Date.now() - 1000).toISOString() });
   assert.equal(stale.status, 409);
+  const movement = { incidentId: incident._id.toString(), assignmentId: assignment._id.toString(),
+    coordinates: [120.9749, 14.6149], accuracyMeters: 7, capturedAt: new Date(Date.parse(capturedAt) + 1800).toISOString(),
+    fixId: 'synthetic-followup', speedMps: 6, courseDegrees: 225 };
+  const moved = await request(app).post('/api/tracking/responders/me/location').set('Authorization', `Bearer ${responderLogin.body.data.accessToken}`).send(movement);
+  assert.equal(moved.status, 201);
+  assert.equal(moved.body.data.location.route.revision, routeBody.routeId);
+  assert.ok(moved.body.data.location.route.progress.remainingDistanceMeters < routeBody.distanceMeters);
+  const lostAckRetry = await request(app).post('/api/tracking/responders/me/location').set('Authorization', `Bearer ${responderLogin.body.data.accessToken}`).send(movement);
+  assert.equal(lostAckRetry.body.data.location.duplicate, true);
+  assert.equal(lostAckRetry.body.data.location.sequence, moved.body.data.location.sequence);
+  const skewed = { ...movement, fixId: 'synthetic-clock-skew', ageMs: 200,
+    capturedAt: new Date(Date.now() + 45_000).toISOString() };
+  const withSkew = await request(app).post('/api/tracking/responders/me/location').set('Authorization', `Bearer ${responderLogin.body.data.accessToken}`).send(skewed);
+  assert.equal(withSkew.status, 201);
+  assert.equal(withSkew.body.data.location.capturedAt, skewed.capturedAt);
+  assert.ok(Math.abs(Date.parse(withSkew.body.data.location.freshnessAt) - Date.now()) < 2000);
   incident.status = 'closed';
   await incident.save();
   const afterClose = await request(app).post('/api/tracking/responders/me/location').set('Authorization', `Bearer ${responderLogin.body.data.accessToken}`).send({ incidentId: incident._id.toString(), assignmentId: assignment._id.toString(), coordinates: [120.976, 14.616], accuracyMeters: 10, capturedAt: new Date().toISOString() });

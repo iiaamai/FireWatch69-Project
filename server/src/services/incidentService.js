@@ -21,7 +21,7 @@ import { TEAM_AVAILABILITY } from '../constants/teams.js';
 import { PUBLIC_ACTIVE_INCIDENT_STATUSES } from '../constants/mobileAccess.js';
 import { applyMobileIncidentListFilter, assertResponderCanUpdateIncident } from './mobileAccessService.js';
 import { notifyOfficials, notifyReportOwner, notifyResponders } from './notificationEvents.js';
-import { emitToIncidentOwner } from '../sockets/realtime.js';
+import { emitDeparture, emitToIncidentOwner } from '../sockets/realtime.js';
 import { notifyNearbyResidents } from './nearbyAlertService.js';
 import { User } from '../models/User.js';
 
@@ -218,7 +218,7 @@ export async function createIncident(payload, actorId) {
 }
 
 export async function updateIncidentStatus(incidentId, { status, note, rejectionReason }, actorId, actorRole) {
-  const incident = await Incident.findById(incidentId);
+  let incident = await Incident.findById(incidentId);
   if (!incident) {
     throw new AppError('Incident not found', 404);
   }
@@ -236,17 +236,21 @@ export async function updateIncidentStatus(incidentId, { status, note, rejection
   }
 
   const previousStatus = incident.status;
-  incident.status = status;
+  const changes = { status };
 
   if (status === INCIDENT_STATUS.REJECTED) {
-    incident.rejectionReason = rejectionReason ?? note ?? incident.rejectionReason;
+    changes.rejectionReason = rejectionReason ?? note ?? incident.rejectionReason;
   }
 
   if (status === INCIDENT_STATUS.RESOLVED || status === INCIDENT_STATUS.CLOSED) {
-    incident.resolvedAt = incident.resolvedAt ?? new Date();
+    changes.resolvedAt = incident.resolvedAt ?? new Date();
   }
 
-  await incident.save();
+  incident = await Incident.findOneAndUpdate(
+    { _id: incidentId, status: previousStatus, recordStatus: { $ne: RECORD_STATUS.ARCHIVED } },
+    { $set: changes }, { new: true, runValidators: true },
+  );
+  if (!incident) throw new AppError('Incident status changed. Refresh and retry.', 409);
 
   await appendEvent({
     incidentId: incident._id,
@@ -258,6 +262,11 @@ export async function updateIncidentStatus(incidentId, { status, note, rejection
   });
 
   emitToIncidentOwner(incident);
+  await notifyIncidentStatus(incident, status, actorId);
+  return enrichIncidentPublicJson(incident);
+}
+
+async function notifyIncidentStatus(incident, status, actorId) {
   const statusLabels = {
     [INCIDENT_STATUS.UNDER_REVIEW]: 'under review',
     [INCIDENT_STATUS.VERIFIED]: 'verified',
@@ -281,7 +290,58 @@ export async function updateIncidentStatus(incidentId, { status, note, rejection
     }
   }
 
-  return enrichIncidentPublicJson(incident);
+}
+
+export async function departAssignment(assignmentId, user) {
+  if (!isResponder(user.role)) throw new AppError('Insufficient permissions', 403);
+  const assignmentFilter = {
+    _id: assignmentId, responders: user._id,
+    recordStatus: { $ne: RECORD_STATUS.ARCHIVED },
+  };
+  const initial = await Assignment.findOne({ ...assignmentFilter, status: { $in: ACTIVE_ASSIGNMENT_STATUSES } });
+  if (!initial) throw new AppError('Active assignment not available', 403);
+  const activeIncident = {
+    _id: initial.incident,
+    status: { $in: [INCIDENT_STATUS.DISPATCHED, INCIDENT_STATUS.RESPONDING, INCIDENT_STATUS.ON_SCENE, INCIDENT_STATUS.CONTAINED] },
+    recordStatus: { $ne: RECORD_STATUS.ARCHIVED },
+  };
+  const existingIncident = await Incident.findOne(activeIncident);
+  if (!existingIncident) throw new AppError('Incident no longer accepts departures', 409);
+  const departedAt = new Date();
+  const departed = await Assignment.findOneAndUpdate(
+    { ...assignmentFilter, status: { $in: [ASSIGNMENT_STATUS.ASSIGNED, ASSIGNMENT_STATUS.ACCEPTED] } },
+    { $set: { status: ASSIGNMENT_STATUS.EN_ROUTE, enRouteAt: departedAt } },
+  );
+  const assignment = await Assignment.findOne({ ...assignmentFilter, status: { $in: ACTIVE_ASSIGNMENT_STATUSES } });
+  if (!assignment) throw new AppError('Active assignment not available', 403);
+  const transitioned = assignment.status === ASSIGNMENT_STATUS.EN_ROUTE
+    ? await Incident.findOneAndUpdate(
+      { ...activeIncident, status: INCIDENT_STATUS.DISPATCHED },
+      { $set: { status: INCIDENT_STATUS.RESPONDING } },
+      { new: true },
+    )
+    : null;
+  const incident = transitioned ?? await Incident.findOne(activeIncident);
+  if (!incident) {
+    if (departed) await Assignment.updateOne(
+      { ...assignmentFilter, status: ASSIGNMENT_STATUS.EN_ROUTE, enRouteAt: departedAt },
+      { $set: { status: departed.status, enRouteAt: departed.enRouteAt } },
+    );
+    throw new AppError('Incident no longer accepts departures', 409);
+  }
+  if (departed || transitioned) {
+    await appendEvent({
+      incidentId: incident._id, assignment: String(assignment._id),
+      eventType: INCIDENT_EVENT_TYPE.STATUS_CHANGED, actorId: user._id,
+      previousValue: { ...(transitioned ? { status: INCIDENT_STATUS.DISPATCHED } : {}), ...(departed ? { assignmentStatus: departed.status } : {}) },
+      newValue: { ...(transitioned ? { status: INCIDENT_STATUS.RESPONDING } : {}), ...(departed ? { assignmentStatus: ASSIGNMENT_STATUS.EN_ROUTE } : {}) },
+      note: 'Response team started navigation',
+    });
+    const participants = await Assignment.find({ incident: incident._id, status: { $in: ACTIVE_ASSIGNMENT_STATUSES } }).select('responders');
+    emitDeparture(incident, assignment, participants.flatMap((row) => row.responders));
+  }
+  if (transitioned) await notifyIncidentStatus(incident, INCIDENT_STATUS.RESPONDING, user._id);
+  return { assignment: assignment.toPublicJSON(), incident: await enrichIncidentPublicJson(incident) };
 }
 
 export async function generateIncidentCode() {
